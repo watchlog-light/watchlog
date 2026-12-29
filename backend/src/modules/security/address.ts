@@ -55,6 +55,28 @@ export function networkOf(address: string): string {
   return `${group(0)}:${group(1)}::/32`;
 }
 
+/** Facts as a page for everybody may show them: every outside address without its last part. */
+export function shortFacts<T>(facts: T): T {
+  const full = new Set<string>();
+  const find = (x: unknown): void => {
+    if (typeof x !== 'object' || x === null) return;
+    for (const [k, v] of Object.entries(x))
+      if (typeof v !== 'string') find(v);
+      else if ((k === 'addr' || k === 'destination') && isPublicAddress(v)) full.add(v);
+  };
+  find(facts);
+  if (full.size === 0) return facts;
+  // Also where an address is part of a name, as a finding's key is.
+  const its = [...full].sort((a, b) => b.length - a.length);
+  const shorten = (x: unknown): unknown => {
+    if (typeof x === 'string') return its.reduce((s, a) => s.replaceAll(a, shortAddress(a)), x);
+    if (Array.isArray(x)) return x.map(shorten);
+    if (typeof x !== 'object' || x === null) return x;
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, shorten(v)]));
+  };
+  return shorten(facts) as T;
+}
+
 /** An address as a page for everybody may show it: its last part left out. */
 export function shortAddress(address: string): string {
   const a = plain(address);

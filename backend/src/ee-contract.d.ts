@@ -168,6 +168,8 @@ export interface EeHost {
     ensure(orgId: string): Promise<void>;
   };
   now(): number;
+  /** Facts as this install's pages may show them: the public demo shortens outside addresses. */
+  shown<T>(facts: T): T;
   /**
    * Self-hosted with a licence 30 days in a row over its units (ADR-232): from when licensed
    * features take on nothing new (no new network devices). Null otherwise, and in Cloud.

@@ -1007,7 +1007,6 @@ export interface SecurityFindings {
   facts: Json;
   first_seen: Timestamp;
   id: Generated<string>;
-  incident_id: string | null;
   key: string;
   last_seen: Timestamp;
   level: string;

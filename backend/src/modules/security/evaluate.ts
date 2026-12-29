@@ -50,6 +50,12 @@ const isPublic = (m: Machine) =>
     m.report.public === 'reached' ||
     m.visited.size > 0);
 
+/** Whether a container was made by somebody from outside at this port (throughTheDoor). */
+const wasUsed = (m: Machine, port: number) =>
+  (m.report?.containers ?? []).some(
+    (c) => c.from?.port === port && !!c.from.addr && isPublicAddress(c.from.addr),
+  );
+
 /**
  * How far a port reaches. `reached`: a public address did connect. `open`: it listens on a
  * public address, or on every address of a machine that has one or was reached, and the
@@ -58,7 +64,7 @@ const isPublic = (m: Machine) =>
  */
 export function gradeOf(m: Machine, p: ReportedPort): Grade {
   if (p.bound === 'local') return 'private';
-  if (m.visited.has(p.port)) return 'reached';
+  if (m.visited.has(p.port) || wasUsed(m, p.port)) return 'reached';
   if (p.shut) return 'private';
   if (p.bound === 'public') return 'open';
   if (p.bound === 'all' && isPublic(m)) {

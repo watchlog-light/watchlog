@@ -55,6 +55,9 @@ export type AuditAction =
   // Security (ADR-352): findings somebody said are theirs, or that was taken back.
   | 'security_expected_added'
   | 'security_expected_removed'
+  | 'security_step_marked'
+  | 'security_step_unmarked'
+  | 'security_incident_closed'
   // What changed (ADR-200): "Was this worth an alert?" answered on an anomaly alert, or undone.
   | 'anomaly_feedback_given'
   | 'anomaly_feedback_undone'

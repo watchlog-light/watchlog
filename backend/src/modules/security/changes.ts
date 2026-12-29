@@ -9,6 +9,7 @@ import type { SecurityCode, SecurityFacts, SecurityLevel } from '@watchlog/secur
 import {
   DAY_MS,
   FIRST_LOOK_MS,
+  hasStayed,
   iso,
   KNOWN_AFTER_DAYS,
   learnsUntil,
@@ -88,7 +89,7 @@ class Changed {
     const at = since ? iso(since) : (open?.facts.since as string | undefined);
     if (!at || new Date(at) < this.until) return null;
     const first = Math.min(open?.firstSeen.getTime() ?? Infinity, Date.parse(at));
-    return this.j.look.now.getTime() - first < KNOWN_AFTER_DAYS * DAY_MS ? at : null;
+    return hasStayed(this.j.look, first) ? null : at;
   }
 
   /**
@@ -329,7 +330,7 @@ function longKnown(look: Look): Elsewhere {
     // A machine that has only just been looked at says nothing about how long it had something.
     if (!s || !m.changesAt || look.now.getTime() - m.changesAt.getTime() < long) continue;
     const add = (kind: string, key: string, since: number | undefined) => {
-      if (since && look.now.getTime() - since * 1000 < KNOWN_AFTER_DAYS * DAY_MS) return;
+      if (since && !hasStayed(look, since * 1000)) return;
       const id = `${kind} ${key}`;
       nodes.set(id, (nodes.get(id) ?? new Set()).add(m.node));
     };

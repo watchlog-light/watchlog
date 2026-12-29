@@ -482,7 +482,8 @@ describe('what an agent couldn’t look at', () => {
       pools: 'no-ebpf',
       tor: 'no-ebpf',
     };
-    const { hidden: _, ...rest } = web1.looked!;
+    const rest: Record<string, string> = { ...web1.looked };
+    delete rest.hidden;
     const got = judge(servers({ looked: { ...rest, ...none, programs: 'swept' } })).checks;
     const at = (why: string) => ({ state: 'blind', blind: [{ why, nodes: ['web-1'] }] });
     for (const code of ['run_from_tmp', 'run_memory_only', 'mining', 'fake_kernel_name'])

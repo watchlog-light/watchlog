@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Security's one message (ADR-352): "Sign of a break-in", a default rule of every organisation.
-// Only findings of the level `break-in` count; what is odd and what is to fix stays on the page.
-// One alert for a cluster or fleet, whatever was found there: a message when it begins, one more
-// when something new is found, at the earliest a quarter of an hour after the last, and one when
-// no sign is left (gone, or somebody said it was them).
+// Security's one message (ADR-352, ADR-357): "Sign of a break-in", a default rule of every
+// organisation. It is about the open incident of a cluster or fleet (incidents.ts), whatever was
+// found there; what is odd and what is to fix stays on the page. A message when it begins, one
+// more when something new is found, at the earliest a quarter of an hour after the last, and one
+// when it is over (every step done, nothing of theirs for a day, or somebody said it was them).
 import { renderTemplate } from '@watchlog/cause-words';
 import {
   rowsOf,
   sayLine,
   sayPhrase,
+  storyOf,
   templateOf,
+  type AttackItem,
   type SecurityFinding,
   type SecuritySide,
 } from '@watchlog/security-words';
+import type { Database } from '../../db/index.js';
 import type { DefaultRule } from '../alerts/defaults.js';
 import type { RuleEvaluator } from '../alerts/engine.js';
 import type { Observation, Severity } from '../alerts/state-machine.js';
+import { openIncident } from './task.js';
 
 export const BREAK_IN_RULE = 'security.break_in';
 /** Something new is told at the earliest this long after the last message. */
@@ -23,8 +27,30 @@ export const BREAK_IN_AGAIN_SECONDS = 15 * 60;
 /** A message has this many signs; the page has them all. */
 const SIGNS = 3;
 /** The names a message sets as code: whatever the monitored side, or the visitor, chose. */
-const NAMES = ['user', 'addr', 'name', 'file', 'package', 'container', 'print'] as const;
-const NAMES_MAX = 40;
+const NAMES = new Set([
+  'user',
+  'addr',
+  'name',
+  'file',
+  'package',
+  'container',
+  'print',
+  'path',
+  'by',
+  'pod',
+  'image',
+  'namespace',
+  'project',
+  'destination',
+]);
+const NAMES_MAX = 60;
+/** The names in a finding's facts, also of who did it and whom it talks to. */
+function namesOf(facts: unknown): string[] {
+  if (typeof facts !== 'object' || facts === null) return [];
+  return Object.entries(facts).flatMap(([k, v]) =>
+    typeof v === 'string' ? (v !== '' && NAMES.has(k) ? [v] : []) : namesOf(v),
+  );
+}
 
 const MOMENT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -53,11 +79,30 @@ export interface BreakInText {
   signs: number;
 }
 
+type Signs = (SecurityFinding & { firstSeen: Date })[];
+interface Told {
+  side: SecuritySide;
+  machines: number;
+}
+
+/** An incident as a message says it: its story's headline, and the signs it is made of. */
+export function attackText(items: AttackItem[], ctx: Told & { name: string }): BreakInText {
+  const story = storyOf(items, ctx);
+  const its = items
+    .filter((i) => i.link === 'sign' || i.link === 'linked')
+    .map((i) => ({ code: i.code, level: i.level, facts: i.facts, firstSeen: new Date(i.found) }));
+  const { signs, why, code, title } = breakInText(its, ctx);
+  const head = [story.text, ...(story.way ? [story.way] : [])];
+  return {
+    title: sayPhrase(story.title, render, dates),
+    why: [sayLine(head, render, dates), signs === 1 ? `${title}. ${why}` : why].join('\n'),
+    code,
+    signs,
+  };
+}
+
 /** The signs as a message says them, the newest first. */
-export function breakInText(
-  findings: (SecurityFinding & { firstSeen: Date })[],
-  ctx: { side: SecuritySide; machines: number },
-): BreakInText {
+export function breakInText(findings: Signs, ctx: Told): BreakInText {
   const newest = (its: { firstSeen: Date }[]) => Math.max(...its.map((f) => +f.firstSeen));
   const rows = rowsOf(findings, ctx).sort((a, b) => newest(b.findings) - newest(a.findings));
   const said = rows.slice(0, SIGNS).map((r) => ({
@@ -65,9 +110,7 @@ export function breakInText(
     line: sayLine(r.line, render, dates),
   }));
   const shown = rows.slice(0, SIGNS).flatMap((r) => r.findings);
-  const code = shown.flatMap((f) =>
-    NAMES.map((k) => f.facts[k]).filter((v): v is string => typeof v === 'string' && v !== ''),
-  );
+  const code = shown.flatMap((f) => namesOf(f.facts));
   const more = rows.length - said.length;
   return {
     title: said.length === 1 ? said[0]!.title : `${rows.length} signs of a break-in`,
@@ -85,51 +128,61 @@ export function breakInText(
 
 const breakIn: RuleEvaluator = {
   kinds: ['kubernetes', 'server'],
-  async evaluate(ctx) {
-    const found = await ctx.db
-      .selectFrom('security_findings')
-      .select(['code', 'level', 'facts', 'first_seen'])
-      .where('cluster_id', '=', ctx.cluster.id)
-      .where('level', '=', 'break-in')
-      .where('ended_at', 'is', null)
-      .orderBy('first_seen', 'desc')
-      .orderBy('id')
-      .execute();
-    if (!found.length) return [];
-    const findings = found.map((f) => ({
-      code: f.code,
-      level: f.level,
-      facts: f.facts as Record<string, unknown>,
-      firstSeen: new Date(f.first_seen),
-    }));
-    const nodes = [...new Set(findings.map((f) => f.facts.node))];
-    const state = await ctx.db
+  async evaluate({ db, cluster, rule }) {
+    const incident = await openIncident(db, cluster.id);
+    // Before the first look of a version that knows incidents, its findings speak for themselves.
+    const findings = incident ? [] : await openSigns(db, cluster.id);
+    if (!incident && findings.length === 0) return [];
+    const state = await db
       .selectFrom('security_state')
       .select('machines')
-      .where('cluster_id', '=', ctx.cluster.id)
+      .where('cluster_id', '=', cluster.id)
       .executeTakeFirst();
-    const text = breakInText(findings, {
-      side: ctx.cluster.kind === 'kubernetes' ? 'kubernetes' : 'servers',
+    const ctx = {
+      side: cluster.kind === 'kubernetes' ? ('kubernetes' as const) : ('servers' as const),
+      name: cluster.name,
       machines: Array.isArray(state?.machines) ? state.machines.length : 0,
-    });
+    };
+    const text = incident ? attackText(incident.items, ctx) : breakInText(findings, ctx);
+    const its = incident ? incident.items.filter((i) => i.link === 'sign') : findings;
+    const nodes = [...new Set(its.map((f) => f.facts.node))];
     const observation: Observation = {
       // One alert for the whole cluster or fleet: whatever is found next belongs to it.
       fingerprint: 'security',
-      severity: ctx.rule.severity as Severity,
+      severity: rule.severity as Severity,
       labels: nodes.length === 1 && typeof nodes[0] === 'string' ? { node: nodes[0] } : {},
       details: {
         title: text.title,
         why: text.why,
         code: text.code,
         signs: text.signs,
-        checks: [...new Set(findings.map((f) => f.code))].sort(),
+        checks: [...new Set(its.map((f) => f.code))].sort(),
       },
-      since: Math.min(...findings.map((f) => +f.firstSeen)),
-      changedAt: Math.max(...findings.map((f) => +f.firstSeen)),
+      since: +(incident?.openedAt ?? findings.at(-1)!.firstSeen),
+      changedAt: +(incident?.changedAt ?? findings[0]!.firstSeen),
     };
     return [observation];
   },
 };
+
+/** The open findings that are a break-in by themselves, the newest first. */
+async function openSigns(db: Database, clusterId: string): Promise<Signs> {
+  const rows = await db
+    .selectFrom('security_findings')
+    .select(['code', 'level', 'facts', 'first_seen'])
+    .where('cluster_id', '=', clusterId)
+    .where('level', '=', 'break-in')
+    .where('ended_at', 'is', null)
+    .orderBy('first_seen', 'desc')
+    .orderBy('id')
+    .execute();
+  return rows.map((f) => ({
+    code: f.code,
+    level: f.level,
+    facts: f.facts as Record<string, unknown>,
+    firstSeen: new Date(f.first_seen),
+  }));
+}
 
 export const SECURITY_RULES: DefaultRule[] = [
   {

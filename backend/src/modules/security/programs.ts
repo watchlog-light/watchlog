@@ -108,7 +108,13 @@ export function programs(j: Judge) {
     );
     for (const p of all) w.one(p, all);
   }
-  j.keepEvents(DEEDS);
+  const told = new Set(
+    look.machines
+      .filter((m) => !m.blind && m.report && !m.report.off)
+      .filter((m) => newerPart(m.report!, 'programs', WITH_PROGRAMS) === 'ok')
+      .map((m) => m.node),
+  );
+  j.keepEvents(DEEDS, (node) => told.has(node));
 }
 
 /** Logins that are findings: what is started in one of them isn't an administrator's work. */
@@ -435,6 +441,8 @@ class Weighed {
       ...p.where,
       ...(box?.image ? { image: box.image } : {}),
       ...(box?.paused ? { paused: true } : {}),
+      ...(this.boxed(p.where) && this.powerful(p.where) ? { power: true } : {}),
+      ...(this.born(p.where) ? { made: this.born(p.where)!.toISOString() } : {}),
       path: p.path,
       since: iso(p.since),
       ...(p.ended ? { ended: iso(p.ended) } : {}),
@@ -475,6 +483,10 @@ class Weighed {
         : `${this.m.node}/${where.name}`,
     ) && this.boxed(where);
 
+  /** When a container or workload was made, if that was in the last day. */
+  private born = (where: Place) =>
+    this.boxed(where) ? this.j.look.born.get(whereOf(where)) : undefined;
+
   /** A new workload does everything for the first time: its first day is how it is. */
   private young(where: Place): boolean {
     const { look } = this.j;
@@ -482,7 +494,7 @@ class Weighed {
     // Not one that somebody made from outside.
     const maker = where.namespace === undefined && this.boxes.get(where.name ?? '')?.from?.addr;
     if (maker && isPublicAddress(maker)) return false;
-    const born = look.born.get(whereOf(where));
+    const born = this.born(where);
     const day = Math.max(Math.min(look.learningDays * DAY_MS, DAY_MS), FIRST_LOOK_MS);
     return !!born && look.now.getTime() - born.getTime() < day;
   }

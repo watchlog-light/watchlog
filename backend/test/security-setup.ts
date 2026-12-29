@@ -23,10 +23,11 @@ export async function setup(
   kind: 'server' | 'kubernetes',
   {
     learningDays = 7,
+    now,
     ...options
-  }: { learningDays?: number } & Parameters<typeof createTestContext>[0] = {},
+  }: { learningDays?: number; now?: () => number } & Parameters<typeof createTestContext>[0] = {},
 ) {
-  const ctx = await createTestContext(options);
+  const ctx = await createTestContext(options, now ? { now } : {});
   const { app, db } = ctx;
   const cookie = await setupAdmin(app);
   const created = await app.inject({
@@ -103,9 +104,11 @@ export async function setup(
   const age = async (days: number) => {
     const by = sql`${days} * interval '1 day'`;
     await sql`UPDATE security_state SET started_at = started_at - ${by},
-              logins_at = logins_at - ${by}, changes_at = changes_at - ${by}`.execute(db);
+              logins_at = logins_at - ${by}, changes_at = changes_at - ${by},
+              programs_at = programs_at - ${by}`.execute(db);
     await sql`UPDATE security_reports SET first_at = first_at - ${by},
-              logins_at = logins_at - ${by}, changes_at = changes_at - ${by}`.execute(db);
+              logins_at = logins_at - ${by}, changes_at = changes_at - ${by},
+              programs_at = programs_at - ${by}`.execute(db);
     await sql`UPDATE security_seen SET first_seen = first_seen - ${by}, last_seen = last_seen - ${by},
               known_at = known_at - ${by}`.execute(db);
     await sql`UPDATE security_findings SET first_seen = first_seen - ${by}`.execute(db);

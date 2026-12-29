@@ -142,7 +142,7 @@ export async function gather(
   now: Date,
 ): Promise<Look | null> {
   const kubernetes = cluster.kind === 'kubernetes';
-  const [agents, reports, state, seen, places, markers, tries, said, open, born] =
+  const [agents, reports, state, seen, places, markers, tries, said, open, born, attacks] =
     await Promise.all([
       db
         .selectFrom('agent_instances')
@@ -207,6 +207,12 @@ export async function gather(
         .where('ended_at', 'is', null)
         .execute(),
       newlyMade(db, cluster, now),
+      sql<{ opened_at: Date; ended_at: Date | null; ids: string[] }>`
+        SELECT opened_at, ended_at,
+               jsonb_path_query_array(items, '$[*] ? (@.link == "sign" || @.link == "linked").id') AS ids
+          FROM security_incidents
+         WHERE cluster_id = ${cluster.id} AND (how IS NULL OR how <> 'ours')
+         ORDER BY ended_at NULLS LAST`.execute(db),
     ]);
   if (agents.length === 0 && reports.length === 0) return null;
   const byNode = new Map(reports.map((r) => [r.node, r]));
@@ -317,6 +323,12 @@ export async function gather(
     outward,
     // The newest time of each: a later answer covers what came in between.
     expected: new Map(said.flatMap((e) => e.about.map((a) => [a, e.created_at] as const))),
+    inside: attacks.rows.find((a) => !a.ended_at)?.opened_at ?? null,
+    over: new Map(
+      attacks.rows.flatMap(({ ended_at, ids }) =>
+        ended_at ? ids.map((id) => [id, ended_at] as const) : [],
+      ),
+    ),
     open: new Map(
       open.map((f) => [
         `${f.code} ${f.key}`,

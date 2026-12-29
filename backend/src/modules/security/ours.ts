@@ -6,6 +6,7 @@
 import type { Transaction } from 'kysely';
 import { canBeDone, type SecurityCode, type SecurityLevel } from '@watchlog/security-words';
 import type { DB } from '../../db/types.js';
+import { covers, uncovered, type How } from './covers.js';
 import type { ClusterRow, GatherDeps } from './gather.js';
 import type { OpenFinding } from './judge.js';
 import { judgeCluster } from './task.js';
@@ -14,26 +15,6 @@ import { judgeCluster } from './task.js';
 export const ANSWER_MAX = 1000;
 /** Answers a cluster or fleet can hold. */
 export const OURS_MAX = 5000;
-
-/** `ours`: it is theirs, or on purpose. `done`: it wasn't, and it has been dealt with. */
-export type How = 'ours' | 'done';
-
-/** What is about one event only: a login, or what a program did, at its time. */
-const ONCE = /^(guessed|past) /;
-
-/**
- * What an answer covers. What wasn't ours and has been dealt with is answered by itself: nothing
- * about it becomes normal. Of a login that got in by guessing, what that stranger did before the
- * answer is part of it.
- */
-const covers = (about: string[], how: How) =>
-  how === 'ours'
-    ? about
-    : about.map((a) =>
-        ONCE.test(a) ? a : /^login /.test(a) ? a.replace(/^login /, 'bad ') : `not ${a}`,
-      );
-const uncovered = (about: string[], how: string) =>
-  how === 'ours' ? about : about.map((a) => a.replace(/^bad /, 'login ').replace(/^not /, ''));
 
 export type Answered =
   { answers: { id: string; code: string }[] } | { refused: 'full' | 'how' | 'updates' };
@@ -92,7 +73,8 @@ export async function answer(
   return done;
 }
 
-const held = async (trx: Transaction<DB>, clusterId: string) =>
+/** How many answers a cluster or fleet has. */
+export const held = async (trx: Transaction<DB>, clusterId: string) =>
   Number(
     (
       await trx

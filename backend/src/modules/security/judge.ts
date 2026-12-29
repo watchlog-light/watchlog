@@ -14,6 +14,7 @@ import {
   type SecuritySide,
 } from '@watchlog/security-words';
 import { machineryNamespace } from './expected.js';
+import { settled } from './incidents.js';
 import type { Lists } from './lists/types.js';
 import type { ClusterReport, MachineReport, Tries } from './report.js';
 
@@ -137,6 +138,10 @@ export interface Look {
   expected: ReadonlyMap<string, Date>;
   /** The findings that are open, by `code key`. */
   open: ReadonlyMap<string, OpenFinding>;
+  /** When somebody got in, while they are inside. */
+  inside: Date | null;
+  /** What attacks that are over were made of, by `code key`, and when they ended. */
+  over: ReadonlyMap<string, Date>;
 }
 
 export interface Found {
@@ -225,6 +230,13 @@ export function machineLearnsUntil(look: Look, start: Date | null, cluster: Date
   return own > all ? own : all;
 }
 
+/**
+ * Whether something new has been there long enough to be normal by now. What came shortly before
+ * somebody got in, or since, never is while they are inside.
+ */
+export const hasStayed = (look: Look, since: number) =>
+  (look.inside ?? look.now).getTime() - since >= KNOWN_AFTER_DAYS * DAY_MS;
+
 /** What accepting an open door covers: that door, in that state. */
 const purpose = (code: SecurityCode, key: string, facts: SecurityFacts) =>
   `fix ${rowId({ code, facts })} ${key}`;
@@ -260,6 +272,8 @@ export class Judge {
       level !== 'fix' ? about : CHECKS[code].area === 'updates' ? [] : [purpose(code, key, facts)]
     ).map((a) => a.slice(0, KEY_MAX));
     if (this.answered(code, key, covers)) return false;
+    const until = this.look.over.get(`${code} ${key}`);
+    if (until && settled({ code, level, facts }, until)) return false;
     this.findings.push({ code, level, key: key.slice(0, KEY_MAX), facts, about: covers });
     return true;
   }
@@ -306,8 +320,7 @@ export class Judge {
       learning ||
       explained ||
       (kind === 'image' && this.look.knownPlaces.has(key)) ||
-      (!!before &&
-        this.look.now.getTime() - before.firstSeen.getTime() >= KNOWN_AFTER_DAYS * DAY_MS);
+      (!!before && hasStayed(this.look, before.firstSeen.getTime()));
     this.seen.push({ kind, key, known: !!known });
     return known ? null : (before?.firstSeen ?? this.look.now);
   }
@@ -320,15 +333,18 @@ export class Judge {
   /**
    * What happened once stays on the page for 7 days, or until somebody answers it, though the
    * agents tell it for a day only: the open findings of these checks, where this look didn't
-   * find them again.
+   * find them again. `told` says whether a machine's programs are told: one that isn't among them
+   * any more has ended.
    */
-  keepEvents(codes: readonly SecurityCode[]) {
+  keepEvents(codes: readonly SecurityCode[], told: (node: string) => boolean = () => false) {
     const now = new Set(this.findings.map((f) => `${f.code} ${f.key}`));
     const nodes = new Set(this.look.machines.map((m) => m.node));
     for (const [id, f] of this.look.open) {
       if (!codes.includes(f.code) || now.has(id) || !nodes.has(String(f.facts.node))) continue;
-      if (this.look.now.getTime() - f.firstSeen.getTime() < KNOWN_AFTER_DAYS * DAY_MS)
-        this.found(f.code, f.key, f.facts, { level: f.level, about: f.about });
+      if (this.look.now.getTime() - f.firstSeen.getTime() >= KNOWN_AFTER_DAYS * DAY_MS) continue;
+      const over = !f.facts.ended && told(String(f.facts.node));
+      const facts = over ? { ...f.facts, ended: this.look.now.toISOString() } : f.facts;
+      this.found(f.code, f.key, facts, { level: f.level, about: f.about });
     }
   }
 

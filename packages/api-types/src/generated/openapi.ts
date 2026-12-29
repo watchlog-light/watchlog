@@ -7492,6 +7492,48 @@ export interface paths {
                   name: string;
                 }[];
               }[];
+              /** @description Someone is inside, or was until just now; null: no sign of it */
+              incident: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                beganAt: string;
+                /** Format: date-time */
+                openedAt: string;
+                items: {
+                  /** @description Its check and its key */
+                  id: string;
+                  code: string;
+                  key: string;
+                  level: 'break-in' | 'odd' | 'fix';
+                  /** @description sign: a break-in by itself, or half of a pair; linked: it shares something with one; door: a port that stands open there; time: it only came at about the same time */
+                  link: 'sign' | 'linked' | 'door' | 'time';
+                  facts: {
+                    [key: string]: unknown;
+                  };
+                  /** @description When it happened (ISO 8601) */
+                  at: string;
+                  /** @description When WatchLog saw it */
+                  found: string;
+                  /** @description Since when it is gone */
+                  over?: string;
+                  /** @description Since when its container stands still */
+                  frozen?: string;
+                  /** @description Since when nothing of the app it was done in runs */
+                  away?: string;
+                }[];
+                /** @description Steps an Owner or Admin said are done */
+                marks: {
+                  [key: string]: {
+                    /** Format: date-time */
+                    at: string;
+                  };
+                };
+                /** @description Since when nothing of theirs is there; null while something is */
+                quietSince: string | null;
+              } | null;
+              /** @description Attacks that were over in the last 30 days; what each of them was is Pro (GET /security/past) */
+              past: number;
             };
           };
         };
@@ -8002,6 +8044,280 @@ export interface paths {
             [name: string]: unknown;
           };
           content?: never;
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/security/incident/steps': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say that a step is done
+     * @description Marks a step of "Stop them" as done where WatchLog can't see it (a password that was changed, a firewall in front of the server), or takes that back with `done: false`. A step whose program, job or container is still there can't be marked. With the last step the incident is over. Owner or Admin, by session.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            cluster: string;
+            step: string;
+            done: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/security/incident/ours': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say that it was you
+     * @description Closes the open incident with "It was us": everything it is made of is expected from then on, until it is taken back (POST /security/ours/undo with the ids this returns). What only came at about the same time stays a question. Owner or Admin, by session.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            cluster: string;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              ids: string[];
+            };
+          };
         };
         /** @description Default Response */
         400: {
@@ -29258,6 +29574,164 @@ export interface paths {
                 };
                 /** @description That alert's rule (a default rule's key), while it is kept */
                 ruleKey: null | string;
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/security/past': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Past attacks of a cluster or fleet
+     * @description The break-ins that were over in the last 30 days, each as the findings it was made of. Listed with Pro; in Cloud without it, only how many there were.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              /**
+               * @description pro: the attacks are listed; locked (Cloud without Pro): only the count
+               * @enum {string}
+               */
+              access: 'pro' | 'locked';
+              /** @description The window, in days */
+              days: number;
+              /** @description How many attacks were over in it */
+              count: number;
+              /** @description Pro only: the newest first, at most 50 */
+              attacks?: {
+                id: string;
+                /** @description The first moment that is known of it */
+                beganAt: string;
+                /** @description When WatchLog saw it */
+                openedAt: string;
+                endedAt: string;
+                /**
+                 * @description quiet: nothing of it was there for a day; done: every step was
+                 * @enum {string}
+                 */
+                how: 'quiet' | 'done';
+                items: {
+                  /** @description Its check and its key */
+                  id: string;
+                  code: string;
+                  key: string;
+                  /** @enum {string} */
+                  level: 'break-in' | 'odd' | 'fix';
+                  /** @enum {string} */
+                  link: 'sign' | 'linked' | 'door' | 'time';
+                  facts: {
+                    [key: string]: unknown;
+                  };
+                  /** @description When it happened (ISO 8601) */
+                  at: string;
+                  /** @description When WatchLog saw it */
+                  found: string;
+                  /** @description Since when it is gone */
+                  over?: string;
+                  /** @description Since when its container stood still */
+                  frozen?: string;
+                  /** @description Since when nothing of the app it was done in ran */
+                  away?: string;
+                }[];
+                /** @description Steps an Owner or Admin said are done */
+                marks: {
+                  [key: string]: {
+                    at: string;
+                  };
+                };
               }[];
             };
           };

@@ -25,8 +25,8 @@ CREATE TABLE security_incidents (
   -- Since when nothing of theirs was seen; null while something is.
   quiet_since timestamptz,
   ended_at timestamptz,
-  -- `quiet`: nothing for a day. `moved`: the last step was marked. `ours`: it was them.
-  how text CHECK (how IN ('quiet', 'moved', 'ours')),
+  -- `quiet`: nothing for a day. `done`: every step is. `ours`: it was them.
+  how text CHECK (how IN ('quiet', 'done', 'ours')),
   items jsonb NOT NULL CHECK (jsonb_typeof(items) = 'array'),
   marks jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(marks) = 'object'),
   CONSTRAINT security_incidents_end CHECK ((ended_at IS NULL) = (how IS NULL)),
@@ -43,12 +43,6 @@ ALTER TABLE security_incidents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON security_incidents
   USING (org_id = nullif(current_setting('watchlog.org_id', true), '')::uuid)
   WITH CHECK (org_id = nullif(current_setting('watchlog.org_id', true), '')::uuid);
-
--- Which break-in a finding is part of.
-ALTER TABLE security_findings
-  ADD COLUMN incident_id uuid REFERENCES security_incidents (id) ON DELETE SET NULL;
-CREATE INDEX security_findings_incident_idx ON security_findings (incident_id)
-  WHERE incident_id IS NOT NULL;
 
 -- The mining pools' and Tor relays' lists are rebuilt by their own.
 ALTER TABLE security_lists DROP CONSTRAINT security_lists_name_check;

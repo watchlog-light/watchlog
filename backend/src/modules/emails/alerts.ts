@@ -96,10 +96,10 @@ export function alertEmail(
     facts.push({ label: 'From', value: when(started) });
     facts.push({ label: 'To', value: `${when(it.resolvedAt)} (${open})` });
     intro = onlyNews(p)
-      ? `No sign is left: it is gone, or somebody said it was you. The alert was open for ${open}.`
+      ? `It is over: every step is done, nothing of it was left for a day, or somebody said it was you. The alert was open for ${open}.`
       : `It is back to normal. The alert was open for ${open}.`;
     preheader = onlyNews(p)
-      ? `No sign is left at ${hhmm(it.resolvedAt)}, after ${open}.`
+      ? `Over at ${hhmm(it.resolvedAt)}, after ${open}.`
       : `Back to normal at ${hhmm(it.resolvedAt)} after ${open}.`;
   } else {
     const long = span(at - Date.parse(it.startedAt));

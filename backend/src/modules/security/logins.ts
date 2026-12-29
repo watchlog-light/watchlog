@@ -6,9 +6,8 @@
 import type { SecurityCode, SecurityFacts } from '@watchlog/security-words';
 import { isLoopback, isPublicAddress, networkOf } from './address.js';
 import {
-  DAY_MS,
+  hasStayed,
   iso,
-  KNOWN_AFTER_DAYS,
   learnsUntil,
   machineLearnsUntil,
   newerPart,
@@ -69,10 +68,7 @@ export function logins(j: Judge) {
   /** Whether an account's network counts as its own by now. */
   const known = (user: string, net: string) => {
     const before = look.seen.get(`login ${user} ${net}`);
-    return (
-      !!before &&
-      (before.known || look.now.getTime() - before.firstSeen.getTime() >= KNOWN_AFTER_DAYS * DAY_MS)
-    );
+    return !!before && (before.known || hasStayed(look, before.firstSeen.getTime()));
   };
   const ours = (user: string, net: string) =>
     known(user, net) || look.expected.has(`login ${user} ${net}`);
@@ -178,7 +174,10 @@ const factsOf = (m: Machine, l: ReportedLogin): SecurityFacts => ({
   ...(l.key ? { key: l.key } : {}),
 });
 
-/** A login as a finding: the first one of its kind, though more may follow. */
+/**
+ * A login as a finding: the first one of its kind, though more may follow; of a stranger who was
+ * locked out, the first one since.
+ */
 function event(
   j: Judge,
   code: SecurityCode,
@@ -187,7 +186,9 @@ function event(
   l: ReportedLogin,
   about: string[],
 ) {
-  const facts = j.open(code, key)?.facts ?? { ...factsOf(m, l), at: iso(l.first) };
+  const over = j.look.over.get(`${code} ${key}`);
+  const at = over && l.last * 1000 > over.getTime() ? l.last : l.first;
+  const facts = j.open(code, key)?.facts ?? { ...factsOf(m, l), at: iso(at) };
   j.found(code, key, facts, { about });
 }
 

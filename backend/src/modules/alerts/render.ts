@@ -110,8 +110,8 @@ export function nextWords(
   if (!r || (p.kind !== 'firing' && p.kind !== 'escalated' && p.kind !== 'renotify')) return null;
   if (onlyNews(p)) {
     return {
-      text: 'No reminders. You get one more message if something new is found, and one when no sign is left.',
-      short: 'Next: a message only if something new is found, and one when no sign is left.',
+      text: 'No reminders. You get one more message if something new is found, and one when it is over.',
+      short: 'Next: a message only if something new is found, and one when it is over.',
     };
   }
   const every = everyWords(r.everySeconds);

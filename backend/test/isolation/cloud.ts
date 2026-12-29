@@ -1098,12 +1098,12 @@ async function seedSecurity(
   >,
 ) {
   const parts =
-    'ports visits ssh firewall containers os kernel packages kubelet roots logins users admins keys cron units preload modules files sshd sudoers log guards dns';
+    'ports visits ssh firewall containers os kernel packages kubelet roots logins users admins keys cron units preload modules files sshd sudoers log guards dns programs reads wipes escapes pools tor hidden';
   const looked = Object.fromEntries(parts.split(' ').map((p) => [p, 'ok']));
   const report = (node: string, ports: object[], more: object = {}) => ({
     source: 'security',
     node,
-    v: 2,
+    v: 3,
     looked,
     public: 'card',
     ports,
@@ -1126,6 +1126,29 @@ async function seedSecurity(
         },
       ],
     },
+  });
+  /** Somebody mines coins there: one incident for the fleet, one for the cluster. */
+  const miner = (where: object) => ({
+    programs: [
+      {
+        path: `/tmp/.${o.label}`,
+        is: ['temp', 'dot'],
+        where,
+        since: unix - 900,
+        cpu: 97,
+        hot: true,
+        to: [
+          {
+            addr: '198.51.100.7',
+            port: 3333,
+            name: 'pool.example',
+            what: 'pool',
+            open: true,
+            at: unix - 800,
+          },
+        ],
+      },
+    ],
   });
   const tries = (node: string) => ({
     source: 'security-tries',
@@ -1198,12 +1221,18 @@ async function seedSecurity(
   const before = sql<Date>`now() - interval '11 minutes'`;
   await w.owner
     .updateTable('security_state')
-    .set({ started_at: before, looked_at: before, logins_at: before, changes_at: before })
+    .set({
+      started_at: before,
+      looked_at: before,
+      logins_at: before,
+      changes_at: before,
+      programs_at: before,
+    })
     .where('org_id', '=', o.orgId)
     .execute();
   await w.owner
     .updateTable('security_reports')
-    .set({ first_at: before, logins_at: before, changes_at: before })
+    .set({ first_at: before, logins_at: before, changes_at: before, programs_at: before })
     .where('org_id', '=', o.orgId)
     .execute();
   await ingest(
@@ -1213,10 +1242,25 @@ async function seedSecurity(
     report(o.host, [port(6379), port(8443, { kind: undefined, login: undefined, inside: 443 })], {
       containers,
       ...people(o.host),
+      ...miner({ kind: 'container', name: o.container }),
     }),
     o.host,
   );
-  await ingest(w.app, o.k8s.token, 'objects', report(o.node, [], people(o.node)), o.node);
+  await ingest(
+    w.app,
+    o.k8s.token,
+    'objects',
+    report(o.node, [], {
+      ...people(o.node),
+      ...miner({
+        kind: 'pod',
+        namespace: `${o.label}-shop`,
+        pod: `${o.label}-web-7d9f`,
+        container: 'web',
+      }),
+    }),
+    o.node,
+  );
   await runSecurity(deps, Date.now() + 2000);
   // The owner says the new account is theirs, on both.
   await withOrg(o.orgId, async () => {

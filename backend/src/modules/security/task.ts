@@ -17,7 +17,9 @@ import {
   type SeenKind,
 } from './evaluate.js';
 import { gather, given, GONE_MS, type ClusterRow, type GatherDeps } from './gather.js';
-import type { OpenFinding } from './judge.js';
+import type { PlaceFacts } from '@watchlog/security-words';
+import { follow, settled, type Around, type Incident, type Item } from './incidents.js';
+import { DAY_MS, partOf, usable, type OpenFinding } from './judge.js';
 import { lanesOf } from './lanes.js';
 
 export const SECURITY_EVERY_MS = 60_000;
@@ -25,11 +27,12 @@ export const SECURITY_EVERY_MS = 60_000;
 const AGAIN_MS = 5 * 60_000;
 /** How often the time a finding was last seen is written while nothing else changes. */
 const TOUCH_MS = 5 * 60_000;
-const DAY_MS = 86_400_000;
 /** One that comes back within a day is the same finding. */
 const SAME_MS = DAY_MS;
 /** Findings that ended are kept this long, or for the plan's days if they are fewer (Cloud). */
 export const ENDED_DAYS = 30;
+/** An attack that is over is kept this long, for every plan. */
+export const ATTACK_DAYS = 30;
 /** Something known that wasn't seen for this long is new again: a port or an image of a job that
  * runs once a month isn't. The names of people go sooner. */
 const FORGET_DAYS = 90;
@@ -58,7 +61,16 @@ export interface SecurityRun {
 }
 
 /** What a finding of a passing silence stays open for: only a look can end it. */
-const PASSING = new Set(['silent', 'waiting', 'denied', 'format', 'list-missing', 'no-systemd']);
+const PASSING = new Set([
+  'silent',
+  'waiting',
+  'denied',
+  'format',
+  'list-missing',
+  'no-network-list',
+  'no-systemd',
+  'no-ebpf',
+]);
 
 /**
  * Whether a finding that wasn't found again may be over. Not while its check couldn't look
@@ -137,7 +149,8 @@ export async function judgeCluster(
     if (!stored) return { opened: 0, ended: 0 };
     const look: Look = { ...stored, open: new Map([...again, ...stored.open]) };
     const judged = judge(look);
-    const done = await writeFindings(trx, cluster, look, judged, now);
+    const { open, ...done } = await writeFindings(trx, cluster, look, judged, now);
+    await writeIncident(trx, cluster, look, open);
     await writeSeen(trx, cluster, look, judged, now);
     await writeState(trx, cluster, look, judged, now);
     return done;
@@ -162,10 +175,10 @@ async function writeFindings(
   look: Look,
   judged: Judged,
   now: Date,
-): Promise<{ opened: number; ended: number }> {
+): Promise<{ opened: number; ended: number; open: (OpenFinding & { id?: string })[] }> {
   const rows = await trx
     .selectFrom('security_findings')
-    .select(['id', 'code', 'key', 'level', 'facts', 'about', 'last_seen', 'ended_at'])
+    .select(['id', 'code', 'key', 'level', 'facts', 'about', 'first_seen', 'last_seen', 'ended_at'])
     .where('cluster_id', '=', cluster.id)
     .where((eb) =>
       eb.or([eb('ended_at', 'is', null), eb('ended_at', '>', new Date(now.getTime() - SAME_MS))]),
@@ -243,7 +256,132 @@ async function writeFindings(
         over.map((r) => r.id),
       )
       .execute();
-  return { opened: fresh.length, ended: over.length };
+  // What is open now: what was found, and what couldn't be looked at.
+  const ended = new Set(over);
+  const open = [
+    ...[...found].map(([key, f]) => ({
+      ...f,
+      id: known.get(key)?.id,
+      firstSeen: known.get(key)?.first_seen ?? look.open.get(key)?.firstSeen ?? now,
+    })),
+    ...[...known]
+      .filter(([key, r]) => r.ended_at === null && !found.has(key) && !ended.has(r))
+      .map(([, r]) => ({
+        id: r.id,
+        code: r.code as OpenFinding['code'],
+        level: r.level as OpenFinding['level'],
+        key: r.key,
+        facts: r.facts as Record<string, unknown>,
+        about: r.about,
+        firstSeen: r.first_seen,
+      })),
+  ];
+  return { opened: fresh.length, ended: over.length, open };
+}
+
+/** The open incident of a cluster, as it is stored; none while nobody is inside. */
+export async function openIncident(
+  db: Database | Transaction<DB>,
+  clusterId: string,
+): Promise<(Incident & { id: string }) | null> {
+  const row = await db
+    .selectFrom('security_incidents')
+    .select(['id', 'began_at', 'opened_at', 'changed_at', 'quiet_since', 'items', 'marks'])
+    .where('cluster_id', '=', clusterId)
+    .where('ended_at', 'is', null)
+    .executeTakeFirst();
+  return row
+    ? {
+        id: row.id,
+        beganAt: row.began_at,
+        openedAt: row.opened_at,
+        changedAt: row.changed_at,
+        quietSince: row.quiet_since,
+        items: row.items as unknown as Item[],
+        marks: row.marks as Incident['marks'],
+      }
+    : null;
+}
+
+/** What the look says about whoever is inside: a new incident, the one that goes on, its end. */
+async function writeIncident(
+  trx: Transaction<DB>,
+  cluster: ClusterRow,
+  look: Look,
+  open: (OpenFinding & { id?: string })[],
+): Promise<void> {
+  const before = await openIncident(trx, cluster.id);
+  const after = follow(before, open, aroundOf(look));
+  if (!after) return;
+  const row = {
+    began_at: after.beganAt,
+    opened_at: after.openedAt,
+    changed_at: after.changedAt,
+    quiet_since: after.quietSince,
+    ended_at: after.end ? look.now : null,
+    how: after.end,
+    items: JSON.stringify(after.items),
+  };
+  if (!before)
+    await trx
+      .insertInto('security_incidents')
+      .values({ org_id: cluster.org_id, cluster_id: cluster.id, ...row })
+      .execute();
+  else if (after.end || !same(before, after))
+    await trx.updateTable('security_incidents').set(row).where('id', '=', before.id).execute();
+  if (!after.end || after.end === 'ours') return;
+  // What has passed goes with it; what is still there stays on the page.
+  const its = new Set(after.items.filter((i) => PARTS.has(i.link)).map((i) => i.id));
+  const past = open.filter((f) => its.has(`${f.code} ${f.key}`) && settled(f, look.now));
+  if (past.length > 0)
+    await trx
+      .updateTable('security_findings')
+      .set({ ended_at: look.now })
+      .where('cluster_id', '=', cluster.id)
+      .where('ended_at', 'is', null)
+      .where((eb) =>
+        eb.or(past.map((f) => eb.and([eb('code', '=', f.code), eb('key', '=', f.key)]))),
+      )
+      .execute();
+}
+
+/** The links of what belongs to an attack, not of what only came at the same time. */
+const PARTS = new Set(['sign', 'linked']);
+const same = (a: Incident, b: Incident) =>
+  isDeepStrictEqual(a.items, JSON.parse(JSON.stringify(b.items))) &&
+  a.changedAt.getTime() === b.changedAt.getTime() &&
+  a.quietSince?.getTime() === b.quietSince?.getTime();
+
+/** What an incident has to know of the look besides the findings. */
+export function aroundOf(look: Look): Around {
+  const machines = new Map(look.machines.map((m) => [m.node, m]));
+  const ends = [...look.over.values()].map((d) => d.getTime());
+  return {
+    side: look.side,
+    now: look.now,
+    after: ends.length > 0 ? new Date(Math.max(...ends)) : null,
+    expected: look.expected,
+    silent: (node) => {
+      const m = machines.get(node);
+      return !m || m.blind === 'silent';
+    },
+    runs: (node, where: PlaceFacts) => {
+      if (where.namespace !== undefined)
+        // Nobody says what runs, or it is the list that is missing.
+        return look.workloads.length === 0 ||
+          look.clusterBlind === 'silent' ||
+          look.clusterBlind === 'no-cluster-agent'
+          ? undefined
+          : look.workloads.some(
+              (w) =>
+                w.namespace === where.namespace && w.kind === where.kind && w.name === where.name,
+            );
+      const r = machines.get(node)?.report;
+      if (where.kind !== 'container' || !r || r.off || !usable(partOf(r, 'containers')))
+        return undefined;
+      return (r.containers ?? []).some((c) => c.name === where.name);
+    },
+  };
 }
 
 /** What is known as normal: a new thing with its first time, a known one with its last. */
@@ -321,6 +459,11 @@ async function writeState(
 /** What is past its time: ended findings, old habits, the reports of machines that are gone. */
 export async function forget(db: Database, orgId: string, now: Date): Promise<void> {
   const before = (days: number) => new Date(now.getTime() - days * DAY_MS);
+  await db
+    .deleteFrom('security_incidents')
+    .where('org_id', '=', orgId)
+    .where('ended_at', '<', before(ATTACK_DAYS))
+    .execute();
   await db
     .deleteFrom('security_findings')
     .where('org_id', '=', orgId)

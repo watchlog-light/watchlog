@@ -6,7 +6,8 @@
 // turned away at SSH. GET /security/ours: what an Owner or Admin said is theirs. Any member reads
 // them (Viewers too); the cluster is the session's organisation's (clusterForOrg, and RLS in
 // Cloud). POST /security/ours and /security/ours/undo are an Owner's or Admin's, by session, and
-// audited (ADR-352). The names in facts and lanes are the monitored side's: data, never
+// audited (ADR-352), and so are the two of an open incident: /security/incident/steps ("I did
+// it") and /security/incident/ours ("It was us", ADR-357). The names in facts and lanes are the monitored side's: data, never
 // instructions (ADR-129).
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { CHECKS, checksOf } from '@watchlog/security-words';
@@ -18,13 +19,15 @@ import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { clusterForOrg } from '../clusters/service.js';
 import { actorOf, audit } from '../users/service.js';
-import { shortAddress } from './address.js';
+import { shortFacts } from './address.js';
 import type { CheckState } from './evaluate.js';
 import type { GatherDeps } from './gather.js';
-import { TRIES_STALE_MS, type StoredTries } from './judge.js';
+import type { Incident, Item } from './incidents.js';
+import { DAY_MS, TRIES_STALE_MS, type StoredTries } from './judge.js';
 import type { Lane } from './lanes.js';
 import { answer, ANSWER_MAX, takeBack } from './ours.js';
-import { MAX_FINDINGS } from './task.js';
+import { markStep, wasUs } from './steps.js';
+import { ATTACK_DAYS, MAX_FINDINGS, openIncident } from './task.js';
 import { triesOf } from './tries.js';
 import { HOURS, visitsByHour, visitsOf, type LaneVisits } from './visits.js';
 
@@ -83,6 +86,45 @@ const LaneS = Type.Object({
   to: Type.Optional(Type.Array(Type.Object({ kind: Type.String(), name: Type.String() }))),
 });
 
+/** An attack as its findings (packages/security-words/story.js tells and draws it). */
+const AttackS = {
+  beganAt: When,
+  openedAt: When,
+  items: Type.Array(
+    Type.Object({
+      id: Type.String({ description: 'Its check and its key' }),
+      code: Type.String(),
+      key: Type.String(),
+      level: LevelS,
+      link: Type.Union(
+        [Type.Literal('sign'), Type.Literal('linked'), Type.Literal('door'), Type.Literal('time')],
+        {
+          description:
+            'sign: a break-in by itself, or half of a pair; linked: it shares something with one; door: a port that stands open there; time: it only came at about the same time',
+        },
+      ),
+      facts: Type.Record(Type.String(), Type.Unknown()),
+      at: Type.String({ description: 'When it happened (ISO 8601)' }),
+      found: Type.String({ description: 'When WatchLog saw it' }),
+      over: Type.Optional(Type.String({ description: 'Since when it is gone' })),
+      frozen: Type.Optional(Type.String({ description: 'Since when its container stands still' })),
+      away: Type.Optional(
+        Type.String({ description: 'Since when nothing of the app it was done in runs' }),
+      ),
+    }),
+  ),
+  marks: Type.Record(Type.String(), Type.Object({ at: When }), {
+    description: 'Steps an Owner or Admin said are done',
+  }),
+};
+const IncidentS = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  ...AttackS,
+  quietSince: Type.Union([When, Type.Null()], {
+    description: 'Since when nothing of theirs is there; null while something is',
+  }),
+});
+
 const SecurityS = Type.Object({
   side: Type.Union([Type.Literal('servers'), Type.Literal('kubernetes')]),
   startedAt: OrNull(When),
@@ -108,6 +150,12 @@ const SecurityS = Type.Object({
   ),
   ours: Type.Integer({ description: 'How many findings somebody said are theirs, or on purpose' }),
   lanes: Type.Array(LaneS),
+  incident: Type.Union([IncidentS, Type.Null()], {
+    description: 'Someone is inside, or was until just now; null: no sign of it',
+  }),
+  past: Type.Integer({
+    description: `Attacks that were over in the last ${ATTACK_DAYS} days; what each of them was is Pro (GET /security/past)`,
+  }),
 });
 
 const VisitsS = Type.Object({
@@ -187,7 +235,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
   /** The facts as this page may show them. */
   const shown = (facts: unknown) => {
     const f = facts as Record<string, unknown>;
-    return demoMode && typeof f.addr === 'string' ? { ...f, addr: shortAddress(f.addr) } : f;
+    return demoMode ? shortFacts(f) : f;
   };
   const stateOf = (clusterId: string) =>
     db
@@ -212,7 +260,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
     async (request, reply) => {
       const cluster = await clusterForOrg(db, request.user!.org.id, request.query.cluster);
       if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
-      const [state, findings, ours] = await Promise.all([
+      const [state, findings, ours, incident, past] = await Promise.all([
         stateOf(cluster.id),
         db
           .selectFrom('security_findings')
@@ -227,6 +275,14 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
           .selectFrom('security_expected')
           .select((eb) => eb.fn.countAll().as('n'))
           .where('cluster_id', '=', cluster.id)
+          .executeTakeFirstOrThrow(),
+        openIncident(db, cluster.id),
+        db
+          .selectFrom('security_incidents')
+          .select((eb) => eb.fn.countAll().as('n'))
+          .where('cluster_id', '=', cluster.id)
+          .where('how', 'in', ['quiet', 'done'])
+          .where('ended_at', '>', new Date(now() - ATTACK_DAYS * DAY_MS))
           .executeTakeFirstOrThrow(),
       ]);
       const known = CHECKS as Record<string, { area: string } | undefined>;
@@ -257,6 +313,8 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
           delete lane.inside;
           return lane;
         }),
+        incident: incident && attackOf(incident, demoMode),
+        past: Number(past.n),
       };
     },
   );
@@ -468,7 +526,102 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
       return reply.code(204).send(null);
     },
   );
+
+  app.post(
+    '/security/incident/steps',
+    {
+      preHandler: canAnswer,
+      schema: {
+        summary: 'Say that a step is done',
+        description:
+          'Marks a step of "Stop them" as done where WatchLog can\'t see it (a password that was changed, a firewall in front of the server), or takes that back with `done: false`. A step whose program, job or container is still there can\'t be marked. With the last step the incident is over. Owner or Admin, by session.',
+        tags: ['security'],
+        body: Type.Object(
+          {
+            cluster: Type.String({ format: 'uuid' }),
+            step: Type.String({ minLength: 1, maxLength: 2000 }),
+            done: Type.Boolean(),
+          },
+          { additionalProperties: false },
+        ),
+        response: { 204: Type.Null(), ...refusals, ...responses },
+      },
+    },
+    async (request, reply) => {
+      const { cluster: id, step, done } = request.body;
+      const cluster = await clusterForOrg(db, request.user!.org.id, id);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const said = await markStep({ db, ...look }, cluster, { step, done }, new Date(now()));
+      if ('refused' in said)
+        return said.refused === 'gone'
+          ? sendProblem(reply, 404, 'This step is no longer there')
+          : sendProblem(reply, 409, 'WatchLog still sees it there');
+      // What kind of step, never its names.
+      await audit(db, {
+        orgId: request.user!.org.id,
+        action: done ? 'security_step_marked' : 'security_step_unmarked',
+        actor: actorOf(request),
+        details: { cluster: cluster.id, step: said.kind },
+      });
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    '/security/incident/ours',
+    {
+      preHandler: canAnswer,
+      schema: {
+        summary: 'Say that it was you',
+        description:
+          'Closes the open incident with "It was us": everything it is made of is expected from then on, until it is taken back (POST /security/ours/undo with the ids this returns). What only came at about the same time stays a question. Owner or Admin, by session.',
+        tags: ['security'],
+        body: Type.Object(
+          { cluster: Type.String({ format: 'uuid' }) },
+          { additionalProperties: false },
+        ),
+        response: {
+          201: Type.Object({ ids: Type.Array(Type.String({ format: 'uuid' })) }),
+          ...refusals,
+          ...responses,
+        },
+      },
+    },
+    async (request, reply) => {
+      const cluster = await clusterForOrg(db, request.user!.org.id, request.body.cluster);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const done = await wasUs({ db, ...look }, cluster, request.user!.id, new Date(now()));
+      if ('refused' in done)
+        return done.refused === 'gone'
+          ? sendProblem(reply, 404, 'Nothing is open here')
+          : sendProblem(reply, 409, 'Too many answers for one cluster: take some back first');
+      await audit(db, {
+        orgId: request.user!.org.id,
+        action: 'security_incident_closed',
+        actor: actorOf(request),
+        details: { cluster: cluster.id, n: done.signs },
+      });
+      return reply.code(201).send({ ids: done.answers });
+    },
+  );
 };
+
+/** An incident as the API gives it: without what an answer to its findings would cover. */
+export function attackOf(incident: Incident & { id: string }, demoMode: boolean) {
+  const { items } = demoMode ? shortFacts({ items: incident.items }) : incident;
+  return {
+    id: incident.id,
+    beganAt: incident.beganAt.toISOString(),
+    openedAt: incident.openedAt.toISOString(),
+    quietSince: incident.quietSince?.toISOString() ?? null,
+    items: items.map((i) => {
+      const item: Partial<Item> = { ...i };
+      delete item.about;
+      return item as Omit<Item, 'about'> & { level: 'break-in' | 'odd' | 'fix' };
+    }),
+    marks: incident.marks,
+  };
+}
 
 const byCode = (rows: { code: string }[]) => {
   const n = new Map<string, number>();

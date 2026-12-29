@@ -296,6 +296,11 @@ export const ROUTES: Record<string, RouteClass> = {
   // The cluster is in the body: B with A's cluster or A's finding changes nothing of A's.
   'POST /api/v1/security/ours': org,
   'POST /api/v1/security/ours/undo': org,
+  // The incident (ADR-357): the same way; past attacks (ee, Pro) scope every row by org, and
+  // Cloud Free gets only their number (ee/backend/test/security-past.test.ts).
+  'POST /api/v1/security/incident/steps': org,
+  'POST /api/v1/security/incident/ours': org,
+  'GET /api/v1/security/past': org,
   // The policy suggestion (ADR-190): B with A's clusters and workload gets 404, never the
   // Docker reason; B's own and A's control (cross-org.test.ts, "egress policy").
   'GET /api/v1/egress/policy': org,

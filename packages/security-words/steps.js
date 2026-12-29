@@ -162,6 +162,9 @@ function endProgram(f) {
 const FALSE_NAMES =
   "ps -eo pid=,ppid=,comm=,args= | awk '$1 != 2 && $2 != 2 && /(\\[| )(kworker|ksoftirqd|kswapd|kthreadd|migration|rcu_|jbd2|kauditd|khugepaged)/'";
 
+const FALSE_STOP = `${FALSE_NAMES} | awk '{print $1}' | xargs -r sudo kill -9`;
+const restartBox = (f) => quoted(f.name) && `sudo docker restart ${quoted(f.name)}`;
+
 const inPod = (f) => f.namespace !== undefined;
 /** `kubectl -n ns` with the pod's name; null when one of them may not stand in a command. */
 const podOf = (f) =>
@@ -272,10 +275,7 @@ const FIXES = {
   fake_kernel_name: (f, side) => [
     ...(inPod(f)
       ? [programLook(f), programStop(f)]
-      : [
-          step('fake_look', null, FALSE_NAMES),
-          step('fake_stop', null, `${FALSE_NAMES} | awk '{print $1}' | xargs -r sudo kill -9`),
-        ]),
+      : [step('fake_look', null, FALSE_NAMES), step('fake_stop', null, FALSE_STOP)]),
     leftBehind(side),
   ],
   process_hidden: (_f, side) => [
@@ -751,6 +751,76 @@ const FIXES = {
     return f.id === 'ubuntu'
       ? [step('release_ubuntu', null, 'sudo do-release-upgrade')]
       : [step('release_other')];
+  },
+};
+
+/** Which of a finding's steps takes back what they did; the others only look. */
+const TAKES_BACK = {
+  ssh_key_new: 1,
+  user_new: 1,
+  user_admin: 1,
+  cron_downloads: 1,
+  service_new: 1,
+  ld_preload: 1,
+  kernel_module_new: 1,
+  system_file_replaced: 1,
+  sshd_config_changed: 1,
+  sudoers_changed: 1,
+  dns_changed: 1,
+  security_service_stopped: -1,
+  cluster_admin_new: 1,
+};
+/** The step that takes back what a finding is about; undefined when nothing can. */
+export function takesBack(finding, side) {
+  const at = TAKES_BACK[finding.code];
+  return at === undefined ? undefined : stepsOf(finding, side).at(at);
+}
+
+const here = (cmd) => (cmd ? { cmd, where: 'here' } : {});
+const withKubectl = (cmd) => (cmd ? { cmd, where: 'kubectl' } : {});
+/** Kinds `kubectl logs` and `kubectl delete` take, and those that can be scaled to nothing. */
+const KINDS = { ...PATCHED, Job: 'job', CronJob: 'cronjob', Pod: 'pod' };
+const SCALES = new Set(['Deployment', 'StatefulSet']);
+
+/** The commands of an attack's steps (story.js), by what each of them does. */
+export const ACTS = {
+  freeze: (f) => here(quoted(f.name) && `sudo docker pause ${quoted(f.name)}`),
+  /** Ends a program by its file; in a pod with the pod, else with its container. */
+  end(f) {
+    if (inPod(f)) return withKubectl(podOut('', f).cmd);
+    return here(endProgram(f) ?? (f.kind === 'container' ? restartBox(f) : null));
+  },
+  endShell(f) {
+    if (inPod(f)) return withKubectl(podOut('', f).cmd);
+    return here(f.kind === 'container' ? restartBox(f) : shellEnd(f).cmd);
+  },
+  endFalseName: () => here(FALSE_STOP),
+  /** Saves the log of a workload that is theirs, and deletes it. */
+  drop(f) {
+    const kind = KINDS[f.kind];
+    const ns = quoted(f.namespace);
+    const can = kind && ns && isPlain(f.name) && f.kind !== 'CronJob';
+    return withKubectl(
+      can &&
+        `kubectl -n ${ns} logs '${kind}/${f.name}' --all-containers > '${f.name}.log' && kubectl -n ${ns} delete ${kind} ${quoted(f.name)}`,
+    );
+  },
+  close: (port, side) => here(portOf(port) && closeNow(port, side)),
+  /** Keeps the app they came in through from running. */
+  offline(f) {
+    const name = quoted(f.name);
+    if (inPod(f)) {
+      const ns = quoted(f.namespace);
+      const can = ns && name && SCALES.has(f.kind);
+      const log = isPlain(f.pod)
+        ? `kubectl -n ${ns} logs ${quoted(f.pod)} --all-containers > '${f.pod}.log' && `
+        : '';
+      return withKubectl(
+        can && `${log}kubectl -n ${ns} scale ${KINDS[f.kind]} ${name} --replicas=0`,
+      );
+    }
+    if (f.kind === 'container') return here(name && `sudo docker stop ${name}`);
+    return here(f.kind === 'service' && name && `sudo systemctl stop ${name}`);
   },
 };
 

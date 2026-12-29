@@ -18,6 +18,7 @@ import type { AlertWorker } from '../src/modules/alerts/worker.js';
 import { rulesFor } from '../src/modules/causes/engine.js';
 import { alertEmail } from '../src/modules/emails/alerts.js';
 import { BREAK_IN_RULE, breakInText } from '../src/modules/security/alerts.js';
+import { clusterAttack, serverAttack } from '../../packages/security-words/test/attacks.js';
 import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
 import { createOrgCluster, insertChannel, T0, testWorker } from './support/alerts.js';
 
@@ -121,7 +122,7 @@ describe.each(['server', 'kubernetes'] as const)('the break-in message on a %s',
     );
     expect(one.items[0]!.link).toBe(`https://wl.example/security?cluster=${t.clusterId}&m=n1`);
     expect(one.next).toBe(
-      'No reminders. You get one more message if something new is found, and one when no sign is left.',
+      'No reminders. You get one more message if something new is found, and one when it is over.',
     );
 
     // Something new three minutes later: not yet, and not twice.
@@ -160,7 +161,9 @@ describe.each(['server', 'kubernetes'] as const)('the break-in message on a %s',
     const over = renderMessage((await t.sent())[2]!.p, 'https://wl.example');
     expect(over.title).toMatch(/^✅ RESOLVED · /);
     const email = alertEmail((await t.sent())[2]!.p, over);
-    expect(email.intro?.[0]).toMatch(/^No sign is left: it is gone, or somebody said it was you\./);
+    expect(email.intro?.[0]).toMatch(
+      /^It is over: every step is done, nothing of it was left for a day,/,
+    );
     expect(email.button).toEqual({
       label: 'Open Security',
       url: `https://wl.example/security?cluster=${t.clusterId}`,
@@ -174,6 +177,52 @@ describe.each(['server', 'kubernetes'] as const)('the break-in message on a %s',
     expect(await t.db.selectFrom('alert_states').select(['labels', 'state']).execute()).toEqual([
       { labels: { node: 'web-1' }, state: 'firing' },
     ]);
+  });
+});
+
+describe.each([
+  ['server', serverAttack, 'Someone is inside web-2'],
+  ['kubernetes', clusterAttack, 'Someone is inside prod'],
+] as const)('an attack on a %s', (kind, attack, title) => {
+  it('is told once as what it is, once more with what is new, and once when it is over', async () => {
+    const t = await lab(kind);
+    await t.db.updateTable('clusters').set({ name: 'prod' }).execute();
+    await t.cycle(0);
+    await t.db
+      .updateTable('alert_rules')
+      .set({ channel_ids: [t.channel] })
+      .where('rule_key', '=', BREAK_IN_RULE)
+      .execute();
+    const items = attack().map((i) => ({ ...i, about: [] }));
+    const known = items.slice(0, -1);
+    const { id } = await t.db
+      .insertInto('security_incidents')
+      .values({
+        org_id: t.orgId,
+        cluster_id: t.clusterId,
+        began_at: at(0),
+        opened_at: at(1),
+        changed_at: at(1),
+        items: JSON.stringify(known),
+        marks: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    for (const min of [1, 2, 10]) await t.cycle(min);
+    expect((await t.sent()).map((m) => m.kind)).toEqual(['firing']);
+    const one = renderMessage((await t.sent())[0]!.p, 'https://wl.example');
+    expect(one.title).toBe(`🔴 CRITICAL · ${title}`);
+    expect(one.items[0]!.why).toMatch(/^They are using your CPU to mine coins\./);
+
+    const set = (values: object) =>
+      t.db.updateTable('security_incidents').set(values).where('id', '=', id).execute();
+    await set({ items: JSON.stringify(items), changed_at: at(11) });
+    for (const min of [11, 12, 16.5, 17, 60, 600]) await t.cycle(min);
+    expect((await t.sent()).map((m) => m.kind)).toEqual(['firing', 'renotify']);
+
+    await set({ ended_at: at(700), how: 'done' });
+    for (const min of [700, 700.5, 701, 800]) await t.cycle(min);
+    expect((await t.sent()).map((m) => m.kind)).toEqual(['firing', 'renotify', 'resolved']);
   });
 });
 

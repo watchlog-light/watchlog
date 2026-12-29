@@ -385,7 +385,13 @@ describe('every REST route as org B with org A ids', () => {
         query: { cluster },
         cookies: { wl_session: await as.session() },
       });
-    for (const url of ['/security', '/security/visits', '/security/tries', '/security/ours']) {
+    for (const url of [
+      '/security',
+      '/security/visits',
+      '/security/tries',
+      '/security/ours',
+      '/security/past',
+    ]) {
       for (const id of [A.k8s.id, A.docker.id]) {
         const b = await read(B, url, id);
         expect(b.statusCode, `${url} ${id}`).toBe(404);
@@ -423,8 +429,50 @@ describe('every REST route as org B with org A ids', () => {
           items: [{ code: 'user_new', facts: { user: `${o.label}-eva` } }],
         });
         expect((await read(o, '/security/tries', cluster)).json().total).toBe(31);
+        const { incident } = (await read(o, '/security', cluster)).json();
+        expect(incident.items.map((i: { code: string }) => i.code)).toContain('mining');
+        expect(JSON.stringify(incident)).toContain(`/tmp/.${o.label}`);
       }
     }
+  });
+
+  it("security (ADR-357): B marks no step of A's incident and closes none, and A's stays", async () => {
+    const send = async (as: SeededOrg, url: string, payload: object) =>
+      w.app.inject({
+        method: 'POST',
+        url: `/api/v1${url}`,
+        payload,
+        cookies: { wl_session: await as.session() },
+      });
+    const theirs = () =>
+      w.owner
+        .selectFrom('security_incidents')
+        .select(['id', 'ended_at', 'how', 'marks', 'items'])
+        .where('org_id', '=', A.orgId)
+        .orderBy('id')
+        .execute();
+    const before = await theirs();
+    expect(before).toHaveLength(2);
+    for (const cluster of [A.docker.id, A.k8s.id]) {
+      const node = cluster === A.docker.id ? A.host : A.node;
+      for (const [url, body] of [
+        ['/security/incident/steps', { cluster, step: `move ${node}`, done: true }],
+        ['/security/incident/ours', { cluster }],
+      ] as const) {
+        const b = await send(B, url, body);
+        expect(b.statusCode, url).toBe(404);
+        expect(leaks(b.body, JSON.stringify(body))).toEqual([]);
+      }
+    }
+    // In B's own fleet a step of A's is nobody's.
+    const own = await send(B, '/security/incident/steps', {
+      cluster: B.docker.id,
+      step: `move ${A.host}`,
+      done: true,
+    });
+    expect(own.statusCode).toBe(404);
+    expect(leaks(own.body, 'a step of A in B')).toEqual([]);
+    expect(await theirs()).toEqual(before);
   });
 
   it("security (ADR-352): B answers nothing of A's, with A's cluster or in B's own, and A's stays", async () => {

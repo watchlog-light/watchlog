@@ -22,3 +22,10 @@ describe('the cause history module', () => {
     expect(typeof m?.worker).toBe('function');
   });
 });
+
+describe('the past attacks module', () => {
+  it('is in the entry, behind the pro feature', async () => {
+    const { modules } = await import('../src/index.js');
+    expect(modules.find((x) => x.name === 'security-past')?.feature).toBe('pro');
+  });
+});

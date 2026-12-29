@@ -6,5 +6,7 @@ export * from './catalog.js';
 export * from './names.js';
 export * from './render.js';
 export * from './rows.js';
+export { isLogin, isOutside, linkedWith, ORDERS, placeKey, whenOf } from './links.js';
 export { stepsOf } from './steps.js';
+export { CIRCLES, pastTitle, storyOf } from './story.js';
 export { SECURITY_WORDS } from './words.js';

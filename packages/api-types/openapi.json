@@ -20897,7 +20897,9 @@
                     "checks",
                     "findings",
                     "ours",
-                    "lanes"
+                    "lanes",
+                    "incident",
+                    "past"
                   ],
                   "properties": {
                     "side": {
@@ -21156,6 +21158,151 @@
                           }
                         }
                       }
+                    },
+                    "incident": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["id", "beganAt", "openedAt", "items", "marks", "quietSince"],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "beganAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "openedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "code",
+                                  "key",
+                                  "level",
+                                  "link",
+                                  "facts",
+                                  "at",
+                                  "found"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "Its check and its key"
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "level": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["break-in"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["odd"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["fix"]
+                                      }
+                                    ]
+                                  },
+                                  "link": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["sign"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["linked"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["door"]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": ["time"]
+                                      }
+                                    ],
+                                    "description": "sign: a break-in by itself, or half of a pair; linked: it shares something with one; door: a port that stands open there; time: it only came at about the same time"
+                                  },
+                                  "facts": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "description": "When it happened (ISO 8601)"
+                                  },
+                                  "found": {
+                                    "type": "string",
+                                    "description": "When WatchLog saw it"
+                                  },
+                                  "over": {
+                                    "type": "string",
+                                    "description": "Since when it is gone"
+                                  },
+                                  "frozen": {
+                                    "type": "string",
+                                    "description": "Since when its container stands still"
+                                  },
+                                  "away": {
+                                    "type": "string",
+                                    "description": "Since when nothing of the app it was done in runs"
+                                  }
+                                }
+                              }
+                            },
+                            "marks": {
+                              "type": "object",
+                              "description": "Steps an Owner or Admin said are done",
+                              "additionalProperties": {
+                                "type": "object",
+                                "required": ["at"],
+                                "properties": {
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                }
+                              }
+                            },
+                            "quietSince": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Since when nothing of theirs is there; null while something is"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Someone is inside, or was until just now; null: no sign of it"
+                    },
+                    "past": {
+                      "type": "integer",
+                      "description": "Attacks that were over in the last 30 days; what each of them was is Pro (GET /security/past)"
                     }
                   }
                 }
@@ -22061,6 +22208,461 @@
         "responses": {
           "204": {
             "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/security/incident/steps": {
+      "post": {
+        "summary": "Say that a step is done",
+        "tags": ["security"],
+        "description": "Marks a step of \"Stop them\" as done where WatchLog can't see it (a password that was changed, a firewall in front of the server), or takes that back with `done: false`. A step whose program, job or container is still there can't be marked. With the last step the incident is over. Owner or Admin, by session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["cluster", "step", "done"],
+                "properties": {
+                  "cluster": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/security/incident/ours": {
+      "post": {
+        "summary": "Say that it was you",
+        "tags": ["security"],
+        "description": "Closes the open incident with \"It was us\": everything it is made of is expected from then on, until it is taken back (POST /security/ours/undo with the ids this returns). What only came at about the same time stays a question. Owner or Admin, by session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["cluster"],
+                "properties": {
+                  "cluster": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ids"],
+                  "properties": {
+                    "ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Default Response",
@@ -83036,6 +83638,286 @@
                         }
                       },
                       "description": "Pro only: by count, then the newest first; every cause open now, and at most 100 others"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/security/past": {
+      "get": {
+        "summary": "Past attacks of a cluster or fleet",
+        "tags": ["security"],
+        "description": "The break-ins that were over in the last 30 days, each as the findings it was made of. Listed with Pro; in Cloud without it, only how many there were.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["access", "days", "count"],
+                  "properties": {
+                    "access": {
+                      "type": "string",
+                      "enum": ["pro", "locked"],
+                      "description": "pro: the attacks are listed; locked (Cloud without Pro): only the count"
+                    },
+                    "days": {
+                      "type": "integer",
+                      "description": "The window, in days"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "description": "How many attacks were over in it"
+                    },
+                    "attacks": {
+                      "type": "array",
+                      "description": "Pro only: the newest first, at most 50",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "beganAt",
+                          "openedAt",
+                          "endedAt",
+                          "how",
+                          "items",
+                          "marks"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "beganAt": {
+                            "type": "string",
+                            "description": "The first moment that is known of it"
+                          },
+                          "openedAt": {
+                            "type": "string",
+                            "description": "When WatchLog saw it"
+                          },
+                          "endedAt": {
+                            "type": "string"
+                          },
+                          "how": {
+                            "type": "string",
+                            "enum": ["quiet", "done"],
+                            "description": "quiet: nothing of it was there for a day; done: every step was"
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "code",
+                                "key",
+                                "level",
+                                "link",
+                                "facts",
+                                "at",
+                                "found"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "Its check and its key"
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "type": "string"
+                                },
+                                "level": {
+                                  "type": "string",
+                                  "enum": ["break-in", "odd", "fix"]
+                                },
+                                "link": {
+                                  "type": "string",
+                                  "enum": ["sign", "linked", "door", "time"]
+                                },
+                                "facts": {
+                                  "type": "object",
+                                  "additionalProperties": true
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "description": "When it happened (ISO 8601)"
+                                },
+                                "found": {
+                                  "type": "string",
+                                  "description": "When WatchLog saw it"
+                                },
+                                "over": {
+                                  "type": "string",
+                                  "description": "Since when it is gone"
+                                },
+                                "frozen": {
+                                  "type": "string",
+                                  "description": "Since when its container stood still"
+                                },
+                                "away": {
+                                  "type": "string",
+                                  "description": "Since when nothing of the app it was done in ran"
+                                }
+                              }
+                            }
+                          },
+                          "marks": {
+                            "type": "object",
+                            "description": "Steps an Owner or Admin said are done",
+                            "additionalProperties": {
+                              "type": "object",
+                              "required": ["at"],
+                              "properties": {
+                                "at": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }

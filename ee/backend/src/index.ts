@@ -3,5 +3,6 @@
 import type { EeBackendModule } from '../../../backend/src/ee-contract.js';
 import { causeHistory } from './cause-history/index.js';
 import { network } from './network/index.js';
+import { securityPast } from './security-past/index.js';
 
-export const modules: EeBackendModule[] = [network, causeHistory];
+export const modules: EeBackendModule[] = [network, causeHistory, securityPast];

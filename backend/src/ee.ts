@@ -32,6 +32,7 @@ import type { EntitlementsService } from './modules/entitlements/service.js';
 import { proFeatures } from './modules/license/pro.js';
 import type { LicenseReader } from './modules/license/service.js';
 import { registerUnitSource } from './modules/license/units.js';
+import { shortFacts } from './modules/security/address.js';
 import { closedSince } from './modules/license/closed.js';
 import { requireRole, requireUser } from './plugins/auth.js';
 import { actorOf, audit, type AuditAction } from './modules/users/service.js';
@@ -151,6 +152,7 @@ export function eeHost(
       ensure: (orgId) => ensureDefaultRules(deps.systemDb, orgId, moduleRules()),
     },
     now: deps.now ?? Date.now,
+    shown: (facts) => (config.demoMode ? shortFacts(facts) : facts),
     closedSince: async () =>
       config.edition === 'cloud' || config.demoMode
         ? null

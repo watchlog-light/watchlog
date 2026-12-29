@@ -187,6 +187,8 @@ export const servers = (
   outward: { rawIp: [], uploads: [], databases: [] },
   expected: new Map(),
   open: new Map(),
+  inside: null,
+  over: new Map(),
   ...over,
 });
 export const kube = (

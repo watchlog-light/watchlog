@@ -192,3 +192,156 @@ export declare function sayPhrase(
 ): string;
 /** Phrases as sentences on one line, each with its full stop. */
 export declare function sayLine(phrases: Phrase[], render: Render, dates: PhraseDates): string;
+
+// ------------------------------------------------------------------ an attack (links.js, story.js)
+
+/** Where something runs, as a finding's facts hold it. */
+export interface PlaceFacts {
+  kind?: string;
+  name?: string;
+  namespace?: string;
+}
+/**
+ * One finding of an attack. `sign`: it is a break-in by itself, or half of a pair that is;
+ * `linked`: it shares something with one that is; `door`: a port that stands open there; `time`:
+ * it only came at about the same time.
+ */
+export interface AttackItem {
+  /** Its check and its key: the same finding has the same. */
+  id: string;
+  code: string;
+  key: string;
+  level: string;
+  link: 'sign' | 'linked' | 'door' | 'time';
+  facts: SecurityFacts;
+  /** When it happened, and when WatchLog saw it. */
+  at: string;
+  found: string;
+  /** Since when it is gone, or the container it ran in stands still. */
+  over?: string;
+  frozen?: string;
+  /** Since when nothing of the app it was done in runs any more. */
+  away?: string;
+}
+/** The steps somebody said are done, by their ids. */
+export type AttackMarks = Record<string, { at: string }>;
+
+/** Whether a check is about a login that worked. */
+export declare function isLogin(code: string): boolean;
+/** Whether an address is one of the internet. */
+export declare function isOutside(address: unknown): boolean;
+/** The checks of the ports that take orders from anyone. */
+export declare const ORDERS: SecurityCode[];
+/** The container, workload, service or process something runs in; null when it is nobody's own. */
+export declare function placeKey(node: string, where: PlaceFacts | null | undefined): string | null;
+/** When a finding's thing happened, as far as anybody knows. */
+export declare function whenOf(item: { facts: SecurityFacts; found: string }): string;
+/** The ids of the findings that hang together with those of `seeds`, theirs included. */
+export declare function linkedWith(
+  items: Pick<AttackItem, 'id' | 'code' | 'key' | 'level' | 'facts' | 'found'>[],
+  seeds: string[],
+): Set<string>;
+
+export interface StoryContext {
+  side: SecuritySide;
+  /** The cluster's or fleet's name. */
+  name: string;
+  marks?: AttackMarks;
+  /** When WatchLog said it, and when it ended. */
+  told?: string;
+  ended?: string;
+  /** Machines that stopped sending. */
+  silent?: string[];
+  /** The story as it was at this moment. */
+  now?: string;
+}
+export type StoryState = 'inside' | 'got_in' | 'was' | 'signs' | 'out' | 'stopped';
+export interface StoryCircle {
+  id: string;
+  kind:
+    | 'who'
+    | 'door'
+    | 'login'
+    | 'app'
+    | 'box'
+    | 'program'
+    | 'key'
+    | 'user'
+    | 'job'
+    | 'service'
+    | 'file'
+    | 'log'
+    | 'secret'
+    | 'machine'
+    | 'pool'
+    | 'tor'
+    | 'others'
+    | 'address';
+  /** Outside on the left, inside, or outside on the right. */
+  side: 'left' | 'inside' | 'right';
+  /** How far in it stands: 0 outside, 1 what they came in through, to 4 on the right. */
+  depth: number;
+  state: 'bad' | 'odd' | 'frozen' | 'fixed' | 'gone';
+  title: string | Phrase;
+  sub: Phrase;
+  at?: string;
+  /** Its findings and its steps, by their ids. */
+  items: string[];
+  steps: string[];
+}
+export interface StoryLine {
+  from: string;
+  to: string;
+  /** A connection that is known to be open. */
+  live: boolean;
+}
+export interface StoryStep {
+  id: string;
+  kind: 'stop' | 'close' | 'undo' | 'secret' | 'maybe' | 'move';
+  title: Phrase;
+  text: Phrase[];
+  cmd?: string;
+  where?: Phrase;
+  node?: string;
+  circle?: string;
+  items: string[];
+  /** Whether the agent can see that it is done, and whether somebody may say so. */
+  sees: boolean;
+  mark: boolean;
+  done: boolean;
+  at?: string;
+  how?: 'seen' | 'marked';
+}
+export interface StoryMoment {
+  at: string;
+  /** What it is about: a circle's kind, `told`, `done` or `over`. */
+  kind: string;
+  tone: 'bad' | 'told' | 'good';
+  text: Phrase;
+  id: string;
+}
+export interface Story {
+  state: StoryState;
+  began: string;
+  title: Phrase;
+  text: Phrase;
+  /** Said when nobody knows how they came in. */
+  way: Phrase | null;
+  silent?: Phrase;
+  frame: { title: string | Phrase; sub: Phrase };
+  nodes: string[];
+  circles: StoryCircle[];
+  /** The ones that don't fit into the drawing. */
+  more: StoryCircle[];
+  lines: StoryLine[];
+  /** What only came at about the same time. */
+  around: { id: string; title: string | Phrase; at: string }[];
+  steps: StoryStep[];
+  done: number;
+  moments: StoryMoment[];
+}
+/** The most circles a drawing has. */
+export declare const CIRCLES: number;
+export declare function storyOf(items: AttackItem[], ctx: StoryContext): Story;
+/** What an attack that is over is called. */
+export declare function pastTitle(items: AttackItem[], ctx: StoryContext): Phrase;
