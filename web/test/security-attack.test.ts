@@ -382,7 +382,7 @@ describe('the page while somebody is inside', () => {
     await w.get('[data-door="ssh_password"]').trigger('click');
     const side = w.get(id('scene-side'));
     expect(side.find(id('scene-show')).exists()).toBe(false);
-    expect(side.get(id('scene-how')).text()).toBe('How to close it');
+    expect(side.get(id('scene-how')).text()).toBe('How to allow only keys');
   });
 
   it('what isn’t known to be theirs may be yours: one press, and it can be taken back', async () => {
@@ -466,8 +466,12 @@ describe('the page while somebody is inside', () => {
   });
 
   it('what your team marked can be read and taken back while an attack is on', async () => {
-    const { w } = await open({ ...ATTACK, ours: 2 });
-    // While an attack is on, what the team marked is readable on any tab.
+    const checks = ATTACK.checks.map((c) => (c.code === 'ssh_key_new' ? { ...c, ours: 2 } : c));
+    const { w } = await open({ ...ATTACK, checks, ours: 2 });
+    // It stands on the tab it is about.
+    await w.get('[data-testid="security-tab"][data-tab="programs"]').trigger('click');
+    await flushPromises();
+    expect(w.find(id('security-marked')).exists()).toBe(false);
     await w.get('[data-testid="security-tab"][data-tab="logins"]').trigger('click');
     await vi.dynamicImportSettled();
     await flushPromises();

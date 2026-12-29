@@ -17,6 +17,8 @@ const props = defineProps<{
   can: boolean;
   /** An answer is on its way. */
   busy: boolean;
+  /** Its words stand above it in large letters: only the buttons, and what they open. */
+  bare?: boolean;
 }>();
 const emit = defineEmits<{
   toggle: [];
@@ -56,21 +58,23 @@ const PALE =
 </script>
 
 <template>
-  <li
-    class="border-t border-page-hairline py-4 first:border-t-0"
+  <component
+    :is="bare ? 'div' : 'li'"
+    :class="bare ? 'pt-4.5' : 'border-t border-page-hairline py-4 first:border-t-0'"
     :data-row="row.id"
     :data-level="row.level"
     data-testid="security-row"
   >
     <div class="flex flex-wrap items-center gap-x-4.5 gap-y-2.5">
       <span
+        v-if="!bare"
         :class="[
           'size-3 flex-none rounded-full',
           row.level === 'break-in' ? 'bg-page-red' : 'bg-page-amber',
         ]"
         aria-hidden="true"
       />
-      <div class="min-w-0 flex-[1_1_320px]">
+      <div v-if="!bare" class="min-w-0 flex-[1_1_320px]">
         <h3 class="text-[18px] leading-snug font-[680] tracking-[-0.015em] text-page-text">
           {{ s.say(row.title) }}
         </h3>
@@ -116,7 +120,11 @@ const PALE =
         </button>
       </div>
     </div>
-    <div v-if="open" :id="id" class="drop max-w-[720px] pt-2.5 pb-1.5 pl-7.5 max-md:pl-0">
+    <div
+      v-if="open"
+      :id="id"
+      :class="['drop max-w-[720px]', bare ? 'pt-4.5' : 'pt-2.5 pb-1.5 pl-7.5 max-md:pl-0']"
+    >
       <section
         v-for="(f, i) in groups"
         :key="i"
@@ -164,7 +172,7 @@ const PALE =
         </div>
       </section>
     </div>
-  </li>
+  </component>
 </template>
 
 <style scoped>

@@ -184,25 +184,28 @@
   --sec-green-zone: #111a16;
   --sec-glow: 0 0 34px rgba(242, 95, 92, 0.38);
   /* Security scenes (SPEC §4.20, ADR-359): the sphere's doors, the port doors, the
-     login wall and the container cells. Dark, from the approved dark drawings. */
-  --sc-ok: linear-gradient(100deg, #34c279, #1f9a58);
-  --sc-ok-room: linear-gradient(#123524, #2aa062);
-  --sc-ok-light: linear-gradient(rgba(74, 222, 128, 0.3), transparent);
-  --sc-fix: linear-gradient(100deg, #edaa43, #cf8110);
-  --sc-fix-room: linear-gradient(#3a2c12, #e0a63a);
-  --sc-fix-light: linear-gradient(rgba(245, 184, 74, 0.36), transparent);
-  --sc-shut: linear-gradient(100deg, #2b3038, #23272e);
-  --sc-shut-room: #22262d;
-  --sc-done: linear-gradient(100deg, #34c279, #1f9a58);
-  --sc-line: rgba(195, 200, 207, 0.22);
-  --sc-frame: #262b34;
-  --sc-try: #454c56;
+     login wall and the container cells. The approved drawing's own values, measured (ADR-360). */
+  --sc-ok: linear-gradient(100deg, #23794f, #195a3e);
+  --sc-ok-room: linear-gradient(#d3f9e4, #3fc98a);
+  --sc-ok-light: linear-gradient(rgba(74, 222, 128, 0.34), transparent);
+  --sc-fix: linear-gradient(100deg, #b9771a, #8a560d);
+  --sc-fix-room: linear-gradient(#ffeec4, #f5b84a);
+  --sc-fix-light: linear-gradient(rgba(245, 184, 74, 0.42), transparent);
+  --sc-shut: linear-gradient(100deg, #2b313a, #22272f);
+  --sc-shut-room: #22272f;
+  --sc-done: linear-gradient(100deg, #23794f, #195a3e);
+  --sc-open-room: linear-gradient(#e4e8ee, #8f99a8);
+  --sc-open-light: linear-gradient(rgba(170, 180, 195, 0.26), transparent);
+  --sc-line: rgba(255, 255, 255, 0.1);
+  --sc-frame: #1d2127;
+  --sc-try: #434b57;
   --sc-try-on: #c3c8cf;
-  --sc-on-amber: #2a1a00;
-  --sc-home: #1b1f26;
+  --sc-on-amber: #1f1400;
+  --sc-home: #171a20;
   --sc-home-hit: #2c2110;
-  --sc-cell: #2f9d63;
-  --sc-cell-hit: #e0a23a;
+  --sc-cell: #1f7049;
+  --sc-cell-hit: #b97b1e;
+  --sc-cell-unknown: #465060;
   --sc-knob: #ffffff;
   --sc-leaf-edge: rgba(255, 255, 255, 0.14);
   --sc-orb-skin: #34c97c;
@@ -213,6 +216,9 @@
   --sc-orb-line: rgba(195, 200, 207, 0.34);
   --sc-orb-core: #13151a;
   --sc-orb-back: 0.1;
+  --sc-orb-front: 0.92;
+  --sc-orb-glow: 0.2;
+  --sc-orb-home: 0.85;
 }
 
 :root[data-theme='dark'] {
@@ -378,6 +384,8 @@
   --sc-shut: linear-gradient(100deg, #dfe4ea, #cfd6de);
   --sc-shut-room: #cfd6de;
   --sc-done: linear-gradient(100deg, #37b06f, #1f8f52);
+  --sc-open-room: linear-gradient(#ffffff, #dbe2ea);
+  --sc-open-light: linear-gradient(rgba(120, 134, 152, 0.28), transparent);
   --sc-line: rgba(17, 20, 24, 0.13);
   --sc-frame: #e8ebef;
   --sc-try: #bcc4ce;
@@ -387,16 +395,20 @@
   --sc-home-hit: #fff5e2;
   --sc-cell: #9fd9b6;
   --sc-cell-hit: #f0ae45;
+  --sc-cell-unknown: #c3cad3;
   --sc-knob: #ffffff;
   --sc-leaf-edge: rgba(255, 255, 255, 0.14);
   --sc-orb-skin: #189252;
   --sc-orb-web: #16964a;
   --sc-orb-fix: #e08e0a;
   --sc-orb-bad: #dd3c41;
-  --sc-orb-calm: #808990;
+  --sc-orb-calm: #808994;
   --sc-orb-line: rgba(17, 20, 24, 0.24);
   --sc-orb-core: #ffffff;
   --sc-orb-back: 0.12;
+  --sc-orb-front: 0.8;
+  --sc-orb-glow: 0.17;
+  --sc-orb-home: 0.9;
 }
 
 /* The marketing site, dark (ADR-327): the same names as `:root`, with its own values. */
@@ -552,25 +564,28 @@
   --sec-green-zone: #111a16;
   --sec-glow: 0 0 34px rgba(242, 95, 92, 0.38);
   /* Security scenes (SPEC §4.20, ADR-359): the sphere's doors, the port doors, the
-     login wall and the container cells. Dark, from the approved dark drawings. */
-  --sc-ok: linear-gradient(100deg, #34c279, #1f9a58);
-  --sc-ok-room: linear-gradient(#123524, #2aa062);
-  --sc-ok-light: linear-gradient(rgba(74, 222, 128, 0.3), transparent);
-  --sc-fix: linear-gradient(100deg, #edaa43, #cf8110);
-  --sc-fix-room: linear-gradient(#3a2c12, #e0a63a);
-  --sc-fix-light: linear-gradient(rgba(245, 184, 74, 0.36), transparent);
-  --sc-shut: linear-gradient(100deg, #2b3038, #23272e);
-  --sc-shut-room: #22262d;
-  --sc-done: linear-gradient(100deg, #34c279, #1f9a58);
-  --sc-line: rgba(195, 200, 207, 0.22);
-  --sc-frame: #262b34;
-  --sc-try: #454c56;
+     login wall and the container cells. The approved drawing's own values, measured (ADR-360). */
+  --sc-ok: linear-gradient(100deg, #23794f, #195a3e);
+  --sc-ok-room: linear-gradient(#d3f9e4, #3fc98a);
+  --sc-ok-light: linear-gradient(rgba(74, 222, 128, 0.34), transparent);
+  --sc-fix: linear-gradient(100deg, #b9771a, #8a560d);
+  --sc-fix-room: linear-gradient(#ffeec4, #f5b84a);
+  --sc-fix-light: linear-gradient(rgba(245, 184, 74, 0.42), transparent);
+  --sc-shut: linear-gradient(100deg, #2b313a, #22272f);
+  --sc-shut-room: #22272f;
+  --sc-done: linear-gradient(100deg, #23794f, #195a3e);
+  --sc-open-room: linear-gradient(#e4e8ee, #8f99a8);
+  --sc-open-light: linear-gradient(rgba(170, 180, 195, 0.26), transparent);
+  --sc-line: rgba(255, 255, 255, 0.1);
+  --sc-frame: #1d2127;
+  --sc-try: #434b57;
   --sc-try-on: #c3c8cf;
-  --sc-on-amber: #2a1a00;
-  --sc-home: #1b1f26;
+  --sc-on-amber: #1f1400;
+  --sc-home: #171a20;
   --sc-home-hit: #2c2110;
-  --sc-cell: #2f9d63;
-  --sc-cell-hit: #e0a23a;
+  --sc-cell: #1f7049;
+  --sc-cell-hit: #b97b1e;
+  --sc-cell-unknown: #465060;
   --sc-knob: #ffffff;
   --sc-leaf-edge: rgba(255, 255, 255, 0.14);
   --sc-orb-skin: #34c97c;
@@ -581,6 +596,9 @@
   --sc-orb-line: rgba(195, 200, 207, 0.34);
   --sc-orb-core: #13151a;
   --sc-orb-back: 0.1;
+  --sc-orb-front: 0.92;
+  --sc-orb-glow: 0.2;
+  --sc-orb-home: 0.85;
 }
 
 /* The marketing site, light. */
@@ -742,6 +760,8 @@
   --sc-shut: linear-gradient(100deg, #dfe4ea, #cfd6de);
   --sc-shut-room: #cfd6de;
   --sc-done: linear-gradient(100deg, #37b06f, #1f8f52);
+  --sc-open-room: linear-gradient(#ffffff, #dbe2ea);
+  --sc-open-light: linear-gradient(rgba(120, 134, 152, 0.28), transparent);
   --sc-line: rgba(17, 20, 24, 0.13);
   --sc-frame: #e8ebef;
   --sc-try: #bcc4ce;
@@ -751,14 +771,18 @@
   --sc-home-hit: #fff5e2;
   --sc-cell: #9fd9b6;
   --sc-cell-hit: #f0ae45;
+  --sc-cell-unknown: #c3cad3;
   --sc-knob: #ffffff;
   --sc-leaf-edge: rgba(255, 255, 255, 0.14);
   --sc-orb-skin: #189252;
   --sc-orb-web: #16964a;
   --sc-orb-fix: #e08e0a;
   --sc-orb-bad: #dd3c41;
-  --sc-orb-calm: #808990;
+  --sc-orb-calm: #808994;
   --sc-orb-line: rgba(17, 20, 24, 0.24);
   --sc-orb-core: #ffffff;
   --sc-orb-back: 0.12;
+  --sc-orb-front: 0.8;
+  --sc-orb-glow: 0.17;
+  --sc-orb-home: 0.9;
 }

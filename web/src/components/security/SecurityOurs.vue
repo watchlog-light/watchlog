@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import type { SecurityAnswer, SecurityOurs } from '@watchlog/api-types';
+import type { SecurityArea } from '@watchlog/security-words';
 import { ChevronDown } from '@lucide/vue';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { api } from '@/api/client';
@@ -15,6 +16,8 @@ const props = defineProps<{
   now: number;
   can: boolean;
   busy: boolean;
+  /** Only what is about this area. */
+  area: SecurityArea;
 }>();
 defineEmits<{ undo: [ids: string[]] }>();
 /** This many are enough to find the last one; the rest are one press away. */
@@ -23,9 +26,14 @@ const open = ref(false);
 const all = ref(false);
 const failed = ref(false);
 const ours = shallowRef<SecurityOurs | null>(null);
-const list = computed<Ours[]>(() =>
-  ours.value ? oursOf(props.s, props.answer, ours.value, props.now) : [],
-);
+const checks = computed(() => props.answer.checks.filter((c) => c.area === props.area));
+const count = computed(() => checks.value.reduce((n, c) => n + (c.ours ?? 0), 0));
+const list = computed<Ours[]>(() => {
+  if (!ours.value) return [];
+  const its = new Set<string>(checks.value.map((c) => c.code));
+  const items = ours.value.items.filter((x) => its.has(x.code));
+  return oursOf(props.s, props.answer, { ...ours.value, items }, props.now);
+});
 const shown = computed(() => (all.value ? list.value : list.value.slice(0, FIRST)));
 
 async function load() {
@@ -49,6 +57,7 @@ watch(
 
 <template>
   <details
+    v-if="count"
     class="group"
     data-testid="security-marked"
     @toggle="open = ($event.currentTarget as HTMLDetailsElement).open"
@@ -57,7 +66,7 @@ watch(
       class="flex min-h-14 cursor-pointer items-center gap-4.5 text-16 font-semibold text-page-body"
     >
       <span class="size-3 flex-none rounded-full border-2 border-page-green" aria-hidden="true" />
-      <span>{{ $t('security.answers.count', answer.ours) }}</span>
+      <span>{{ $t('security.answers.count', count) }}</span>
       <ChevronDown
         class="ml-auto size-5 flex-none text-page-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
         aria-hidden="true"

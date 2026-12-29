@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { Check, LoaderCircle } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import { useCopy } from '@/composables/useCopy';
+import type { CardSize } from '@/composables/useCardSize';
 import { answersOf, type AnswerHow, type Row, type Speaker } from '@/lib/security';
-import type { SceneDetail } from '@/lib/securityScenes';
+import type { SceneDetail, SideStep } from '@/lib/securityScenes';
 import SecurityFix from '../SecurityFix.vue';
 
-// The side box, shared by every scene (SPEC §4.20, ADR-359): what the pressed door, login or
-// container is, its facts, and the one thing to do about it. "How to close it" shows the tested
-// command; the door closes and the colour draws back only when the agent reports the change gone,
-// so there is no false tick here — only "Waiting to see it…" until the next look.
+// The side box, shared by every scene (SPEC §4.20, ADR-360): what the pressed door, login, hour or
+// container is, its facts, and the one thing to do about it at the bottom. It is as high as the
+// scene beside it, and on a phone as high as what is in it. "How to close it" shows the command;
+// after Copy it waits for the agent, because a door is only closed when WatchLog saw it closed.
 const props = defineProps<{
   detail: SceneDetail;
   s: Speaker;
@@ -17,222 +18,467 @@ const props = defineProps<{
   can: boolean;
   /** An answer is on its way. */
   busy: boolean;
-  /** Reduced motion: the spinner stands still. */
+  /** The lights stand still because somebody paused them. */
+  paused: boolean;
+  /** Reduced motion: there is nothing to pause. */
   still: boolean;
+  size: CardSize;
 }>();
 const emit = defineEmits<{
   answer: [findings: Row['findings'], how: AnswerHow];
-  /** A command was copied: the page watches this door until the finding is gone. */
-  work: [];
   jump: [];
   pause: [];
   no: [];
+  undo: [];
+  show: [item: string];
 }>();
 
-/** The command is revealed on a second press, as in the drawing. */
+/** The commands are shown on a second press. */
 const how = ref(false);
-/** A command was copied: wait for the agent. */
-const copied = ref(false);
-// A new thing was pressed: fold the command away again.
+/** A command was copied: the agent has to see it now. */
+const waiting = ref(false);
 watch(
-  () => props.detail.head,
-  () => {
-    how.value = false;
-    copied.value = false;
-  },
+  () => `${props.detail.id} ${props.detail.row?.code ?? ''}`,
+  () => (how.value = waiting.value = false),
 );
-function worked() {
-  copied.value = true;
-  emit('work');
-}
 
 const row = computed(() => props.detail.row ?? null);
-const findings = computed(() => row.value?.findings ?? []);
-/** "Yes, it's ours" stands on the item when that is all it asks. */
-const onItem = computed(
-  () =>
-    props.can &&
-    row.value?.level === 'odd' &&
-    row.value.fixes.length === 1 &&
-    !!answersOf(findings.value),
+const groups = computed(() => row.value?.fixes ?? []);
+const steps = computed<SideStep[]>(
+  () => props.detail.steps ?? groups.value.flatMap((g) => g.steps as SideStep[]),
 );
-const groups = computed(() =>
-  (row.value?.fixes ?? []).map((f) => ({
-    ...f,
-    answers: props.can && !onItem.value ? answersOf(f.findings) : null,
-  })),
+/** Whether the commands stand there now: at once, or after a press. */
+const shows = computed(() => !!props.detail.steps?.length || (how.value && !!steps.value.length));
+/** One command is copied by the large button; several have a button each. */
+const single = computed(() =>
+  steps.value.length === 1 && steps.value[0]!.cmd ? steps.value[0]! : null,
 );
-const hasSteps = computed(() => groups.value.some((g) => g.steps.length));
+const answers = computed(() =>
+  props.can && row.value && !props.detail.shared ? answersOf(row.value.findings) : null,
+);
+/** "Yes, it's ours" is the first thing it asks. */
+const asks = computed(
+  () => !!answers.value && (props.detail.question || row.value?.level === 'odd'),
+);
 
-const PILL =
-  'flex w-full items-center justify-center gap-2.5 rounded-full px-5 text-16 font-[650] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-60';
-const SECOND =
-  'mt-1.5 min-h-12 w-full rounded-full text-[15px] font-semibold text-page-body hover:text-page-text disabled:opacity-60';
-const PALE =
-  'min-h-11.5 rounded-full bg-sec-code px-5 text-[15px] font-semibold text-page-text hover:bg-page-secondary-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-60';
+const { state, copy } = useCopy();
+async function take() {
+  await copy(single.value!.cmd!);
+  if (state.value === 'copied' && !props.detail.steps) waiting.value = true;
+}
+const copyLabel = computed(() =>
+  state.value === 'copied'
+    ? 'security.fix.copied'
+    : state.value === 'failed'
+      ? 'security.fix.failed'
+      : 'security.scene.side.copy',
+);
+
+type Act =
+  | 'show'
+  | 'jump'
+  | 'ours'
+  | 'how'
+  | 'copy'
+  | 'waiting'
+  | 'no'
+  | 'pause'
+  | 'undo'
+  | 'back'
+  | 'again';
+const main = computed<Act | null>(() => {
+  const d = props.detail;
+  if (d.attack) return 'show';
+  if (d.jump) return 'jump';
+  if (shows.value) return waiting.value ? 'waiting' : single.value ? 'copy' : null;
+  if (asks.value) return 'ours';
+  return d.ask && steps.value.length ? 'how' : null;
+});
+const second = computed<Act | null>(() => {
+  const d = props.detail;
+  if (d.pause) return props.still ? null : 'pause';
+  if (d.undo) return 'undo';
+  if (shows.value) return waiting.value && single.value ? 'again' : 'back';
+  if (!asks.value) return null;
+  return d.question ? 'no' : steps.value.length ? 'how' : null;
+});
+function act(what: Act | null) {
+  if (what === 'show') emit('show', props.detail.attack!);
+  else if (what === 'jump') emit('jump');
+  else if (what === 'ours') emit('answer', row.value!.findings, 'ours');
+  else if (what === 'how') how.value = true;
+  else if (what === 'copy' || what === 'again') void take();
+  else if (what === 'no') emit('no');
+  else if (what === 'pause') emit('pause');
+  else if (what === 'undo') emit('undo');
+  else if (what === 'back') how.value = waiting.value = false;
+}
+const WORD: Record<Exclude<Act, 'show' | 'jump' | 'how' | 'ours' | 'copy'>, string> = {
+  waiting: 'security.scene.side.wait',
+  no: 'security.scene.logins.notUs',
+  pause: 'security.visitors.pause',
+  undo: 'security.scene.logins.undo',
+  back: 'security.scene.side.back',
+  again: 'security.scene.side.again',
+};
+const TEST: Partial<Record<Act, string>> = {
+  ours: 'scene-ours',
+  how: 'scene-how',
+  copy: 'security-copy',
+  waiting: 'scene-waiting',
+  no: 'scene-no',
+  back: 'scene-back',
+  pause: 'scene-pause',
+  undo: 'scene-undo',
+  jump: 'scene-jump',
+  show: 'security-show',
+  again: 'scene-again',
+};
+/** "shop-web-1" doesn't lose its number to the next line: short names stay whole. */
+const heading = computed(() => props.detail.head.split(/((?<!\S)\S{1,15}-\d{1,3}(?!\S))/));
+/** A word that fills the box by itself, such as a machine's full name, may break anywhere. */
+const LONG = /\S{16}/;
+/** Beside "Back": something may have to stay like this. */
+const other = computed(() =>
+  shows.value && !waiting.value && !props.detail.steps && !asks.value ? answers.value : null,
+);
 </script>
 
 <template>
-  <aside
-    class="side flex flex-[1_1_320px] flex-col rounded-[20px] bg-page-raised p-6 text-page-text max-md:p-5"
-    aria-live="polite"
-    data-testid="scene-side"
-  >
-    <span
-      v-if="detail.good"
-      aria-hidden="true"
-      class="mb-3.5 flex size-[46px] flex-none items-center justify-center rounded-full bg-sec-green-node text-page-green-text"
-    >
-      <Check class="size-6" :stroke-width="2.4" />
-    </span>
-    <h2
-      class="text-[23px] leading-tight font-[720] tracking-[-0.025em] text-balance [overflow-wrap:anywhere]"
-      data-testid="scene-side-head"
-    >
-      {{ detail.head }}
-    </h2>
-    <p class="mt-2 mb-4 text-16 leading-normal text-pretty text-page-body">{{ detail.say }}</p>
-
-    <span v-if="detail.over" class="pb-2 text-14 font-semibold text-page-muted">{{
-      detail.over
-    }}</span>
-    <div
-      v-for="(r, i) in detail.rows"
-      :key="i"
-      class="flex justify-between gap-4 border-t border-page-hairline py-2.5 text-[15px]"
-    >
-      <span class="flex-none text-page-muted">{{ r.k }}</span>
-      <b class="text-right font-[620] [overflow-wrap:anywhere]">{{ r.x }}</b>
+  <aside class="side" :data-size="size" data-testid="scene-side">
+    <div aria-live="polite" class="said">
+      <span v-if="detail.good" aria-hidden="true" class="tick">
+        <svg viewBox="0 0 24 24" width="25" height="25"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+      </span>
+      <h2 class="head" data-testid="scene-side-head">
+        <template v-for="(part, i) in heading" :key="i"
+          ><span v-if="i % 2" class="whole">{{ part }}</span
+          ><template v-else>{{ part }}</template></template
+        >
+      </h2>
+      <p class="say">{{ detail.say }}</p>
+      <template v-if="!shows">
+        <span v-if="detail.over" class="lead">{{ detail.over }}</span>
+        <div
+          v-for="(r, i) in detail.rows"
+          :key="i"
+          :class="['row', { long: LONG.test(r.x) }]"
+          data-testid="scene-side-row"
+        >
+          <span class="k">{{ r.k }}</span>
+          <b class="x">{{ r.x }}</b>
+        </div>
+      </template>
     </div>
 
-    <!-- The command, revealed on "How to close it". -->
-    <div v-if="how && hasSteps" class="drop mt-3">
-      <section
-        v-for="(f, i) in groups"
-        :key="i"
-        class="border-t border-page-hairline pt-3 first:border-t-0 first:pt-0"
+    <div v-if="shows" class="drop" data-testid="scene-steps">
+      <template v-if="single">
+        <p v-if="!detail.steps" class="why">{{ s.say(single.text) }}</p>
+        <span v-if="single.where" class="where">{{ s.say(single.where) }}</span>
+        <code class="cmd" data-testid="security-command">{{ single.cmd }}</code>
+      </template>
+      <template v-else>
+        <section v-for="(g, i) in groups" :key="i" class="group">
+          <h3 v-if="groups.length > 1" class="place">{{ s.say(g.place) }}</h3>
+          <ol class="steps">
+            <SecurityFix
+              v-for="(step, n) in g.steps"
+              :key="n"
+              :step="step"
+              :s="s"
+              small
+              @copied="waiting = true"
+            />
+          </ol>
+        </section>
+      </template>
+    </div>
+
+    <div v-if="main || second" class="acts">
+      <button
+        v-if="main"
+        type="button"
+        class="main"
+        :data-waiting="main === 'waiting' || undefined"
+        :aria-disabled="main === 'waiting' || undefined"
+        :disabled="busy && main === 'ours'"
+        :data-testid="TEST[main]"
+        @click="act(main)"
       >
-        <h4
-          v-if="groups.length > 1"
-          class="mb-1.5 text-[15px] font-[650] [overflow-wrap:anywhere] text-page-text"
+        <span v-if="main === 'waiting'" aria-hidden="true" class="spin" />
+        <span aria-live="polite">{{
+          main === 'jump'
+            ? detail.jump
+            : main === 'show'
+              ? (detail.jump ?? $t('security.attack.show'))
+              : main === 'how'
+                ? detail.ask
+                : main === 'ours'
+                  ? $t('security.answers.ours', row!.findings.length)
+                  : main === 'copy'
+                    ? $t(copyLabel)
+                    : $t(WORD[main as keyof typeof WORD])
+        }}</span>
+      </button>
+      <div v-if="second || other" class="seconds">
+        <button
+          v-if="second"
+          type="button"
+          class="second"
+          :disabled="busy && (second === 'no' || second === 'undo')"
+          :data-testid="TEST[second]"
+          @click="act(second)"
         >
-          {{ s.say(f.place) }}
-        </h4>
-        <ol class="flex flex-col gap-3.5">
-          <SecurityFix v-for="(step, n) in f.steps" :key="n" :step="step" :s="s" @copied="worked" />
-        </ol>
-        <div v-if="f.answers" class="mt-4 flex flex-wrap gap-2.5" data-testid="security-answers">
+          {{
+            second === 'pause' && paused
+              ? $t('security.visitors.play')
+              : second === 'how'
+                ? detail.ask
+                : $t(WORD[second as keyof typeof WORD])
+          }}
+        </button>
+        <template v-if="other">
           <button
             type="button"
-            :class="PALE"
+            class="second"
             :disabled="busy"
             data-testid="security-ours"
-            @click="emit('answer', f.findings, 'ours')"
+            @click="emit('answer', row!.findings, 'ours')"
           >
-            {{ $t(`security.answers.${f.answers.kind}`, f.findings.length) }}
+            {{ $t(`security.answers.${other.kind}`, row!.findings.length) }}
           </button>
           <button
-            v-if="f.answers.done"
+            v-if="other.done"
             type="button"
-            :class="PALE"
+            class="second"
             :disabled="busy"
             data-testid="security-done"
-            @click="emit('answer', f.findings, 'done')"
+            @click="emit('answer', row!.findings, 'done')"
           >
             {{ $t('security.answers.done') }}
           </button>
-        </div>
-      </section>
-      <p
-        v-if="copied"
-        class="mt-3 flex items-center gap-2 text-[15px] text-page-muted"
-        role="status"
-        data-testid="scene-waiting"
-      >
-        <LoaderCircle
-          class="size-4 flex-none animate-spin motion-reduce:animate-none"
-          :class="{ 'animate-none': still }"
-          aria-hidden="true"
-        />
-        {{ $t('security.scene.side.wait') }}
-      </p>
-    </div>
-
-    <div class="mt-auto pt-4.5">
-      <!-- The one thing to do: close it, mark it, or jump to the work. -->
-      <button
-        v-if="detail.jump"
-        type="button"
-        :class="[PILL, 'min-h-[50px] bg-page-cta text-page-on-cta hover:opacity-90']"
-        data-testid="scene-jump"
-        @click="emit('jump')"
-      >
-        {{ detail.jump }}
-      </button>
-      <button
-        v-else-if="onItem || (detail.question && can)"
-        type="button"
-        :class="[PILL, 'min-h-[50px] bg-page-cta text-page-on-cta hover:opacity-90']"
-        :disabled="busy"
-        data-testid="scene-ours"
-        @click="emit('answer', findings, 'ours')"
-      >
-        {{ $t('security.answers.ours', findings.length) }}
-      </button>
-      <button
-        v-else-if="detail.ask && hasSteps && !how"
-        type="button"
-        :class="[PILL, 'min-h-[50px] bg-page-cta text-page-on-cta hover:opacity-90']"
-        data-testid="scene-how"
-        @click="how = true"
-      >
-        {{ detail.ask }}
-      </button>
-
-      <button
-        v-if="detail.pause"
-        type="button"
-        :class="SECOND"
-        data-testid="scene-pause"
-        @click="emit('pause')"
-      >
-        {{ still ? $t('security.visitors.play') : $t('security.visitors.pause') }}
-      </button>
-      <button
-        v-else-if="detail.question && can"
-        type="button"
-        :class="SECOND"
-        :disabled="busy"
-        data-testid="scene-no"
-        @click="emit('no')"
-      >
-        {{ $t('security.scene.logins.notUs') }}
-      </button>
-      <button
-        v-else-if="how && hasSteps"
-        type="button"
-        :class="SECOND"
-        data-testid="scene-back"
-        @click="how = false"
-      >
-        {{ $t('security.scene.side.back') }}
-      </button>
+        </template>
+      </div>
     </div>
   </aside>
 </template>
 
 <style scoped>
 .side {
-  min-height: 430px;
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  box-sizing: border-box;
   max-width: 100%;
+  min-height: 430px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--page-raised);
+  color: var(--page-text);
+}
+.side[data-size='middle'] {
+  flex: 0 0 270px;
+  min-height: 400px;
+  padding: 20px;
+}
+.side[data-size='narrow'] {
+  flex: 1 1 100%;
+  min-height: 0;
+  padding: 20px;
+}
+.said {
+  display: flex;
+  flex-direction: column;
+}
+.tick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: var(--sec-green-node);
+  color: var(--page-green-text);
+  animation: enter 0.25s ease-out;
+}
+.tick svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.head {
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.whole {
+  white-space: nowrap;
+}
+.say {
+  margin: 8px 0 16px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--page-body);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.lead {
+  padding-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--page-muted);
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--page-hairline);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.k {
+  flex: 0 1 auto;
+  color: var(--page-muted);
+}
+.x {
+  flex: 0 1 auto;
+  font-weight: 620;
+  text-align: right;
+  overflow-wrap: break-word;
+}
+.long .k {
+  flex: none;
+}
+.long .x {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .drop {
   animation: enter 0.25s ease-out;
 }
+.why {
+  margin-bottom: 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--page-body);
+  overflow-wrap: anywhere;
+}
+.where {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--page-muted);
+}
+.cmd {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sec-code);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.55;
+  font-weight: 500;
+  color: var(--page-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.group + .group {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--page-hairline);
+}
+.place {
+  margin-bottom: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.acts {
+  margin-top: auto;
+  padding-top: 18px;
+}
+.main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--page-cta);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--page-on-cta);
+}
+.main:hover:not([data-waiting]) {
+  opacity: 0.9;
+}
+.main[data-waiting] {
+  background: var(--page-pill);
+  color: var(--page-text);
+  cursor: default;
+}
+.seconds {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.second {
+  flex: 1 1 auto;
+  min-height: 48px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--page-body);
+}
+.second:hover {
+  color: var(--page-text);
+}
+button:disabled {
+  opacity: 0.6;
+}
+button:focus-visible {
+  outline: 3px solid var(--page-text);
+  outline-offset: 2px;
+}
+.spin {
+  box-sizing: border-box;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid var(--page-text);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-10px);
   }
   to {
     opacity: 1;
@@ -240,7 +486,9 @@ const PALE =
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .drop {
+  .drop,
+  .tick,
+  .spin {
     animation: none;
   }
 }

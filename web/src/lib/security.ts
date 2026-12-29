@@ -10,7 +10,6 @@ import type {
   SecurityLane,
   SecurityOurs,
   SecurityTries,
-  SecurityVisits,
 } from '@watchlog/api-types';
 import {
   answerOf,
@@ -18,6 +17,7 @@ import {
   canBeDone,
   checkName,
   hunts,
+  isLogin,
   kindKey,
   listOf,
   quietOf,
@@ -43,6 +43,8 @@ export type Row = SecurityRow<SecurityFinding>;
 
 /** What turns keys and phrases into text: vue-i18n's `t`, and the reader's own clock. */
 export interface Speaker {
+  /** The reader's time, which every "today at" is said from. */
+  now: number;
   /** A sentence of the page itself; `count` picks its form when `n` is already written out. */
   page(key: string, values?: Record<string, unknown>, count?: number): string;
   /** A phrase of the words package, or a value of one. */
@@ -72,6 +74,7 @@ export function speaker(t: T, now: number): Speaker {
     date: (iso: string) => dayWords(iso, now),
   };
   return {
+    now,
     page: (key, values = {}, n) => t(`security.${key}`, values, n ?? count(values)),
     say: (phrase) => sayPhrase(phrase, render, dates),
     line: (phrases) => sayLine(phrases, render, dates),
@@ -140,7 +143,7 @@ export interface Headline {
 }
 
 /** Why `n` machines couldn't be looked at, and what helps. */
-function reason(s: Speaker, why: string, n: number, side: SecuritySide): string {
+export function reason(s: Speaker, why: string, n: number, side: SecuritySide): string {
   const values = { n, machine: { key: `machine.${side}` } };
   return s.line([
     { key: templateOf(`blind.${why}`) ? `blind.${why}` : 'state.blind', values },
@@ -162,13 +165,22 @@ function todo(s: Speaker, { fix, odd }: { fix: number; odd: number }): string {
 }
 const sentence = (text: string) => (text ? [`${text}.`] : []);
 
-export function headline(
-  s: Speaker,
-  a: SecurityAnswer,
-  rows: Row[],
-  tries: SecurityTries | null = null,
-): Headline {
+/** What the headline knows beside the answer. */
+export interface Told {
+  tries?: SecurityTries | null;
+  /** Open ports to close: each is a door, where one row can hold several. */
+  doors?: number;
+  /** A login somebody said wasn't theirs. */
+  notOurs?: SecurityFinding | null;
+}
+
+export function headline(s: Speaker, a: SecurityAnswer, rows: Row[], told: Told = {}): Headline {
+  const { tries = null, doors, notOurs = null } = told;
   const n = counted(rows);
+  if (doors !== undefined) {
+    const about = new Set(a.lanes.flatMap((l) => (l.state === 'fix' && l.why ? [l.why] : [])));
+    n.fix += doors - rows.filter((r) => r.level === 'fix' && about.has(r.id)).length;
+  }
   const quiet = quietOf(a);
   const some = (state: SecurityCheckState['state']) => a.checks.some((c) => c.state === state);
   if (quiet === 'blind') {
@@ -195,6 +207,13 @@ export function headline(
       row: its[0]!.id,
     };
   }
+  if (notOurs)
+    return {
+      title: s.page('title.notYours'),
+      line: s.page('top.lockOut', { time: clock(notOurs.facts.at as string) }),
+      note: '',
+      mood: 'bad',
+    };
   // Nobody looks for a break-in here: then the page can only say what is open.
   if (quiet === 'unseen') {
     const why = hunting.flatMap((c) => c.blind ?? [])[0];
@@ -211,31 +230,40 @@ export function headline(
             ? 'title.learning'
             : 'title.none',
       );
-    return { title, line, note: '', mood: n.fix || n.odd ? 'warn' : 'calm' };
+    return { title, line, note: '', mood: 'warn' };
   }
   const blind = hunting.filter((c) => c.blind?.length);
   const names = [...new Set(blind.flatMap((c) => c.blind!.flatMap((b) => b.nodes)))].sort();
   const areas = AREAS.filter((x) => blind.some((c) => c.area === x));
   const how = { partly: 'quietPartly', learning: 'quietLearning', nobody: 'quiet' }[quiet];
+  // "One login to check", as the scene says it, when that is all there is to answer.
+  const [odd] = rows.filter((r) => r.level === 'odd');
+  const login = n.odd === 1 && odd!.findings.length === 1 && isLogin(odd!.code);
+  // Only where every check that would see somebody looked everywhere, and nobody was inside
+  // lately, does one answer settle it.
+  const settled = how === 'quiet' && !a.past;
   return {
     // "Nobody got in" is only said where every check that would see it looked everywhere, and
     // nothing waits for an answer: a login, a change or a program nobody has answered for may be
     // the break-in itself.
     title: n.odd
-      ? s.page('title.odd', { n: n.odd })
+      ? login
+        ? s.page('title.login')
+        : s.page('title.odd', { n: n.odd })
       : s.page(how !== 'quiet' ? `title.${how}` : a.past ? 'title.now' : 'title.nobody'),
     line: [
-      ...(n.odd ? [s.page(`top.ours.${how}`, {}, n.odd)] : []),
+      ...(n.odd
+        ? [settled ? s.page('top.nobody', {}, n.odd) : s.page(`top.ours.${how}`, {}, n.odd)]
+        : []),
       // Somebody did get in, not long ago.
       ...sentence(a.past ? s.page('past.count', { n: a.past }) : ''),
-      ...(tries?.total ? [triesLine(s, tries)] : []),
-      ...sentence(
-        n.fix
-          ? s.page('title.fix', { n: n.fix })
-          : n.odd || tries?.total
-            ? ''
-            : s.page('title.none'),
-      ),
+      ...sentence(n.fix ? s.page('title.fix', { n: n.fix }) : ''),
+      // Who was turned away is on the Logins tab; it stands here when there is nothing to do.
+      ...(!n.fix && !n.odd
+        ? tries?.total
+          ? [triesLine(s, tries)]
+          : sentence(s.page('title.none'))
+        : []),
     ].join(' '),
     note: names.length
       ? s.page('top.partly', {
@@ -243,7 +271,8 @@ export function headline(
           areas: s.say(listOf(areas.map((x) => s.say({ key: `area.${x}` })))),
         })
       : '',
-    mood: n.odd ? 'warn' : blind.length ? 'calm' : 'ok',
+    // Grey is only for "nobody could look": where some of it couldn't be seen, that is amber.
+    mood: n.odd || blind.length ? 'warn' : 'ok',
   };
 }
 
@@ -259,42 +288,52 @@ const triesLine = (s: Speaker, tries: SecurityTries): string =>
 export interface Tile {
   area: SecurityArea;
   name: string;
+  /** Everything of it, for a screen reader. */
   say: string;
+  /** The most serious thing alone, on the tab. */
+  short: string;
   mood: Mood;
 }
 
-export function tilesOf(s: Speaker, a: SecurityAnswer, rows: Row[]): Tile[] {
+/** `doors`: how many ports are to close; `notYours`: a login somebody said wasn't theirs. */
+export function tilesOf(
+  s: Speaker,
+  a: SecurityAnswer,
+  rows: Row[],
+  { doors = 0, notYours = false }: { doors?: number; notYours?: boolean } = {},
+): Tile[] {
   const still = stillOf(a);
   return AREAS.map((area) => {
     const its = a.checks.filter((c) => c.area === area);
     const { signs, fix, odd } = counted(rows.filter((r) => r.area === area));
     const ours = its.reduce((n, c) => n + (c.ours ?? 0), 0);
-    const tile = (say: string, mood: Mood) => ({
+    const tile = (key: string, mood: Mood, n = 1, say = s.page(`checks.${key}`, { n })) => ({
       area,
       name: s.say({ key: `area.${area}` }),
       say,
+      short: s.page(`checks.short.${key}`, { n }),
       mood,
     });
-    if (signs || fix || odd)
-      return tile(
-        [
-          ...(signs ? [s.page('checks.signs', { n: signs })] : []),
-          ...(fix ? [s.page('checks.fix', { n: fix })] : []),
-          ...(odd ? [s.page('checks.odd', { n: odd })] : []),
-        ].join(', '),
-        signs ? 'bad' : 'warn',
-      );
-    if (still.has(area)) return tile(s.page('checks.stopped'), 'ok');
-    if (its.every((c) => sawNothing(c, a))) return tile(s.page('checks.blind'), 'calm');
-    if (its.some((c) => c.blind)) return tile(s.page('checks.partly'), 'calm');
+    if (signs || fix || odd) {
+      const say = [
+        ...(signs ? [s.page('checks.signs', { n: signs })] : []),
+        ...(fix ? [s.page('checks.fix', { n: fix })] : []),
+        ...(odd ? [s.page('checks.odd', { n: odd })] : []),
+      ].join(', ');
+      if (signs) return tile('signs', 'bad', signs, say);
+      if (area === 'logins' && notYours)
+        return tile('notYours', 'bad', 1, `${s.page('checks.notYours')}, ${say}`);
+      if (area === 'ports' && doors) return tile('close', 'warn', doors, say);
+      return fix ? tile('fix', 'warn', fix, say) : tile('odd', 'warn', odd, say);
+    }
+    if (still.has(area)) return tile('stopped', 'ok');
+    if (its.every((c) => sawNothing(c, a))) return tile('blind', 'calm');
+    if (its.some((c) => c.blind)) return tile('partly', 'calm');
     // What somebody said is theirs is still there: the tile doesn't call it nothing.
-    if (ours) return tile(s.page('checks.ours', { n: ours }), 'ok');
+    if (ours) return tile('ours', 'ok', ours);
     // No SSH, no containers: nothing was found because there was nothing to look at.
-    if (its.every((c) => c.state === 'none')) return tile(s.page('checks.none'), 'calm');
-    return tile(
-      s.page(its.some((c) => c.state === 'learning') ? 'checks.learning' : 'checks.fine'),
-      'ok',
-    );
+    if (its.every((c) => c.state === 'none')) return tile('none', 'calm');
+    return tile(its.some((c) => c.state === 'learning') ? 'learning' : 'fine', 'ok');
   });
 }
 
@@ -368,7 +407,7 @@ export function unseenOf(s: Speaker, a: SecurityAnswer, area?: SecurityArea | nu
     });
 }
 
-export interface Rest {
+interface Rest {
   /** Checks that looked everywhere and found nothing, or had nothing to look at. */
   fine: number;
   learning: number;
@@ -405,44 +444,78 @@ export function restOf(
   };
 }
 
-// ---- the lanes ----
-
-export interface LaneView {
-  id: string;
-  name: string;
-  say: string;
-  mood: LaneMood;
-  icon: 'door' | 'lock';
-  to: string;
-  toSay: string;
-  /** Every name behind `to`, when it doesn't say them all. */
-  names: string;
+/** Every check of an area by name, with what it says when that isn't "nothing found". */
+export function everythingIn(
+  s: Speaker,
+  a: SecurityAnswer,
+  area: SecurityArea,
+  tries?: SecurityTries | null,
+): { code: string; name: string; state: string }[] {
+  const rest = new Map(restOf(s, a, area, tries).list.map((c) => [c.code, c.state]));
+  return a.checks
+    .filter((c) => c.area === area)
+    .map((c) => ({
+      code: c.code,
+      name: s.say(checkName(c.code as SecurityCode, a.side)),
+      state:
+        c.state === 'found'
+          ? s.page('checks.found')
+          : c.state === 'blind'
+            ? s.page(sawNothing(c, a) ? 'scene.ports.unseen' : 'checks.partlyWhy')
+            : c.state === 'fine' && !c.ours && !(c.code === 'login_guessing' && tries?.total)
+              ? ''
+              : (rest.get(c.code) ?? ''),
+    }));
 }
 
-/** Findings of a port that nobody has to open: it has no lock. */
-const NO_LOCK = new Set([
-  'docker_api_open',
-  'redis_open',
-  'postgres_open:login',
-  'mongodb_open',
-  'kafka_es_open:kafka',
-  'kafka_es_open:elasticsearch',
-  'kube_api_open',
-  'service_db_public',
-  'admin_page_open',
-  'port_new',
-]);
+export interface Plain {
+  mood: Mood;
+  head: string;
+  say: string;
+  /** The only finding there is: its buttons stand under it. */
+  row?: Row;
+}
 
-type LaneMood = Exclude<Mood, 'bad'>;
-const MOOD: Record<SecurityLane['state'], LaneMood> = {
-  fix: 'warn',
-  new: 'warn',
-  web: 'ok',
-  login: 'ok',
-  key: 'ok',
-  closed: 'ok',
-  open: 'calm',
-};
+/** What a tab without a scene says in large letters: its one finding, how many, or that it is fine. */
+export function plainOf(s: Speaker, a: SecurityAnswer, area: SecurityArea, rows: Row[]): Plain {
+  const its = rows.filter((r) => r.area === area);
+  const { signs, ...todos } = counted(its);
+  const rest = restOf(s, a, area);
+  const mood: Mood = signs ? 'bad' : 'warn';
+  const page = (key: string, values: Record<string, unknown> = {}) =>
+    s.page(`scene.plain.${key}`, values);
+  if (its.length === 1)
+    return { mood, head: s.say(its[0]!.title), say: s.line(its[0]!.line), row: its[0]! };
+  if (its.length)
+    return {
+      mood,
+      head: signs ? s.page('title.signs', { n: signs }) : todo(s, todos),
+      say: rest.fine ? page('others', { n: rest.fine }) : '',
+    };
+  const checks = a.checks.filter((c) => c.area === area);
+  const ago = a.lookedAt ? agoWords(s, Date.parse(a.lookedAt), s.now) : s.page('visitors.now');
+  const looked = rest.list.filter((c) => c.state !== s.say({ key: 'state.none' })).length;
+  const saw = looked ? page('looked', { n: looked, ago }) : '';
+  if (checks.length && checks.every((c) => sawNothing(c, a))) {
+    const why = checks[0]!.blind![0]!;
+    return {
+      mood: 'calm',
+      head: page('blind'),
+      say: reason(s, why.why, why.nodes.length || 1, a.side),
+    };
+  }
+  if (checks.some((c) => c.blind)) return { mood: 'calm', head: page('partly'), say: saw };
+  if (checks.every((c) => c.state === 'none')) return { mood: 'calm', head: page('none'), say: '' };
+  return rest.learning
+    ? {
+        mood: 'ok',
+        head: page('learning'),
+        say: [saw, page('learns', { n: rest.learning })].filter(Boolean).join(' '),
+      }
+    : { mood: 'ok', head: page('fine'), say: saw };
+}
+
+// ---- the ports ----
 
 /** What answers on a lane, with no port: "SSH", "Redis", "Website" — for the door scene, which
  *  shows the port on its own line. Empty when only the number is known. */
@@ -455,35 +528,6 @@ export function laneService(s: Speaker, lane: SecurityLane): string {
       : lane.name.replace(/\.(service|socket)$/, '');
 }
 
-/** What a lane is called: what answers there, else who holds it, else its number. */
-export function laneName(s: Speaker, lane: SecurityLane): string {
-  const name = laneService(s, lane);
-  return s.say(
-    name
-      ? { key: 'lane.at', values: { name, port: lane.port } }
-      : { key: 'lane.port', values: { port: lane.port } },
-  );
-}
-
-/** Whom a lane leads to: its servers, or the workloads behind a cluster's door. */
-function targetOf(s: Speaker, lane: SecurityLane, a: SecurityAnswer) {
-  const nodes = lane.nodes ?? [];
-  const n = nodes.length;
-  const machine: Phrase = { key: `machine.${a.side}` };
-  if (n > 1 && n === a.machines.length)
-    return s.say({ key: n === 2 ? 'target.both' : 'target.all', values: { machine } });
-  if (n > 1) return s.say({ key: 'target.some', values: { n, machine } });
-  if (n === 1) return nodes[0]!;
-  const [first, ...rest] = (lane.to ?? []).map((w) => w.name);
-  if (!first) return lane.namespace ?? '';
-  return rest.length
-    ? s.say({ key: 'target.more', values: { name: first, n: rest.length } })
-    : first;
-}
-
-/** Lanes whose words stay as they are while somebody guesses: they let nobody in that way. */
-const HOLDS = new Set<SecurityLane['state']>(['key', 'closed']);
-
 /** Whether somebody was turned away at this door: within the hour, or since yesterday. */
 export function guessedAt(
   lane: SecurityLane,
@@ -495,125 +539,11 @@ export function guessedAt(
   return (lane.nodes ?? []).some((n) => by.has(n));
 }
 
-/** `came`: ports strangers used just now, before the worker's next round has seen it. */
-export function laneView(
-  s: Speaker,
-  lane: SecurityLane,
-  a: SecurityAnswer,
-  came: Set<string> = new Set(),
-  tries: SecurityTries | null = null,
-): LaneView {
-  const row = lane.state === 'fix' || lane.state === 'new' ? (lane.why ?? '') : '';
-  const guessed = guessedAt(lane, tries);
-  const word = `lane.${row.replace(':', '_')}`;
-  const machine: Phrase = { key: `machine.${a.side}` };
-  const target = (key: string) => s.say({ key: `target.${key}`, values: { machine } });
-  // "No stranger seen" is only true where every one of its machines counts who comes.
-  const counting = new Set(a.machines.filter((m) => m.counts).map((m) => m.node));
-  const watched = !!lane.nodes?.length && lane.nodes.every((n) => counting.has(n));
-  const toSay =
-    lane.state === 'closed'
-      ? target(lane.why ?? 'private')
-      : lane.state === 'web'
-        ? target('visitors')
-        : guessed && tries?.sure
-          ? target('turned')
-          : lane.reached || came.has(lane.id)
-            ? target('reached')
-            : watched && !guessedAt(lane, tries, 'total')
-              ? target('unseen')
-              : '';
-  return {
-    id: lane.id,
-    name: laneName(s, lane),
-    say: s.say({
-      key:
-        guessed && !HOLDS.has(lane.state)
-          ? 'lane.guessed'
-          : row && templateOf(word)
-            ? word
-            : `lane.${row ? 'open' : lane.state}`,
-    }),
-    mood: guessed && !HOLDS.has(lane.state) ? 'warn' : MOOD[lane.state],
-    icon:
-      !guessed &&
-      (lane.state === 'web' || lane.state === 'open' || (row !== '' && NO_LOCK.has(row)))
-        ? 'door'
-        : 'lock',
-    to: targetOf(s, lane, a),
-    toSay,
-    names: (lane.nodes ?? (lane.to ?? []).map((w) => w.name)).join(', '),
-  };
-}
-
 // ---- who comes ----
 
-type Counts = SecurityVisits['lanes'][number];
 /** The window the backend counts, and how often the page asks. */
 export const WINDOW_S = 30;
-const MAX_DOTS = 40;
-
-export interface Dot {
-  key: string;
-  outside: boolean;
-  /** Seconds until it sets off. */
-  delay: number;
-}
-
-/**
- * A dot for each connection of the last window, sent off one after another until the next
- * answer; more than 40 look like 40 (the number itself is said beside them).
- */
-export function dotsOf(v: Counts | undefined, round: number): Dot[] {
-  const all = v ? v.public + v.private : 0;
-  const n = Math.min(all, MAX_DOTS);
-  // The two kinds mixed in their share; at least one of each that came.
-  const outside = !v?.public
-    ? 0
-    : !v.private
-      ? n
-      : Math.min(n - 1, Math.max(1, Math.round((v.public / all) * n)));
-  return Array.from({ length: n }, (_, i) => ({
-    key: `${round}-${i}`,
-    outside: Math.floor(((i + 1) * outside) / n) > Math.floor((i * outside) / n),
-    delay: Math.round((i / n) * WINDOW_S * 10) / 10,
-  }));
-}
-
-export interface Visit {
-  id: string;
-  name: string;
-  say: string;
-  at: number;
-}
-
 const big = (n: number) => n.toLocaleString('en');
-
-/** What came in by the busiest lanes in one answer, strangers first. */
-export function visitsOf(
-  s: Speaker,
-  a: SecurityAnswer,
-  v: SecurityVisits,
-  at: number,
-  most = 3,
-): Visit[] {
-  const lanes = new Map(a.lanes.map((l) => [l.id, l]));
-  return [...v.lanes]
-    .filter((x) => lanes.has(x.id) && x.public + x.private > 0)
-    .sort((x, y) => y.public - x.public || y.private - x.private)
-    .slice(0, most)
-    .map((x) => ({
-      id: `${at} ${x.id}`,
-      name: laneName(s, lanes.get(x.id)!),
-      at,
-      say:
-        x.public && x.private
-          ? s.page('visitors.both', { a: big(x.public), b: big(x.private) })
-          : x.public
-            ? s.page('visitors.public', { n: big(x.public) }, x.public)
-            : s.page('visitors.private', { n: big(x.private) }, x.private),
-    }));
-}
 
 /** "now", "30 s ago", "2 min ago", "3 h ago". */
 export function agoWords(s: Speaker, at: number, now: number): string {
@@ -622,78 +552,6 @@ export function agoWords(s: Speaker, at: number, now: number): string {
   if (sec < 100) return s.page('visitors.seconds', { n: Math.round(sec / 5) * 5 });
   if (sec < 6000) return s.page('visitors.minutes', { n: Math.round(sec / 60) });
   return s.page('visitors.hours', { n: Math.round(sec / 3600) });
-}
-
-/** Tries older than this aren't "just now" any more. */
-const JUST_NOW_MS = 10 * 60_000;
-
-/** What the panel of tries is called: "just now" only when the last one was. */
-export const triedTitle = (s: Speaker, tries: SecurityTries, now: number): string =>
-  s.page(
-    tries.latest.some((w) => now - Date.parse(w.at) < JUST_NOW_MS) ? 'tries.now' : 'tries.day',
-  );
-
-/**
- * The latest who were turned away at SSH: the address, and what it tried where. A name the
- * agent doesn't send, because somebody may have typed a password there, is "another name".
- */
-export function triedOf(s: Speaker, tries: SecurityTries, most = 5): Visit[] {
-  return tries.latest.slice(0, most).map((w) => {
-    const other = s.page(w.names.length ? 'tries.others' : 'tries.otherOnly');
-    const names = [...w.names, ...(w.other ? [other] : [])];
-    const values = { who: names.length ? s.say(listOf(names)) : '', node: w.node };
-    return {
-      id: `${w.node} ${w.addr} ${w.at}`,
-      name: w.addr,
-      at: Date.parse(w.at),
-      say: [
-        s.page(names.length ? 'tries.tried' : 'tries.came', values),
-        ...(w.n > 1
-          ? [s.page('tries.times', { n: big(w.n) }, w.n)]
-          : w.password
-            ? [s.page('tries.wrong')]
-            : []),
-      ].join(', '),
-    };
-  });
-}
-
-/** The chart is 1000 wide and 96 high. */
-export const CHART = { width: 1000, height: 96 };
-
-export interface Bar {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  now: boolean;
-  /** "14:00: 1,204", for a pointer. */
-  title: string;
-}
-
-/** A bar for each hour that was counted; an hour without data leaves its gap. */
-export function barsOf(s: Speaker, hours: (number | null)[], now: number): Bar[] {
-  const most = Math.max(1, ...hours.map((h) => h ?? 0));
-  const step = CHART.width / hours.length;
-  const start = now - (now % 3_600_000);
-  return hours.flatMap((n, i) => {
-    if (n === null) return [];
-    // A quiet hour is a line, so that it isn't taken for one nobody looked at.
-    const height = n === 0 ? 1.5 : Math.max(3, (n / most) * 90);
-    return [
-      {
-        x: Math.round((i * step + 3.8) * 10) / 10,
-        y: Math.round((CHART.height - 1 - height) * 10) / 10,
-        width: Math.round((step - 7.6) * 10) / 10,
-        height: Math.round(height * 10) / 10,
-        now: i === hours.length - 1,
-        title: s.page('hours.bar', {
-          hour: clock(start - (hours.length - 1 - i) * 3_600_000),
-          n: big(n),
-        }),
-      },
-    ];
-  });
 }
 
 // ---- "Yes, it's ours" ----

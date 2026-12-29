@@ -1,171 +1,350 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { Check } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
+import type { CardSize } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
-import { WALL, type Column, type LoginMark, type Wall } from '@/lib/securityScenes';
+import { placed, type LoginMark, type Wall } from '@/lib/securityScenes';
 
-// Logins (SPEC §4.20, ADR-359): a wall of the wrong passwords of the last 24 hours, one dot for a
-// handful of tries so the wall never grows past the drawing. Above it stand the logins to check (a
-// "?") and the ones a team marked as theirs (a tick). A quiet hour is a gap, never an empty
-// column; an hour nobody counted says so. Each hour and each mark is a button.
+// Logins (SPEC §4.20, ADR-360): a wall of the wrong passwords of the last 24 hours, a column for
+// each hour, one dot for so many tries that the tallest hour fills it. Above it stand the logins to
+// look at, each with a line down to the dots of its hour. An hour nobody counted is a dashed gap.
+// Hours and marks are buttons over the drawing, which is hidden from a screen reader; the arrow
+// keys walk the hours.
 const props = defineProps<{
   wall: Wall;
   marks: LoginMark[];
-  /** 'mark:<id>' or 'hour:<i>', whichever side box is open. */
-  open: string | null;
+  /** The pressed login, or the pressed hour. */
+  mark: string | null;
+  hour: number | null;
+  /** Counts up each time more tries were seen: only then some dots fall. */
+  rose: number;
   motion: Motion;
+  size: CardSize;
+  tight: boolean;
 }>();
 const emit = defineEmits<{ mark: [id: string]; hour: [i: number] }>();
 
-const colW = WALL.width / Math.max(1, props.wall.columns.length);
-const stroke = (c: Column) => (props.open === `hour:${c.i}` ? 'var(--sc-try-on)' : 'var(--sc-try)');
-
-/** The hour ticks under the wall: every fourth, and "now". */
-const ticks = computed(() =>
-  [0, 4, 8, 12, 16, 20]
-    .filter((i) => i < props.wall.columns.length)
-    .map((i) => ({
-      i,
-      left: `${(((i + 0.5) / props.wall.columns.length) * 100).toFixed(2)}%`,
-      t: tickLabel(i),
-    })),
-);
-function tickLabel(i: number): string {
-  // The hour from the column's title ("14:00: 1,204" -> "14:00").
-  return props.wall.columns[i]?.title.split(':').slice(0, 2).join(':') ?? '';
+const FOOT = 258;
+const its = computed(() => placed(props.marks, props.wall));
+/** Which of several is pressed; the only one waits for its answer, and goes on beating. */
+const rings = computed(() => its.value.length > 1 || props.motion !== 'on');
+const over = ref<number | null>(null);
+const ink = (i: number) =>
+  props.hour === i || over.value === i ? 'var(--sc-try-on)' : 'var(--sc-try)';
+/** Every fourth hour under its own column; every third where only twelve are drawn. */
+const ticks = computed(() => {
+  const n = props.wall.columns.length;
+  const each = props.tight ? 3 : 4;
+  return props.wall.columns
+    .filter((_, k) => k % each === 0 && k < n - 2)
+    .map((c) => ({
+      ...c,
+      left: `${(((c.x + props.wall.box / 2) / props.wall.width) * 100).toFixed(2)}%`,
+    }));
+});
+/** The hour the Tab key stops at: the pressed one, else the latest. */
+const stop = computed(() => props.hour ?? props.wall.columns.at(-1)?.i ?? 0);
+const falls = computed(() => {
+  const c = props.wall.columns.at(-1);
+  return props.rose && c && props.motion === 'on'
+    ? [0, 1, 2].map((j) => ({
+        x: c.x + props.wall.box / 2 + (j - 1) * props.wall.step,
+        wait: `${j * 0.5}s`,
+      }))
+    : [];
+});
+const board = ref<HTMLElement | null>(null);
+function onKey(e: KeyboardEvent, i: number) {
+  const first = props.wall.columns[0]!.i;
+  const last = props.wall.columns.at(-1)!.i;
+  const to = {
+    ArrowRight: Math.min(last, i + 1),
+    ArrowLeft: Math.max(first, i - 1),
+    Home: first,
+    End: last,
+  }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  emit('hour', to);
+  void nextTick(() => board.value?.querySelector<HTMLElement>(`[data-hour="${to}"]`)?.focus());
 }
+const FILL: Record<LoginMark['kind'], string> = {
+  ask: 'var(--page-amber)',
+  no: 'var(--page-red)',
+  bad: 'var(--page-red)',
+};
 </script>
 
 <template>
-  <div class="scene">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-0.5">
-      <h2 class="shead text-[21px] leading-tight font-[720] tracking-[-0.025em] text-page-text">
-        <slot name="head" />
-      </h2>
-      <span class="text-14 text-page-muted">{{
-        $t('security.scene.logins.perDot', { n: wall.perDot }, wall.perDot)
+  <div class="scene" :data-size="size" :data-tight="tight || undefined" data-testid="scene-logins">
+    <div class="top">
+      <h2 class="shead"><slot name="head" /></h2>
+      <span class="note">{{
+        $t('security.scene.logins.perDot', { n: wall.perDot.toLocaleString('en') }, wall.perDot)
       }}</span>
     </div>
-
-    <!-- the marks above the wall -->
-    <div class="relative mt-5.5 h-16">
-      <template v-for="m in marks" :key="m.id">
+    <div class="over">
+      <template v-for="m in its" :key="m.mark.id">
         <button
           type="button"
-          class="absolute top-0 z-[2] h-16 w-14 -ml-7 border-0 bg-transparent p-0"
+          class="mark"
           :style="{ left: `${(m.at * 100).toFixed(2)}%` }"
-          :aria-pressed="open === `mark:${m.id}` ? 'true' : 'false'"
-          :aria-label="m.label"
-          :data-mark="m.kind"
+          :aria-pressed="mark === m.mark.id ? 'true' : 'false'"
+          :aria-label="m.mark.label"
+          :data-mark="m.mark.kind"
           data-testid="scene-mark"
-          @click="emit('mark', m.id)"
+          @click="emit('mark', m.mark.id)"
         >
           <span
             aria-hidden="true"
-            class="absolute left-1/2 flex items-center justify-center rounded-full"
-            :class="
-              m.kind === 'ours'
-                ? 'top-[15px] size-[34px] -ml-[17px] bg-sec-green-node text-page-green-text'
-                : 'top-[9px] size-[46px] -ml-[23px]'
-            "
-            :style="
-              m.kind === 'ask'
-                ? { background: 'var(--page-amber)', color: 'var(--sc-on-amber)' }
-                : undefined
-            "
+            class="face"
+            :class="{
+              beat: m.mark.kind === 'ask' && motion === 'on',
+              ring: rings || m.mark.kind !== 'ask',
+            }"
           >
-            <Check v-if="m.kind === 'ours'" class="size-5" :stroke-width="2.6" />
-            <span v-else class="text-[22px] font-bold leading-none">?</span>
+            <svg viewBox="0 0 24 24" width="22" height="22">
+              <path
+                :d="
+                  m.mark.kind === 'ask'
+                    ? 'M9 9a3 3 0 115 2c-1.2.9-2 1.5-2 3M12 18h.01'
+                    : 'M7 7l10 10M17 7L7 17'
+                "
+              />
+            </svg>
           </span>
         </button>
-        <span
-          v-if="m.kind === 'ask'"
-          aria-hidden="true"
-          class="absolute top-[60px] -ml-px w-[2.5px] rounded-full"
-          :style="{
-            left: `${(m.at * 100).toFixed(2)}%`,
-            height: '26px',
-            background: 'var(--page-amber)',
-          }"
-        ></span>
         <b
-          v-if="m.kind === 'ask'"
+          v-if="m.name && !tight"
           aria-hidden="true"
-          class="absolute top-5 z-[1] text-[15px] font-[660] whitespace-nowrap text-page-text"
-          :style="{ right: `calc(100% - ${(m.at * 100).toFixed(2)}% + 32px)` }"
-          >{{ m.label }}</b
+          class="who"
+          :style="
+            m.name === 'left'
+              ? { right: `calc(100% - ${(m.at * 100).toFixed(2)}% + 32px)` }
+              : { left: `calc(${(m.at * 100).toFixed(2)}% + 32px)` }
+          "
+          >{{ m.mark.name }}</b
         >
       </template>
     </div>
-
-    <!-- the wall: wide, and the last 12 hours on a phone -->
-    <svg
-      class="wall-wide block h-auto w-full overflow-visible"
-      :viewBox="`0 0 ${WALL.width} ${WALL.height}`"
-      aria-hidden="true"
-    >
-      <g
-        v-for="c in wall.columns"
-        :key="c.i"
-        class="col"
-        role="button"
-        :data-motion="motion"
-        @click="emit('hour', c.i)"
-      >
-        <title>{{ c.title }}</title>
-        <rect :x="c.x" y="0" :width="colW" :height="WALL.height" fill="transparent" />
+    <div ref="board" class="wall">
+      <svg :viewBox="`0 0 ${wall.width} 264`" aria-hidden="true" data-testid="scene-wall">
+        <template v-for="c in wall.columns" :key="c.i">
+          <path
+            v-if="!c.gap"
+            :d="c.d"
+            :stroke="ink(c.i)"
+            :stroke-width="(wall.step * 0.696).toFixed(2)"
+            stroke-linecap="round"
+            fill="none"
+          />
+          <line
+            v-else
+            :x1="c.x + 6"
+            :x2="c.x + wall.box - 6"
+            :y1="FOOT"
+            :y2="FOOT"
+            stroke="var(--page-neutral)"
+            stroke-width="2"
+            stroke-dasharray="4 4"
+          />
+        </template>
         <path
-          v-if="!c.gap"
-          :d="c.d"
-          :stroke="stroke(c)"
-          stroke-width="6.4"
+          v-for="m in its"
+          :key="m.mark.id"
+          :d="m.stem"
+          :stroke="FILL[m.mark.kind]"
+          stroke-width="2.5"
           stroke-linecap="round"
           fill="none"
         />
-        <line
-          v-else
-          :x1="c.x + 6"
-          :x2="c.x + colW - 6"
-          :y1="WALL.foot"
-          :y2="WALL.foot"
-          stroke="var(--page-hairline)"
-          stroke-width="2"
-          stroke-dasharray="3 3"
+        <g :key="rose">
+          <circle
+            v-for="f in falls"
+            :key="f.x"
+            class="fall"
+            :cx="f.x"
+            cy="180"
+            r="3.2"
+            fill="var(--sc-try-on)"
+            :style="{ animationDelay: f.wait }"
+          />
+        </g>
+      </svg>
+      <div role="group" :aria-label="$t('security.scene.logins.hours')" class="hours">
+        <button
+          v-for="c in wall.columns"
+          :key="c.i"
+          type="button"
+          class="hour"
+          :aria-pressed="hour === c.i ? 'true' : 'false'"
+          :aria-label="c.label"
+          :tabindex="stop === c.i ? 0 : -1"
+          :data-hour="c.i"
+          data-layout-exempt="touch-target"
+          data-testid="scene-hour"
+          @click="emit('hour', c.i)"
+          @keydown="onKey($event, c.i)"
+          @mouseenter="over = c.i"
+          @mouseleave="over = null"
         />
-      </g>
-    </svg>
-    <div aria-hidden="true" class="relative mt-1.5 h-6 text-13 text-page-muted tabular-nums">
-      <span
-        v-for="k in ticks"
-        :key="k.i"
-        class="absolute -translate-x-1/2"
-        :style="{ left: k.left }"
-        >{{ k.t }}</span
-      >
-      <span class="absolute right-0">{{ $t('security.hours.now') }}</span>
+      </div>
     </div>
-
-    <!-- a screen reader reads the hours as a list; the wall itself is hidden. -->
-    <ul class="sr-only">
-      <li v-for="c in wall.columns" :key="c.i">{{ c.title }}</li>
-    </ul>
+    <div aria-hidden="true" class="ticks">
+      <span v-for="k in ticks" :key="k.i" class="tick" :style="{ left: k.left }">{{ k.hour }}</span>
+      <span v-if="!tight" class="now">{{ $t('security.hours.now') }}</span>
+    </div>
   </div>
 </template>
 
+<style scoped src="./scene.css"></style>
 <style scoped>
-.scene {
-  flex: 999 1 600px;
+.shead {
+  font-variant-numeric: tabular-nums;
+}
+.over {
+  position: relative;
+  height: 64px;
+  margin-top: 22px;
+}
+.mark {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  width: 56px;
+  height: 64px;
+  margin-left: -28px;
+}
+.mark:focus-visible {
+  outline: 3px solid var(--page-text);
+  outline-offset: 2px;
+  border-radius: 14px;
+}
+.face {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  border-radius: 50%;
+  background: var(--page-amber);
+  color: var(--sc-on-amber);
+}
+.face svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mark:not([data-mark='ask']) .face {
+  background: var(--page-red);
+  color: var(--sec-on-red);
+}
+.mark[aria-pressed='true'] .face.ring {
+  box-shadow:
+    0 0 0 3px var(--page-panel),
+    0 0 0 5.5px var(--page-text);
+}
+
+.mark .face.beat:not(.ring),
+.mark[aria-pressed='false'] .face.beat {
+  animation: beat 1.8s ease-out infinite;
+}
+.who {
+  position: absolute;
+  z-index: 1;
+  top: 20px;
+  font-size: 15px;
+  font-weight: 660;
+  white-space: nowrap;
+}
+.wall {
+  position: relative;
+}
+.wall svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.hours {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.hour {
+  flex: 1 1 0;
   min-width: 0;
-  padding: 10px 12px 0;
+  border-radius: 6px;
 }
-.col {
-  cursor: pointer;
+.hour:focus-visible {
+  outline: 3px solid var(--page-text);
+  outline-offset: 1px;
 }
-.col:hover path {
-  stroke: var(--sc-try-on);
+.ticks {
+  position: relative;
+  height: 24px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--page-muted);
+  font-variant-numeric: tabular-nums;
 }
-.col[data-motion='off']:hover path {
-  stroke: var(--sc-try-on);
+.tick {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.now {
+  position: absolute;
+  right: 0;
+}
+.fall {
+  animation: fall 0.9s cubic-bezier(0.4, 0, 0.7, 1) both;
+}
+.scene[data-tight] .over {
+  margin-top: 18px;
+}
+.scene[data-tight] .mark {
+  width: 48px;
+  margin-left: -24px;
+}
+@keyframes beat {
+  0% {
+    box-shadow: 0 0 0 0 var(--page-amber);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+@keyframes fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-150px);
+  }
+  25% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fall {
+    display: none;
+  }
+  .mark .face.beat {
+    animation: none !important;
+  }
 }
 </style>

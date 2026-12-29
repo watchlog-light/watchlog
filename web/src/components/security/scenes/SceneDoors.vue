@@ -1,149 +1,147 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { CardSize } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
-import type { Door } from '@/lib/securityScenes';
+import { sameDoor, STANDS_OPEN, type Door, type DoorKind } from '@/lib/securityScenes';
 
-// Open ports (SPEC §4.20, ADR-359): one door for each port. How far the leaf swings, and its
-// colour, say how bad it is — green is open on purpose, amber to close, grey closed, and a door
-// that was just closed is green. The strangers on the floor are real connections. Every door is a
-// button that opens its side box; the drawing is hidden from a screen reader, the label carries it.
+// Open ports (SPEC §4.20, ADR-360): one door for each port, with a look of its own for each state,
+// so that an open one can never be taken for a closed one. Green stands wide open on purpose;
+// amber is to close, or ajar and maybe yours; a pale grey one is open and that is all we know;
+// dark ones are shut; a dashed one nobody could look at. Who walks there is a real connection of
+// the last half minute. Every door is a button; the drawing is hidden from a screen reader, and
+// its label says everything.
 const props = defineProps<{
   doors: Door[];
-  /** The door whose side box is open. */
-  open: string | null;
+  /** The pressed door. */
+  open: Door | null;
   motion: Motion;
-  /** Show them all, past the first six. */
+  size: CardSize;
+  tight: boolean;
+  /** All of them, not only the first six. */
   all: boolean;
 }>();
-const emit = defineEmits<{ pick: [id: string]; more: [] }>();
+const emit = defineEmits<{ pick: [door: Door]; more: [] }>();
 
-const SIX = 6;
-const shown = computed(() => (props.all ? props.doors : props.doors.slice(0, SIX)));
-const rest = computed(() => props.doors.length - shown.value.length);
+const FIRST = 6;
+const shown = computed(() => (props.all ? props.doors : props.doors.slice(0, FIRST)));
 
-/** The look of a door, by what it is. */
-const ROOM: Record<Door['kind'], string> = {
+const ROOM: Record<DoorKind, string> = {
   web: 'var(--sc-ok-room)',
-  done: 'var(--sc-ok-room)',
   fix: 'var(--sc-fix-room)',
-  open: 'var(--sc-shut-room)',
-  shut: 'var(--sc-shut-room)',
+  guess: 'var(--sc-fix-room)',
+  new: 'var(--sc-fix-room)',
+  open: 'var(--sc-open-room)',
+  login: 'var(--sc-shut-room)',
+  key: 'var(--sc-shut-room)',
+  closed: 'var(--sc-shut-room)',
+  done: 'var(--sc-shut-room)',
+  blind: 'transparent',
 };
-const LEAF: Record<Door['kind'], string> = {
+const LEAF: Record<DoorKind, string> = {
   web: 'var(--sc-ok)',
-  done: 'var(--sc-done)',
   fix: 'var(--sc-fix)',
+  guess: 'var(--sc-fix)',
+  new: 'var(--sc-fix)',
   open: 'var(--sc-shut)',
-  shut: 'var(--sc-shut)',
+  login: 'var(--sc-shut)',
+  key: 'var(--sc-shut)',
+  closed: 'var(--sc-shut)',
+  done: 'var(--sc-done)',
+  blind: 'transparent',
 };
-const LIGHT: Record<Door['kind'], string> = {
+const LIGHT: Partial<Record<DoorKind, string>> = {
   web: 'var(--sc-ok-light)',
   fix: 'var(--sc-fix-light)',
-  done: 'none',
-  open: 'none',
-  shut: 'none',
+  guess: 'var(--sc-fix-light)',
+  new: 'var(--sc-fix-light)',
+  open: 'var(--sc-open-light)',
 };
-const INK: Record<Door['kind'], string> = {
-  web: 'text-page-muted',
-  open: 'text-page-muted',
-  shut: 'text-page-muted',
-  fix: 'text-sec-amber-text',
-  done: 'text-page-green-text',
-};
-const DOT: Record<Door['kind'], string> = {
-  web: 'bg-page-green',
-  done: 'bg-page-green',
-  fix: 'bg-page-amber',
-  open: 'bg-page-neutral',
-  shut: 'bg-page-neutral',
-};
-
-/** The leaf's transform: a shut door doesn't swing. */
-const turn = (d: Door) => (d.turn > 0 ? `rotateY(-${d.turn}deg)` : 'none');
-const knob = (d: Door) =>
-  d.kind === 'shut' || d.kind === 'open' ? 'var(--page-muted)' : 'var(--sc-knob)';
-const spill = (d: Door) => (d.kind === 'web' ? 1 : d.kind === 'fix' ? (d.turn > 44 ? 1 : 0.6) : 0);
+/** How much of the light falls on the floor: less from a door that is only ajar. */
+const spill = (d: Door) =>
+  !STANDS_OPEN.has(d.kind) ? 0 : d.kind === 'web' || d.kind === 'open' || d.turn > 40 ? 1 : 0.6;
+const isOpen = (d: Door) => !!props.open && sameDoor(d, props.open) && d.kind === props.open.kind;
 const ring = (d: Door) =>
-  props.open === d.id
+  isOpen(d)
     ? '0 0 0 4px var(--page-panel), 0 0 0 6.5px var(--page-text)'
-    : '0 0 0 4px var(--sc-frame)';
-/** A few strangers on the floor when one is at the door; they walk in, or knock and leave. */
-const walkers = (d: Door) =>
-  !d.busy || props.motion === 'off'
+    : d.kind === 'blind'
+      ? 'none'
+      : '0 0 0 4px var(--sc-frame)';
+/** One for each connection of the last half minute, four at most: this is a floor, not a count. */
+const walkers = (d: Door, i: number) =>
+  props.motion === 'off'
     ? []
-    : [0, 1, 2].map((j) => ({
-        cls: d.kind === 'web' ? 'walk' : 'knock',
-        left: [50, 34, 66][j]! + '%',
-        t: (3.4 + j * 0.7).toFixed(1) + 's',
-        wait: (-j * 1.3).toFixed(1) + 's',
+    : Array.from({ length: Math.min(4, d.visits.public + d.visits.private) }, (_, j) => ({
+        left: `${[50, 34, 66, 44][j]}%`,
+        animationDuration: `${(3.4 + j * 0.7 + (i % 6) * 0.2).toFixed(1)}s`,
+        animationDelay: `${(-j * 1.3 - (i % 6) * 0.6).toFixed(1)}s`,
       }));
 </script>
 
 <template>
-  <div class="scene">
-    <h2 class="shead text-[21px] leading-tight font-[720] tracking-[-0.025em] text-page-text">
-      <slot name="head" />
-    </h2>
+  <div class="scene" :data-size="size" :data-tight="tight || undefined" data-testid="scene-doors">
+    <h2 class="shead"><slot name="head" /></h2>
     <div
       role="group"
-      :aria-label="$t('security.lanes.label')"
-      class="doors mt-6 grid grid-cols-6 gap-x-5 gap-y-[26px] max-md:grid-cols-3 max-md:gap-y-8"
+      :aria-label="$t('security.scene.ports.group')"
+      class="doors"
+      :class="{ few: shown.length < (tight ? 3 : 6) }"
+      :style="{ '--n': shown.length }"
     >
       <button
-        v-for="d in shown"
-        :key="d.id"
+        v-for="(d, i) in shown"
+        :key="`${d.key} ${d.nodes.join()}`"
         type="button"
-        class="door relative flex flex-col items-center border-0 bg-transparent p-0 text-center text-page-text"
-        :aria-pressed="open === d.id ? 'true' : 'false'"
+        class="door"
+        :aria-pressed="isOpen(d) ? 'true' : 'false'"
         :aria-label="d.label"
-        :data-door="d.lane.why ?? d.id"
         :data-kind="d.kind"
+        :data-door="d.why"
+        :data-open="STANDS_OPEN.has(d.kind) ? 'true' : 'false'"
         data-testid="scene-door"
-        @click="emit('pick', d.id)"
+        @click="emit('pick', d)"
       >
-        <b class="text-16 leading-tight font-[680] whitespace-nowrap">{{ d.name }}</b>
-        <span class="text-14 text-page-muted tabular-nums">{{ d.port }}</span>
+        <b class="dname" :title="d.name">{{ d.name }}</b>
+        <span class="port" :title="d.at || undefined"
+          >{{ d.port }}<template v-if="d.at"> · {{ d.at }}</template></span
+        >
         <span
           aria-hidden="true"
-          class="room relative mt-[30px] h-[206px] w-full max-w-[122px] max-md:h-[158px]"
+          class="room"
           :style="{ background: ROOM[d.kind], boxShadow: ring(d) }"
         >
           <span
-            class="leaf absolute inset-0 box-border border-[1.5px]"
+            class="leaf"
             :data-motion="motion"
-            :style="{ background: LEAF[d.kind], transform: turn(d) }"
+            :style="{
+              background: LEAF[d.kind],
+              transform: d.turn ? `rotateY(-${d.turn}deg)` : 'none',
+            }"
           >
             <i class="panel top"></i>
             <i class="panel bottom"></i>
-            <i class="knob" :style="{ background: knob(d) }"></i>
+            <i class="knob"></i>
+            <b v-if="d.kind === 'blind'" class="ask">?</b>
           </span>
         </span>
-        <span aria-hidden="true" class="floor relative h-[84px] w-[128%] overflow-hidden">
+        <span aria-hidden="true" class="floor">
+          <i class="light" :style="{ background: LIGHT[d.kind] ?? 'none', opacity: spill(d) }"></i>
           <i
-            class="absolute inset-0"
-            :style="{
-              background: LIGHT[d.kind],
-              opacity: spill(d),
-              clipPath: 'polygon(14% 0, 86% 0, 100% 100%, 0 100%)',
-            }"
-          ></i>
-          <i
-            v-for="(w, j) in walkers(d)"
+            v-for="(w, j) in walkers(d, i)"
             :key="j"
-            :class="['walker', w.cls, { paused: motion === 'paused' }, DOT[d.kind]]"
-            :style="{ left: w.left, animationDuration: w.t, animationDelay: w.wait }"
+            :class="['walker', d.way === 'in' ? 'walk' : 'knock']"
+            :data-motion="motion"
+            :style="w"
           ></i>
         </span>
-        <span :class="['mt-1 text-14 leading-snug font-[560] tabular-nums', INK[d.kind]]">{{
-          d.came
-        }}</span>
+        <span class="came" data-testid="scene-came">{{ d.came }}</span>
       </button>
     </div>
     <button
-      v-if="rest > 0 || all"
+      v-if="doors.length > FIRST"
       type="button"
-      class="mt-6 inline-flex min-h-11 items-center rounded-full px-1 text-[15px] font-semibold text-page-body hover:text-page-text hover:underline focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-page-text"
+      class="all"
+      :aria-expanded="all ? 'true' : 'false'"
       data-testid="scene-doors-all"
       @click="emit('more')"
     >
@@ -156,13 +154,75 @@ const walkers = (d: Door) =>
   </div>
 </template>
 
+<style scoped src="./scene.css"></style>
 <style scoped>
-.scene {
-  flex: 999 1 600px;
-  min-width: 0;
-  padding: 10px 12px 0;
+.doors {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 26px 20px;
+  margin-top: 26px;
+}
+/* Fewer than a row: as wide as in a full one, and in the middle. */
+.doors.few {
+  grid-template-columns: repeat(var(--n), calc((100% - 5 * var(--gap, 20px)) / 6));
+  justify-content: center;
+}
+.door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--page-text);
+  text-align: center;
+  --came: var(--page-muted);
+  --dot: var(--page-neutral);
+}
+.door:focus-visible {
+  outline: 3px solid var(--page-text);
+  outline-offset: 6px;
+  border-radius: 13px;
+}
+.door[data-kind='web'] {
+  --dot: var(--page-green);
+}
+.door[data-kind='fix'],
+.door[data-kind='guess'],
+.door[data-kind='new'] {
+  --came: var(--page-amber-text);
+  --dot: var(--page-amber);
+}
+.door[data-kind='done'] {
+  --came: var(--page-green-text);
+}
+.dname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 680;
+}
+/* A door nobody could look at has no port: its line stays as high. */
+.port::after {
+  content: '\200b';
+}
+.port {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--page-muted);
+  font-variant-numeric: tabular-nums;
 }
 .room {
+  position: relative;
+  width: 100%;
+  max-width: 122px;
+  height: 206px;
+  margin-top: 30px;
   border-radius: 13px 13px 0 0;
   perspective: 1000px;
   transition:
@@ -170,12 +230,18 @@ const walkers = (d: Door) =>
     box-shadow 0.2s;
 }
 .leaf {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--sc-leaf-edge);
   border-radius: 13px 13px 0 0;
-  border-color: var(--sc-leaf-edge);
   transform-origin: left;
   transition:
     transform 0.8s cubic-bezier(0.3, 1.25, 0.5, 1),
     background 0.5s;
+}
+.door[data-kind='blind'] .leaf {
+  border: 2px dashed var(--page-neutral);
 }
 .leaf[data-motion='off'] {
   transition: none;
@@ -200,11 +266,41 @@ const walkers = (d: Door) =>
 }
 .knob {
   position: absolute;
-  right: 9px;
   top: 47%;
+  right: 9px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
+  background: var(--page-muted);
+}
+.door[data-open='true'] .knob,
+.door[data-kind='done'] .knob {
+  background: var(--sc-knob);
+}
+.door[data-kind='blind'] .knob {
+  background: transparent;
+}
+.ask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--page-muted);
+}
+.floor {
+  position: relative;
+  width: 128%;
+  height: 84px;
+  overflow: hidden;
+}
+.light {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%);
+  transition: opacity 0.6s;
 }
 .walker {
   position: absolute;
@@ -213,6 +309,70 @@ const walkers = (d: Door) =>
   height: 11px;
   margin-left: -5px;
   border-radius: 50%;
+  background: var(--dot);
+}
+.came {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 560;
+  color: var(--came);
+  font-variant-numeric: tabular-nums;
+}
+.all {
+  min-height: 44px;
+  margin-top: 14px;
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--page-body);
+}
+.all:hover {
+  color: var(--page-text);
+  text-decoration: underline;
+}
+.all:focus-visible {
+  outline: 3px solid var(--page-text);
+  outline-offset: 2px;
+}
+.scene:not([data-size='wide']) .doors {
+  --gap: 11px;
+  gap: 26px 11px;
+}
+.scene[data-size='middle'] .dname,
+.scene[data-size='narrow']:not([data-tight]) .dname {
+  font-size: 14px;
+}
+.scene:not([data-size='wide']) .room {
+  height: 158px;
+}
+.scene:not([data-size='wide']) .floor {
+  height: 64px;
+}
+.scene[data-tight] .doors {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 30px 14px;
+}
+.scene[data-tight] .doors.few {
+  grid-template-columns: repeat(var(--n), calc((100% - 28px) / 3));
+}
+.scene[data-tight] .room {
+  height: 158px;
+  margin-top: 22px;
+}
+.scene[data-tight] .floor {
+  height: 58px;
+}
+/* Two rows beside the side box: lower, so that they aren't much higher than it. */
+.scene[data-size='middle'][data-tight] .doors {
+  gap: 18px 14px;
+}
+.scene[data-size='middle'][data-tight] .room {
+  height: 116px;
+  margin-top: 18px;
+}
+.scene[data-size='middle'][data-tight] .floor {
+  height: 44px;
 }
 .walk {
   animation: walk 4s linear infinite both;
@@ -220,7 +380,7 @@ const walkers = (d: Door) =>
 .knock {
   animation: knock 3s ease-out infinite both;
 }
-.walker.paused {
+.walker[data-motion='paused'] {
   animation-play-state: paused;
 }
 @keyframes walk {
@@ -228,9 +388,7 @@ const walkers = (d: Door) =>
     transform: translateY(80px) scale(1.25);
     opacity: 0;
   }
-  15% {
-    opacity: 1;
-  }
+  15%,
   85% {
     opacity: 1;
   }
@@ -261,10 +419,8 @@ const walkers = (d: Door) =>
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .walk,
-  .knock {
-    animation: none;
-    opacity: 0;
+  .walker {
+    display: none;
   }
   .leaf {
     transition: none;

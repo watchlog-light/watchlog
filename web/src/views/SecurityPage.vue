@@ -1,28 +1,24 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import type {
+  KubePodList,
   SecurityAnswer,
+  SecurityContainers,
   SecurityIncident,
   SecurityTries,
   SecurityVisits,
+  ServerList,
+  ServiceMap,
 } from '@watchlog/api-types';
-import { couldLook, type SecurityArea, type StoryStep } from '@watchlog/security-words';
 import {
-  Boxes,
-  ChevronDown,
-  DoorOpen,
-  FileText,
-  Globe,
-  Hourglass,
-  KeyRound,
-  Radio,
-  RefreshCw,
-  Shield,
-  SquareTerminal,
-} from '@lucide/vue';
+  couldLook,
+  type SecurityArea,
+  type SecurityFinding,
+  type StoryStep,
+} from '@watchlog/security-words';
+import { Hourglass, Shield } from '@lucide/vue';
 import {
   computed,
-  type Component,
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
@@ -38,9 +34,12 @@ import SecurityOurs from '@/components/security/SecurityOurs.vue';
 import SecurityPast from '@/components/security/SecurityPast.vue';
 import SecurityRow from '@/components/security/SecurityRow.vue';
 import SecurityAttack from '@/components/security/attack/SecurityAttack.vue';
+import SecurityTabs, { type TabItem } from '@/components/security/scenes/SecurityTabs.vue';
+import { TAB_ICON } from '@/components/security/scenes/areaIcons';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import ErrorState from '@/components/ui/ErrorState.vue';
 import Skeleton from '@/components/ui/Skeleton.vue';
+import { useCardSize } from '@/composables/useCardSize';
 import { useLoader } from '@/composables/useLoader';
 import { useMotion, type Motion } from '@/composables/useMotion';
 import { usePolling } from '@/composables/usePolling';
@@ -48,14 +47,14 @@ import { usePro } from '@/composables/usePro';
 import { LINKS } from '@/lib/links';
 import {
   answersOf,
+  everythingIn,
   headline,
   momentWords,
-  restOf,
+  plainOf,
   rowsFor,
   speaker,
   stillOf,
   tilesOf,
-  unbroken,
   tooOld,
   unseenOf,
   WINDOW_S,
@@ -63,21 +62,27 @@ import {
   type Mood,
   type Row,
 } from '@/lib/security';
+import { reachDetail, reachOf, standsFor, type Cell, type Runs } from '@/lib/securityReach';
 import {
+  atDoors,
+  belowOrb,
   doorDetail,
   doorHead,
   doorsOf,
+  firstDoor,
   hourDetail,
+  lightsSay,
   loginDetail,
   marksOf,
   orbDetail,
   orbScene,
-  reachDetail,
-  reachOf,
-  SCENE_TABS,
+  placed,
+  remembered,
+  sameDoor,
+  TABS,
   wallHead,
   wallOf,
-  type Breach,
+  type Door,
   type SceneDetail,
   type Tab,
   type VisitCounts,
@@ -87,7 +92,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
 import { useToastStore } from '@/stores/toast';
 
-// The scenes draw only once their tab is opened, so nothing in them loads on a quiet page.
+// A scene is loaded when its tab is opened.
 const SecurityOrb = defineAsyncComponent(
   () => import('@/components/security/scenes/SecurityOrb.vue'),
 );
@@ -101,14 +106,20 @@ const SceneReach = defineAsyncComponent(
   () => import('@/components/security/scenes/SceneReach.vue'),
 );
 const SceneSide = defineAsyncComponent(() => import('@/components/security/scenes/SceneSide.vue'));
+const ScenePlain = defineAsyncComponent(
+  () => import('@/components/security/scenes/ScenePlain.vue'),
+);
 
 // Security (SPEC §4.20): whether somebody is inside a cluster or a fleet, what stands open there,
-// who came by or was turned away, what changed, and what helps. It only says what an agent saw;
-// where one couldn't look, that is a row of its own and never "All fine", and then the page
-// doesn't say that nobody got in. While an attack is on, it is the page (ADR-357).
+// who came by or was turned away, what changed, and what helps. It is one card (ADR-360): the
+// headline, a tab for each area, its scene with a side box, the findings a scene can't draw, and
+// everything that was checked. It only says what an agent saw; where one couldn't look, that is a
+// row of its own and never "All fine", and then the page doesn't say that nobody got in. While an
+// attack is on, its card stands on top (ADR-357).
 const { t } = useI18n();
 const clusters = useClustersStore();
-const root = ref<Element | null>(null);
+const root = ref<HTMLElement | null>(null);
+const { size, tight } = useCardSize(root);
 
 const page = useLoader(async () => {
   let cluster = await clusters.ensure();
@@ -143,19 +154,19 @@ const s = computed(() => speaker((key, values, n) => t(key, values, n), now.valu
 const rows = computed(() => (answer.value ? rowsFor(answer.value) : []));
 /** Who was turned away at SSH; it stands still while the page is paused. */
 const tries = shallowRef<SecurityTries | null>(null);
-/** One sentence on top; while an attack is on, the attack stands there instead. */
-const top = computed(() => {
-  if (!answer.value || answer.value.incident) return null;
-  const its = headline(s.value, answer.value, rows.value, tries.value);
-  return { ...its, mood: calm(its.mood) };
-});
+/** Counts up each time more tries were seen: only then dots fall on the wall. */
+const rose = ref(0);
 const headlineAt = ref<HTMLElement | null>(null);
 const looked = computed(() => !!answer.value && couldLook(answer.value));
-const visits = shallowRef<SecurityVisits | null>(null);
-// ---- who comes by: the visits answer, asked as often as its window is long. The sphere and the
-//      doors read its counts; a scene draws nothing until its tab is opened (ADR-359). ----
+/** The agents are too old to look for a break-in: the button is on top then. */
+const allOld = computed(() => !!answer.value && tooOld(answer.value));
+
+// ---- who comes by: asked as often as its window is long ----
 
 const paused = ref(false);
+const visits = shallowRef<SecurityVisits | null>(null);
+/** The visits were asked for once: the doors have their order now. */
+const visited = ref(false);
 
 async function loadVisits() {
   const c = cluster.value;
@@ -170,305 +181,382 @@ const seen = useMotion(root);
 const motion = computed<Motion>(() =>
   seen.value === 'off' ? 'off' : paused.value ? 'paused' : seen.value,
 );
+const counts = computed<VisitCounts | null>(() =>
+  visits.value
+    ? Object.fromEntries(
+        visits.value.lanes.map((v) => [v.id, { public: v.public, private: v.private }]),
+      )
+    : null,
+);
 
-// ---- the tabs and their scenes (ADR-359) ----
+// ---- "No, that wasn't us" (ADR-360) ----
 
-/** "Right now" first, then the seven areas. A plain tab lists its findings; a scene draws them. */
+// The server has no such answer, because it changes nothing there: the finding stays open until
+// somebody deals with it. This browser remembers it, so that a reload doesn't bring back "All fine".
+const NOT_OURS = 'watchlog.security.notours.';
+/** The finding of the login somebody said wasn't theirs. */
+const notOurs = ref<string | null>(null);
+function sayNotOurs(id: string | null) {
+  notOurs.value = id;
+  const key = `${NOT_OURS}${cluster.value?.id}`;
+  try {
+    if (id) localStorage.setItem(key, id);
+    else localStorage.removeItem(key);
+  } catch {
+    // Without storage it lasts until the page is left.
+  }
+}
+watch(
+  () => [cluster.value?.id, answer.value] as const,
+  ([id, a], before) => {
+    if (!id || !a) return;
+    if (id !== before?.[0]) {
+      try {
+        notOurs.value = localStorage.getItem(`${NOT_OURS}${id}`);
+      } catch {
+        notOurs.value = null;
+      }
+    }
+    // It was dealt with, or it is too long ago.
+    if (notOurs.value && !a.findings.some((f) => f.id === notOurs.value)) sayNotOurs(null);
+  },
+  { immediate: true },
+);
+const stranger = computed(
+  () =>
+    (answer.value?.findings.find((f) => f.id === notOurs.value) as SecurityFinding | undefined) ??
+    null,
+);
+
+// ---- the tabs ----
+
 const tab = ref<Tab>('now');
 const openRow = ref<string | null>(null);
 const updating = ref(false);
-const plainTab = computed(() => !SCENE_TABS.has(tab.value));
-// Every tab but "Right now" scopes the page to its own area, so a scene's list and its
-// "couldn't look" lines show that area's findings only — never another area's (ADR-359).
-const area = computed<SecurityArea | null>(() =>
-  tab.value === 'now' ? null : (tab.value as SecurityArea),
-);
-/** The icon on each tab; the scene tabs come first, in this order. */
-const TAB_ICON: Record<Tab, Component> = {
-  now: Radio,
-  ports: DoorOpen,
-  logins: KeyRound,
-  containers: Boxes,
-  programs: SquareTerminal,
-  changes: FileText,
-  network: Globe,
-  updates: RefreshCw,
-};
-const SCENE_ORDER: Tab[] = ['ports', 'logins', 'containers'];
-const tiles = computed(() =>
+/** Every tab but "Right now" is about one area. */
+const area = computed<SecurityArea | null>(() => (tab.value === 'now' ? null : tab.value));
+
+/** The doors since the tab was opened: one that was closed since then stays where it was. */
+const before = shallowRef<Door[]>([]);
+const doors = computed(() =>
   answer.value
-    ? tilesOf(s.value, answer.value, rows.value).map((x) => ({ ...x, mood: calm(x.mood) }))
+    ? doorsOf(s.value, answer.value, {
+        tries: tries.value,
+        visits: counts.value,
+        before: before.value,
+      })
     : [],
 );
-/** The tabs: "Right now", then the scene tabs (ports, logins, containers), then the plain areas.
- *  While an attack is on there is no sphere, so "Right now" drops away. */
-const tabs = computed(() => {
-  const scene: typeof tiles.value = [];
-  const plain: typeof tiles.value = [];
-  for (const x of tiles.value) (SCENE_ORDER.includes(x.area as Tab) ? scene : plain).push(x);
-  scene.sort((a, b) => SCENE_ORDER.indexOf(a.area as Tab) - SCENE_ORDER.indexOf(b.area as Tab));
-  return [
-    ...(attacked.value
-      ? []
-      : [
-          {
-            tab: 'now' as Tab,
-            name: t('security.scene.now'),
-            say: nowSay.value,
-            mood: nowMood.value,
-          },
-        ]),
-    ...[...scene, ...plain].map((x) => ({
-      tab: x.area as Tab,
-      name: x.name,
-      say: x.say,
-      mood: x.mood,
-    })),
-  ];
+watch(
+  [doors, visited],
+  ([its, known]) => {
+    if (known) before.value = remembered(before.value, its);
+  },
+  { immediate: true },
+);
+const toClose = computed(() => doors.value.filter((d) => d.kind === 'fix').length);
+
+/** One sentence on top; while an attack is on, the attack stands there instead. */
+const top = computed(() => {
+  if (!answer.value || answer.value.incident) return null;
+  const its = headline(s.value, answer.value, rows.value, {
+    tries: tries.value,
+    doors: toClose.value,
+    notOurs: stranger.value,
+  });
+  return {
+    ...its,
+    line: [its.line, its.note].filter(Boolean).join(' '),
+    mood: calm(its.mood),
+  };
 });
-const shown = computed(() => rows.value.filter((r) => !area.value || r.area === area.value));
-const unseen = computed(() => (answer.value ? unseenOf(s.value, answer.value, area.value) : []));
-const rest = computed(() =>
-  answer.value ? restOf(s.value, answer.value, area.value, tries.value) : null,
-);
-/** The agents are too old to look for a break-in: the button is on top then. */
-const allOld = computed(() => !!answer.value && tooOld(answer.value));
 
-// What each scene draws, from what the backend already has.
-const visitCounts = computed<VisitCounts>(() =>
-  Object.fromEntries(
-    (visits.value?.lanes ?? []).map((v) => [v.id, { public: v.public, private: v.private }]),
-  ),
+const orb = computed(() => (answer.value ? orbScene(s.value, answer.value, doors.value) : null));
+/** Right now, on its tab: how many came in the last half minute. */
+const nowTab = computed<TabItem>(() => {
+  const n = orb.value?.total ?? 0;
+  const say = n
+    ? s.value.page('scene.nowTab.visits', { n: n.toLocaleString('en') }, n)
+    : s.value.page(orb.value?.counts ? 'scene.nowTab.quiet' : 'scene.nowTab.blind');
+  return {
+    tab: 'now',
+    name: t('security.scene.now'),
+    short: say,
+    say,
+    mood: stranger.value ? 'bad' : calm(orb.value?.counts ? 'ok' : 'calm'),
+    icon: TAB_ICON.now,
+  };
+});
+/** While an attack is on there is no sphere: what happens right now is the attack. */
+const tabs = computed<TabItem[]>(() =>
+  answer.value
+    ? [
+        ...(attacked.value ? [] : [nowTab.value]),
+        ...tilesOf(s.value, answer.value, rows.value, {
+          doors: toClose.value,
+          notYours: !!stranger.value,
+        }).map((x) => ({
+          tab: x.area as Tab,
+          name: x.name,
+          short: x.short,
+          say: x.say,
+          mood: calm(x.mood),
+          icon: TAB_ICON[x.area],
+        })),
+      ].sort((x, y) => TABS.indexOf(x.tab) - TABS.indexOf(y.tab))
+    : [],
 );
-/** Doors the person just closed (green, not grey), and doors whose fix was copied (watched). */
-const done = ref<Set<string>>(new Set());
-const working = ref<Set<string>>(new Set());
+/** Another tab: nothing in it is pressed yet, and a door that was closed goes to its place. */
+function pickTab(x: Tab) {
+  tab.value = x;
+  openRow.value = openMark.value = openHour.value = null;
+  openDoor.value = openCell.value = null;
+  before.value = [];
+  had.value = new Set();
+}
+
+// ---- the scenes ----
+
+const openDoor = shallowRef<Door | null>(null);
+const activeDoor = computed(() => {
+  const its = openDoor.value;
+  const same = its ? doors.value.filter((d) => sameDoor(d, its)) : [];
+  return same.find((d) => d.kind === its!.kind) ?? same[0] ?? firstDoor(doors.value);
+});
+// What stood open first stays pressed when it closes, instead of the next one.
+watch([activeDoor, visited], ([d, known]) => {
+  if (tab.value === 'ports' && known && d) openDoor.value ??= d;
+});
 const allDoors = ref(false);
-const doors = computed(() =>
-  answer.value ? doorsOf(s.value, answer.value, tries.value, visitCounts.value, done.value) : [],
-);
-const wall = computed(() =>
-  wallOf(s.value, tries.value?.hours ?? new Array<number | null>(24).fill(null), now.value),
-);
-const marks = computed(() => (answer.value ? marksOf(s.value, answer.value, now.value) : []));
-const orb = computed(() =>
-  answer.value ? orbScene(s.value, answer.value, doors.value, visitCounts.value) : null,
-);
-const reach = computed(() => (answer.value ? reachOf(s.value, answer.value) : null));
-const totalVisits = computed(() =>
-  Object.values(visitCounts.value).reduce((n, v) => n + v.public + v.private, 0),
-);
-const nowSay = computed(() =>
-  totalVisits.value
-    ? s.value.page('scene.nowTab.visits', { n: totalVisits.value }, totalVisits.value)
-    : s.value.page(orb.value?.counting ? 'scene.nowTab.quiet' : 'scene.nowTab.blind'),
-);
-const nowMood = computed<Mood>(() => (breach.value ? 'bad' : calm(top.value?.mood ?? 'ok')));
 
-/** The pressed thing in the open scene. */
-const openDoor = ref<string | null>(null);
 const openMark = ref<string | null>(null);
 const openHour = ref<number | null>(null);
-const openCell = ref<string | null>(null);
-/** "No, that wasn't us": a client-side state that shows the login's lock command. */
-const breach = ref<Breach | null>(null);
-const activeDoor = computed(
-  () =>
-    doors.value.find((d) => d.id === openDoor.value) ??
-    doors.value.find((d) => d.kind === 'fix') ??
-    doors.value[0] ??
-    null,
+const wall = computed(() =>
+  wallOf(s.value, tries.value?.hours ?? new Array<number | null>(24).fill(null), now.value, {
+    tall: tight.value,
+    total: tries.value?.total,
+  }),
 );
-const activeMark = computed(() => marks.value.find((m) => m.id === openMark.value) ?? null);
-const activeCell = computed(() => {
-  const all = reach.value ? [...reach.value.cells, ...reach.value.overflow] : [];
-  return all.find((c) => c.id === openCell.value) ?? all[0] ?? null;
+const marks = computed(() =>
+  answer.value ? marksOf(s.value, answer.value, now.value, notOurs.value) : [],
+);
+/** The ones that stand on the wall: a narrow one has twelve hours. */
+const onWall = computed(() => placed(marks.value, wall.value).map((p) => p.mark));
+/** What the side box of the logins is about: a login, or an hour. */
+const login = computed(() => {
+  if (openHour.value !== null) return { hour: openHour.value };
+  const mark =
+    onWall.value.find((m) => m.id === openMark.value) ??
+    onWall.value.find((m) => m.kind !== 'ask') ??
+    onWall.value.at(-1);
+  if (mark) return { mark };
+  const hours = tries.value?.hours ?? [];
+  const last = hours.findLastIndex((n) => !!n);
+  return { hour: last < 0 ? hours.length - 1 : last };
 });
-const wallHeadText = computed(() => wallHead(s.value, wall.value, marks.value));
-const doorHeadText = computed(() => doorHead(s.value, doors.value));
+
+// Containers: what runs where is read when the tab is opened, and again every two minutes.
+const RUNS_MS = 120_000;
+const runs = shallowRef<Runs | null>(null);
+const runsFailed = ref(false);
+let runsAt = 0;
+/** What was risky since the tab was opened. */
+const had = shallowRef<ReadonlySet<string>>(new Set());
+async function loadRuns() {
+  const c = cluster.value;
+  const a = answer.value;
+  if (!c || !a) return;
+  const { id } = c;
+  runsAt = Date.now();
+  // A server nobody could look at still runs its containers; the inventory names them.
+  const more =
+    a.side === 'servers' &&
+    (a.machines.some((m) => m.blind) ||
+      a.checks.some((x) => x.area === 'containers' && x.blind?.length));
+  try {
+    const [containers, pods, servers, map] = await Promise.all([
+      api<SecurityContainers>(`/security/containers?cluster=${id}`),
+      a.side === 'kubernetes' ? api<KubePodList>(`/clusters/${id}/pods`) : null,
+      more ? api<ServerList>(`/clusters/${id}/servers?workloads=1`) : null,
+      // The picture stands without it: then it has no lines.
+      api<ServiceMap>(`/clusters/${id}/service-map`).catch(() => null),
+    ]);
+    if (cluster.value?.id !== id) return;
+    runsFailed.value = false;
+    runs.value = {
+      looked: containers,
+      ...(pods ? { pods: pods.pods } : {}),
+      ...(servers
+        ? {
+            containers: (servers.workloads ?? [])
+              .filter((w) => w.source === 'container')
+              .map((w) => ({ server: w.server, name: w.name })),
+          }
+        : {}),
+      map,
+    };
+  } catch {
+    if (cluster.value?.id === id) runsFailed.value = true;
+  }
+}
+const refreshRuns = () =>
+  tab.value === 'containers' && Date.now() - runsAt >= RUNS_MS - 1000 ? loadRuns() : undefined;
+const reach = computed(() =>
+  answer.value && runs.value ? reachOf(answer.value, runs.value, had.value) : null,
+);
+watch(reach, (its) => {
+  if (tab.value !== 'containers' || !its) return;
+  const risky = its.risky.filter((c) => c.findings.length && !had.value.has(c.key));
+  if (risky.length) had.value = new Set([...had.value, ...risky.map((c) => c.key)]);
+});
+// Somebody took a power away, or gave one: what the checks looked at is another answer now.
+const powers = computed(() =>
+  rows.value
+    .filter((r) => r.area === 'containers')
+    .flatMap((r) => (r.findings as SecurityAnswer['findings']).map((f) => f.id))
+    .sort()
+    .join(),
+);
+watch([tab, powers], ([x, its], [was, old]) => {
+  if (x === 'containers' && (was !== x || its !== old)) void loadRuns();
+});
+const openCell = shallowRef<Pick<Cell, 'id' | 'key'> | null>(null);
+const activeCell = computed(() => {
+  const all = reach.value;
+  if (!all) return null;
+  const its = openCell.value;
+  // A pod that was replaced has another name: its workload is the same.
+  return (
+    (its && (all.cells.get(its.id) ?? [...all.cells.values()].find((c) => c.key === its.key))) ??
+    all.risky[0] ??
+    all.ordinary ??
+    all.cells.values().next().value ??
+    null
+  );
+});
+watch(activeCell, (c) => {
+  if (tab.value === 'containers' && c) openCell.value ??= c;
+});
+const pickCell = (id: string) => (openCell.value = reach.value?.cells.get(id) ?? null);
+
+/** Which drawing the open tab has now: none where there is nothing to draw. */
+const drawn = computed<'now' | 'ports' | 'logins' | 'containers' | null>(() => {
+  switch (tab.value) {
+    case 'now':
+      return orb.value ? 'now' : null;
+    case 'ports':
+      return doors.value.length ? 'ports' : null;
+    case 'logins':
+      // Nobody tried, and nobody logged in who is to check: an empty wall says nothing.
+      return wall.value.total || onWall.value.length ? 'logins' : null;
+    case 'containers':
+      // While it loads, and when loading failed, the words stand there.
+      return reach.value?.homes.length ? 'containers' : null;
+    default:
+      return null;
+  }
+});
+const loadingRuns = computed(
+  () => tab.value === 'containers' && looked.value && !runs.value && !runsFailed.value,
+);
 
 /** The side box for the open scene and what is pressed in it. */
 const detail = computed<SceneDetail | null>(() => {
   const a = answer.value;
   if (!a) return null;
-  if (tab.value === 'now')
-    return orbDetail(s.value, a, doors.value, tries.value, visitCounts.value, breach.value);
-  if (tab.value === 'ports')
-    return activeDoor.value ? doorDetail(s.value, activeDoor.value, rows.value) : null;
-  if (tab.value === 'logins') {
-    if (breach.value?.row) return redDetail(breach.value);
-    if (activeMark.value) return loginDetail(s.value, activeMark.value, rows.value);
-    if (openHour.value !== null)
-      return hourDetail(s.value, openHour.value, wall.value.hours, now.value);
-    const first = marks.value.find((m) => m.kind === 'ask') ?? marks.value[0];
-    return first ? loginDetail(s.value, first, rows.value) : null;
-  }
-  if (tab.value === 'containers')
-    return activeCell.value ? reachDetail(s.value, activeCell.value, rows.value) : null;
+  if (drawn.value === 'now')
+    return orbDetail(s.value, a, doors.value, {
+      tries: tries.value,
+      hours: visits.value?.hours ?? [],
+      logins: marks.value.filter((m) => m.kind === 'ask').length,
+      notOurs: stranger.value,
+    });
+  if (drawn.value === 'ports')
+    return activeDoor.value
+      ? doorDetail(s.value, a, activeDoor.value, rows.value, tries.value)
+      : null;
+  if (drawn.value === 'logins')
+    return login.value.mark
+      ? loginDetail(s.value, a, login.value.mark)
+      : hourDetail(s.value, login.value.hour!, tries.value?.hours ?? [], tries.value, now.value);
+  if (drawn.value === 'containers' && activeCell.value)
+    return reachDetail(s.value, a, reach.value!, activeCell.value);
   return null;
-});
-/** The red state's side box: the finding's own first command, and a way to take the answer back. */
-function redDetail(b: Breach): SceneDetail {
-  return {
-    head: s.value.page('scene.logins.redHead'),
-    say: s.value.page('scene.logins.redSay', { who: b.who, time: momentWords(b.at, now.value) }),
-    rows: [],
-    ...(b.row ? { row: b.row } : {}),
-    ask: s.value.page('scene.side.howLock'),
-  };
-}
-
-function pickTab(x: Tab) {
-  tab.value = x;
-  openRow.value = openDoor.value = openMark.value = openCell.value = null;
-  openHour.value = null;
-}
-const pickDoor = (id: string) => (openDoor.value = id);
-const pickCell = (id: string) => (openCell.value = id);
-function pickMark(id: string) {
-  openMark.value = id;
-  openHour.value = null;
-  breach.value = null;
-}
-function pickHour(i: number) {
-  openHour.value = i;
-  openMark.value = null;
-}
-/** A command was copied in a door's side box: watch that door until its finding is gone. */
-function onWork() {
-  if (tab.value === 'ports' && activeDoor.value)
-    working.value = new Set(working.value).add(activeDoor.value.id);
-}
-// A watched door whose finding is gone turns green and stays so until the page is left.
-watch(doors, (ds) => {
-  if (!working.value.size) return;
-  const by = new Map(ds.map((d) => [d.id, d]));
-  for (const id of [...working.value]) {
-    const d = by.get(id);
-    if (d && d.kind !== 'fix') {
-      done.value = new Set(done.value).add(id);
-      working.value.delete(id);
-    }
-  }
 });
 function onJump() {
   const to = detail.value?.jumpTo;
   if (to) pickTab(to);
 }
-/** "No, that wasn't us": there is no server answer for this, so it stays on this page. */
-function onNo() {
-  const f = activeMark.value?.finding;
-  if (!f) return;
-  const row = rows.value.find((r) => r.findings.includes(f));
-  breach.value = {
-    who: String(f.facts.user ?? ''),
-    node: String(f.facts.node ?? ''),
-    at: String(f.facts.at ?? ''),
-    ...(row ? { row } : {}),
-  };
-  toast.show(t('security.scene.logins.redToast'), 'warning', {
-    label: t('security.answers.undo'),
-    run: () => {
-      breach.value = null;
-    },
-  });
+function pickDoor(d: Door) {
+  if (tab.value !== 'ports') pickTab('ports');
+  openDoor.value = d;
 }
-/** From the sentence on top to its finding: switch to its tab and open it. */
+function pickMark(id: string) {
+  openMark.value = id;
+  openHour.value = null;
+}
+function onNo() {
+  const { mark } = login.value;
+  if (mark) {
+    openMark.value = mark.id;
+    sayNotOurs(mark.id);
+  }
+}
+
+// ---- the findings in words ----
+
+/** Whether the open scene says everything a row says. */
+function inScene(r: Row): boolean {
+  if (drawn.value === 'ports') return atDoors(doors.value, r);
+  if (drawn.value === 'logins') {
+    // A sign of a break-in stays in the list too: how to look into it is told there.
+    const its = new Map(onWall.value.map((m) => [m.finding.facts, m.kind]));
+    return r.findings.every((f) => ['ask', 'no'].includes(its.get(f.facts) ?? ''));
+  }
+  return drawn.value === 'containers' && standsFor(reach.value!, r);
+}
+const shown = computed(() => (area.value ? rows.value.filter((r) => r.area === area.value) : []));
+/** The large words of a tab without a drawing. */
+const plain = computed(() =>
+  answer.value && area.value && !drawn.value && !loadingRuns.value
+    ? plainOf(s.value, answer.value, area.value, rows.value)
+    : null,
+);
+const listed = computed(() =>
+  shown.value.filter((r) => r !== plain.value?.row && !(drawn.value && inScene(r))),
+);
+const unseen = computed(() =>
+  answer.value && area.value ? unseenOf(s.value, answer.value, area.value) : [],
+);
+const everything = computed(() =>
+  answer.value && area.value ? everythingIn(s.value, answer.value, area.value, tries.value) : [],
+);
+/** From the sentence on top to its finding: its tab, and its row or its place in the scene. */
 async function show(id: string) {
   const row = rows.value.find((r) => r.id === id);
-  const toTab = (row?.area ?? 'now') as Tab;
-  pickTab(toTab);
-  // A sign of a break-in is a row even on a scene tab; open it, and also the scene's own thing.
+  if (!row) return;
+  pickTab(row.area as Tab);
   openRow.value = id;
-  if (toTab === 'ports') openDoor.value = doors.value.find((d) => d.why === id)?.id ?? null;
-  else if (toTab === 'logins')
-    openMark.value =
-      marks.value.find((m) => !!m.finding && !!row?.findings.includes(m.finding))?.id ?? null;
-  else if (toTab === 'containers')
-    openCell.value =
-      [...(reach.value?.cells ?? []), ...(reach.value?.overflow ?? [])].find(
-        (c) => !!row?.findings.includes(c.finding),
-      )?.id ?? null;
+  openDoor.value = doors.value.find((d) => d.why === id) ?? null;
+  openMark.value =
+    marks.value.find((m) => row.findings.some((f) => f.facts === m.finding.facts))?.id ?? null;
   await nextTick();
   const el = [...(root.value?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].find(
     (x) => x.dataset.row === id,
   );
   el?.querySelector<HTMLElement>('[data-testid="security-fix"]')?.focus({ preventScroll: true });
-  el?.scrollIntoView({ block: 'start', behavior: motion.value === 'off' ? 'auto' : 'smooth' });
+  el?.scrollIntoView({ block: 'center', behavior: motion.value === 'off' ? 'auto' : 'smooth' });
 }
-/** A hole pressed on the sphere jumps to its door. */
-function pickDoorFromOrb(laneId: string) {
-  pickTab('ports');
-  openDoor.value = laneId;
-}
-/** Left/Right walk the tab bar, as a tablist should. */
-function onTabKey(e: KeyboardEvent, i: number) {
-  if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
-  e.preventDefault();
-  const n = tabs.value.length;
-  const j =
-    e.key === 'Home'
-      ? 0
-      : e.key === 'End'
-        ? n - 1
-        : e.key === 'ArrowRight' || e.key === 'ArrowDown'
-          ? (i + 1) % n
-          : (i - 1 + n) % n;
-  const to = tabs.value[j];
-  if (!to) return;
-  pickTab(to.tab);
-  const bar = (e.currentTarget as HTMLElement).parentElement;
-  void nextTick(() => bar?.querySelectorAll<HTMLElement>('[role="tab"]')[j]?.focus());
-}
-/** Whether the open scene already draws a row's finding (a door, a login mark, a hexagon). */
-function drawnByScene(r: Row): boolean {
-  if (tab.value === 'ports') return doors.value.some((d) => d.why === r.id);
-  if (tab.value === 'logins')
-    return marks.value.some((m) => !!m.finding && r.findings.includes(m.finding));
-  if (tab.value === 'containers')
-    return [...(reach.value?.cells ?? []), ...(reach.value?.overflow ?? [])].some((c) =>
-      r.findings.includes(c.finding),
-    );
-  return false;
-}
-/** The findings shown as rows under a tab. A plain tab lists them all; a scene lists only what it
- *  doesn't draw itself (a sign of a break-in, a login to limit, an image we don't know), so every
- *  finding is reachable in words and nothing a scene can't draw is quietly dropped. "Right now" is
- *  the whole-page overview and lists none. */
-const panelRows = computed(() =>
-  plainTab.value
-    ? shown.value
-    : tab.value === 'now'
-      ? []
-      : shown.value.filter((r) => !drawnByScene(r)),
-);
-const listRows = computed(() => panelRows.value.length);
-/** Whether the words-and-checks panel has anything to show under the open tab. */
-const hasList = computed(() => {
-  if (plainTab.value) return true;
-  return (
-    listRows.value > 0 ||
-    unseen.value.length > 0 ||
-    (rest.value?.list.length ?? 0) > 0 ||
-    (!!answer.value?.ours && (!area.value || !!attacked.value)) ||
-    !!still.value
-  );
-});
 
 // ---- an attack (ADR-357) ----
 
 type Attacked = SecurityAnswer & { incident: SecurityIncident };
 const attacked = computed(() => (answer.value?.incident ? (answer.value as Attacked) : null));
 const attackCard = ref<InstanceType<typeof SecurityAttack> | null>(null);
-/** A part of the attack in the picked area that was stopped: it has no row of its own. */
+/** A part of the attack in the open area that was stopped: it has no row of its own. */
 const still = computed(() => {
   const its = answer.value && area.value ? stillOf(answer.value).get(area.value) : undefined;
   return its ?? null;
-});
-// Keep the open tab real: an attack takes "Right now" away, and gives it back when it ends.
-// (Declared after `attacked`, which `tabs` reads, so the first read here isn't in its dead zone.)
-watch(tabs, (list) => {
-  if (list.length && !list.some((x) => x.tab === tab.value)) tab.value = list[0]!.tab;
 });
 const menu = useAttackStore();
 // While an attack is on, its card sets the menu's number.
@@ -550,6 +638,7 @@ async function say(findings: Row['findings'], how: AnswerHow) {
   const got = await change('/security/ours', { findings: ids, how });
   if (!got || !kind) return;
   openRow.value = null;
+  if (ids.includes(notOurs.value ?? '')) sayNotOurs(null);
   // The button that was pressed is gone with its row.
   list.value?.focus({ preventScroll: true });
   said(`answers.toast.${kind}`, got.ids, id);
@@ -571,57 +660,47 @@ const DOT: Record<Mood, string> = {
   ok: 'bg-page-green text-page-green',
   calm: 'bg-page-muted text-page-muted',
 };
-const INK: Record<Mood, string> = {
-  bad: 'text-page-red-text',
-  warn: 'text-page-amber-text',
-  ok: 'text-page-green-text',
-  calm: 'text-page-muted',
-};
-const TILE: Record<Mood, string> = {
-  bad: 'bg-sec-red-tile',
-  warn: 'bg-sec-amber-tile',
-  ok: 'bg-page-panel shadow-page-panel',
-  calm: 'bg-page-panel shadow-page-panel',
-};
+const CTA =
+  'min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text';
 
-/** The visits' own errors don't matter here: the page stands without its dots. */
-const refreshVisits = () => loadVisits().catch(() => undefined);
+/** The visits' own errors don't matter here: the page stands without its lights. */
+const refreshVisits = () =>
+  loadVisits()
+    .catch(() => undefined)
+    .finally(() => (visited.value = true));
 async function load() {
   await page.load();
   if (paused.value) return;
-  tries.value = page.data.value?.tried ?? null;
+  const tried = page.data.value?.tried ?? null;
+  if (tries.value && tried && tried.total > tries.value.total) rose.value++;
+  tries.value = tried;
   now.value = Date.now();
 }
 const poll = usePolling(async () => {
   await load();
-  await refreshVisits();
+  await Promise.all([refreshVisits(), refreshRuns()]);
 }, WINDOW_S * 1000);
 
 watch(
   () => clusters.selectedId,
-  async (_, before) => {
-    if (!before) return; // the first selection: the page is loading it already
+  async (_, was) => {
+    if (!was) return; // the first selection: the page is loading it already
     // What stands here is another cluster's: the skeleton, and an error if this one can't be had.
     page.data.value = undefined;
     page.loaded.value = false;
     page.error.value = undefined;
-    paused.value = false;
-    updating.value = false;
-    visits.value = null;
-    tries.value = null;
-    tab.value = 'now';
-    openRow.value = null;
-    openDoor.value = null;
-    openMark.value = null;
-    openHour.value = null;
-    openCell.value = null;
-    breach.value = null;
-    done.value = new Set();
-    working.value = new Set();
+    paused.value = updating.value = visited.value = runsFailed.value = allDoors.value = false;
+    visits.value = tries.value = runs.value = null;
+    rose.value = 0;
+    pickTab('now');
     await load();
     await refreshVisits();
   },
 );
+// An attack takes "Right now" away, and gives it back when it ends.
+watch(tabs, (list) => {
+  if (list.length && !list.some((x) => x.tab === tab.value)) pickTab(list[0]!.tab);
+});
 watch(paused, (p) => {
   if (!p) void load().then(refreshVisits);
 });
@@ -641,6 +720,7 @@ onBeforeUnmount(() => clearInterval(ticking));
   <div
     ref="root"
     class="mx-auto flex w-full max-w-[1192px] flex-col text-page-text"
+    :data-size="size"
     data-testid="security-page"
   >
     <ErrorState
@@ -657,15 +737,11 @@ onBeforeUnmount(() => clearInterval(ticking));
     />
     <div
       v-if="page.skeleton.value"
-      class="flex flex-col gap-10"
       role="status"
       :aria-label="$t('common.loading')"
       data-testid="security-skeleton"
     >
-      <Skeleton shape="rect" class="h-[640px] w-full rounded-[28px]" />
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(148px,1fr))] gap-2.5">
-        <Skeleton v-for="i in 3" :key="i" shape="rect" class="h-[126px] rounded-[22px]" />
-      </div>
+      <Skeleton shape="rect" class="h-[720px] w-full rounded-[28px]" />
     </div>
     <EmptyState
       v-else-if="page.loaded.value && !cluster"
@@ -713,12 +789,19 @@ onBeforeUnmount(() => clearInterval(ticking));
         @ours="itWasUs"
       />
       <section
-        v-else-if="top"
-        class="overflow-hidden rounded-[28px] bg-page-panel shadow-page-panel"
-        :aria-label="top.title"
+        v-if="top || looked"
+        :class="[
+          'overflow-hidden rounded-[28px] bg-page-panel shadow-page-panel',
+          attacked ? 'mt-6' : '',
+        ]"
+        :aria-label="top?.title ?? $t('security.checks.title')"
+        :data-size="size"
+        data-testid="security-card"
       >
         <div
-          class="flex flex-wrap items-center gap-x-6 gap-y-3.5 px-8 pt-7 pb-4.5 max-md:gap-x-4 max-md:px-4.5 max-md:pt-5.5"
+          v-if="top"
+          class="head"
+          :class="{ acts: top.row || allOld }"
           data-testid="security-top"
           :data-mood="top.mood"
         >
@@ -727,33 +810,16 @@ onBeforeUnmount(() => clearInterval(ticking));
             :data-motion="motion"
             aria-hidden="true"
           />
-          <div class="min-w-0 flex-[1_1_300px]">
-            <h2
-              ref="headlineAt"
-              tabindex="-1"
-              class="text-[34px] leading-[1.12] font-[750] tracking-[-0.035em] text-balance outline-none max-md:text-[27px]"
-              data-testid="security-headline"
-            >
+          <div class="its">
+            <h2 ref="headlineAt" tabindex="-1" class="title" data-testid="security-headline">
               {{ top.title }}
             </h2>
-            <p
-              class="mt-1 text-[17px] leading-normal [overflow-wrap:anywhere] text-page-muted"
-              data-testid="security-line"
-            >
-              {{ top.line }}
-            </p>
-            <p
-              v-if="top.note"
-              class="mt-0.5 text-[15px] leading-normal [overflow-wrap:anywhere] text-page-muted"
-              data-testid="security-note"
-            >
-              {{ top.note }}
-            </p>
+            <p class="line" data-testid="security-line">{{ top.line }}</p>
           </div>
           <button
             v-if="top.row"
             type="button"
-            class="min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+            :class="CTA"
             data-testid="security-go"
             @click="show(top.row)"
           >
@@ -762,282 +828,244 @@ onBeforeUnmount(() => clearInterval(ticking));
           <button
             v-else-if="allOld"
             type="button"
-            class="min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+            :class="CTA"
             data-testid="security-update-top"
             @click="updating = true"
           >
             {{ $t('security.update') }}
           </button>
         </div>
-        <!-- The sphere, the lanes and the feed are now the "Right now" tab below. -->
-      </section>
 
-      <!-- The tiles are now tabs: "Right now" first, then an area each. During an attack the
-           attack card stays on top and there is no sphere; the tabs sit below it (ADR-359). -->
-      <section v-if="looked && rest" class="mt-9" :aria-label="$t('security.checks.title')">
-        <h2 class="sr-only">{{ $t('security.scene.tabs') }}</h2>
-        <div
-          class="flex gap-2.5 overflow-x-auto pb-1 max-md:-mx-4 max-md:px-4"
-          role="tablist"
-          :aria-label="$t('security.scene.tabs')"
-        >
-          <button
-            v-for="(x, i) in tabs"
-            :id="`sec-tab-${x.tab}`"
-            :key="x.tab"
-            type="button"
-            role="tab"
-            :aria-selected="tab === x.tab ? 'true' : 'false'"
-            aria-controls="sec-panel"
-            :tabindex="tab === x.tab ? 0 : -1"
-            :class="[
-              'tab flex min-w-[150px] flex-none flex-col items-start gap-0.5 rounded-[18px] px-4 py-3 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text',
-              TILE[x.mood],
-              tab === x.tab ? 'outline-2 outline-page-text' : 'opacity-[0.82] hover:opacity-100',
-            ]"
-            :data-tab="x.tab"
-            :data-mood="x.mood"
-            data-testid="security-tab"
-            @click="pickTab(x.tab)"
-            @keydown="onTabKey($event, i)"
+        <template v-if="looked">
+          <SecurityTabs :tabs="tabs" :open="tab" :size="size" :tight="tight" @pick="pickTab" />
+          <div
+            id="sec-panel"
+            role="tabpanel"
+            :aria-labelledby="`sec-tab-${tab}`"
+            tabindex="-1"
+            class="outline-none"
+            data-testid="security-panel"
           >
-            <span class="flex items-center gap-2 text-16 font-[680] tracking-[-0.02em]">
-              <component
-                :is="TAB_ICON[x.tab]"
-                class="size-[18px] flex-none text-page-muted"
-                :stroke-width="2"
-                aria-hidden="true"
-              />
-              {{ x.name }}
-            </span>
-            <span :class="['text-[14px] leading-snug font-[550]', INK[x.mood]]">{{
-              unbroken(x.say)
-            }}</span>
-          </button>
-        </div>
-
-        <div
-          id="sec-panel"
-          role="tabpanel"
-          :aria-labelledby="`sec-tab-${tab}`"
-          tabindex="-1"
-          class="mt-5 outline-none"
-          data-testid="security-panel"
-        >
-          <!-- A scene tab: its drawing, and the side box of whatever is pressed in it. -->
-          <div v-if="!plainTab" class="flex flex-wrap items-start gap-5">
-            <div class="min-w-0 flex-[1_1_560px] max-md:flex-[1_1_100%]">
+            <div v-if="drawn" class="stage" data-testid="security-stage">
               <SecurityOrb
-                v-if="tab === 'now' && orb"
-                :scene="orb"
-                :breached="!!breach"
+                v-if="drawn === 'now'"
+                :scene="orb!"
+                :lights="lightsSay(s, orb!)"
+                :rest="belowOrb(s, orb!)"
+                :breached="!!stranger"
                 :motion="motion"
-                @pick="pickDoorFromOrb"
+                :size="size"
+                :tight="tight || size === 'narrow'"
+                @pick="pickDoor"
               >
                 <template #head>{{
-                  breach ? $t('security.scene.orb.gotPast') : $t('security.scene.orb.head')
+                  $t(stranger ? 'security.scene.orb.gotPast' : 'security.scene.orb.head')
                 }}</template>
               </SecurityOrb>
               <SceneDoors
-                v-else-if="tab === 'ports'"
+                v-else-if="drawn === 'ports'"
                 :doors="doors"
-                :open="openDoor"
+                :open="activeDoor"
                 :all="allDoors"
                 :motion="motion"
+                :size="size"
+                :tight="tight"
                 @pick="pickDoor"
                 @more="allDoors = !allDoors"
               >
-                <template #head>{{ doorHeadText }}</template>
+                <template #head>{{ doorHead(s, doors) }}</template>
               </SceneDoors>
               <SceneLogins
-                v-else-if="tab === 'logins'"
+                v-else-if="drawn === 'logins'"
                 :wall="wall"
-                :marks="marks"
-                :open="
-                  openMark ? `mark:${openMark}` : openHour !== null ? `hour:${openHour}` : null
-                "
+                :marks="onWall"
+                :mark="login.mark?.id ?? null"
+                :hour="login.hour ?? null"
+                :rose="rose"
                 :motion="motion"
+                :size="size"
+                :tight="tight"
                 @mark="pickMark"
-                @hour="pickHour"
+                @hour="openHour = $event"
               >
-                <template #head>{{ wallHeadText }}</template>
+                <template #head>{{ wallHead(s, wall, tries) }}</template>
               </SceneLogins>
               <SceneReach
-                v-else-if="tab === 'containers' && reach"
-                :scene="reach"
+                v-else-if="activeCell"
+                :scene="reach!"
+                :looked="runs!.looked"
                 :s="s"
-                :open="openCell"
+                :open="activeCell"
                 :motion="motion"
+                :size="size"
+                :tight="tight"
                 @pick="pickCell"
               />
-              <!-- A scene with no answer yet: the skeleton above already covers it. -->
-              <p
-                v-else
-                class="rounded-[24px] bg-page-panel px-7 py-10 text-center text-16 text-page-muted shadow-page-panel"
-              >
-                {{ $t('security.scene.containers.soon') }}
-              </p>
-            </div>
-            <SceneSide
-              v-if="detail"
-              :detail="detail"
-              :s="s"
-              :can="auth.canManage"
-              :busy="busy"
-              :still="motion === 'off' || paused"
-              @answer="say"
-              @work="onWork"
-              @jump="onJump"
-              @pause="paused = !paused"
-              @no="onNo"
-            />
-          </div>
-
-          <!-- The findings and checks in words: text is the truth beside any drawing, and
-               where an agent could not look it says so here, never "all fine". -->
-          <div
-            v-if="hasList"
-            ref="list"
-            tabindex="-1"
-            :class="[
-              'rounded-[24px] bg-page-panel px-7 py-1.5 shadow-page-panel outline-none max-md:px-4.5',
-              plainTab ? '' : 'mt-5',
-            ]"
-            data-testid="security-list"
-          >
-            <ul v-if="panelRows.length">
-              <SecurityRow
-                v-for="r in panelRows"
-                :key="r.id"
-                :row="r"
+              <SceneSide
+                v-if="detail"
+                :detail="detail"
                 :s="s"
-                :open="openRow === r.id"
                 :can="auth.canManage"
                 :busy="busy"
-                @toggle="openRow = openRow === r.id ? null : r.id"
+                :paused="paused"
+                :still="motion === 'off'"
+                :size="size"
+                @answer="say"
+                @jump="onJump"
+                @pause="paused = !paused"
+                @no="onNo"
+                @undo="sayNotOurs(null)"
+                @show="attackCard?.show($event)"
+              />
+            </div>
+            <p v-else-if="loadingRuns" class="wait" role="status" data-testid="scene-loading">
+              {{ $t('security.scene.containers.loading') }}
+            </p>
+            <ScenePlain
+              v-else-if="plain"
+              :key="tab"
+              :plain="plain"
+              :icon="TAB_ICON[tab]"
+              :size="size"
+            >
+              <SecurityRow
+                v-if="plain.row"
+                :row="plain.row"
+                :s="s"
+                :open="openRow === plain.row.id"
+                :can="auth.canManage"
+                :busy="busy"
+                bare
+                @toggle="openRow = openRow === plain.row.id ? null : plain.row.id"
                 @answer="say"
                 @show="attackCard?.show($event)"
               />
-            </ul>
-            <div
-              v-if="still"
-              :class="[
-                'flex flex-wrap items-center gap-x-4.5 gap-y-2.5 py-4',
-                listRows ? 'border-t border-page-hairline' : '',
-              ]"
-              data-testid="security-still"
-            >
-              <span class="size-3 flex-none rounded-full bg-page-blue" aria-hidden="true" />
-              <p class="min-w-0 flex-[1_1_320px] text-[18px] leading-snug font-[680]">
-                {{ $t('security.attack.still') }}
-              </p>
-              <button
-                type="button"
-                class="min-h-11.5 rounded-full bg-page-pill px-5 text-[15px] font-semibold text-page-text hover:bg-page-secondary-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
-                @click="attackCard?.show(still)"
-              >
-                {{ $t('security.attack.show') }}
-              </button>
-            </div>
-            <ul
-              v-if="unseen.length"
-              :class="listRows || still ? 'border-t border-page-hairline' : ''"
-            >
-              <li
-                v-for="u in unseen"
-                :key="u.id"
-                class="flex flex-wrap items-center gap-x-4.5 gap-y-2.5 border-t border-page-hairline py-4 first:border-t-0"
-                data-testid="security-unseen"
-              >
-                <span
-                  class="size-3 flex-none rounded-full border-2 border-page-muted"
-                  aria-hidden="true"
-                />
-                <div class="min-w-0 flex-[1_1_320px]">
-                  <h3 class="text-[18px] leading-snug font-[680] tracking-[-0.015em]">
-                    {{ u.title }}
-                  </h3>
-                  <p class="text-16 leading-normal [overflow-wrap:anywhere] text-page-muted">
-                    {{ u.line }}
-                  </p>
-                  <details v-if="u.checks.length > 3 && !u.whole" class="group">
-                    <summary
-                      class="inline-flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-page-body hover:underline"
-                    >
-                      {{ $t('security.unseen.which') }}
-                    </summary>
-                    <ul class="list-disc pb-1 pl-5 text-[15px] leading-relaxed text-page-muted">
-                      <li v-for="c in u.checks" :key="c">{{ c }}</li>
-                    </ul>
-                  </details>
-                </div>
+              <p v-if="tab === 'containers' && runsFailed" class="mt-3 text-[15px] text-page-muted">
+                {{ $t('security.scene.containers.failed') }}
                 <button
-                  v-if="u.why === 'old-agent'"
                   type="button"
-                  class="min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
-                  data-testid="security-update"
-                  @click="updating = true"
+                  class="min-h-11 px-1 font-semibold text-page-body underline"
+                  data-testid="scene-retry"
+                  @click="loadRuns"
                 >
-                  {{ $t('security.update') }}
+                  {{ $t('security.scene.containers.retry') }}
                 </button>
-              </li>
-            </ul>
-            <details
-              v-if="rest.list.length"
-              :open="plainTab && !!area && !listRows && !unseen.length && !still"
-              :class="listRows || unseen.length || still ? 'border-t border-page-hairline' : ''"
-              class="group"
-              data-testid="security-rest"
-            >
-              <summary
-                class="flex min-h-14 cursor-pointer items-center gap-4.5 text-16 font-semibold text-page-green-text"
-              >
-                <span class="size-3 flex-none rounded-full bg-page-green" aria-hidden="true" />
-                <span>
-                  {{
-                    [
-                      ...(rest.fine
-                        ? [
-                            s.page(listRows || unseen.length || still ? 'rest.fine' : 'rest.all', {
-                              n: rest.fine,
-                            }),
-                          ]
-                        : []),
-                      ...(rest.learning ? [s.page('rest.learning', { n: rest.learning })] : []),
-                    ].join(', ')
-                  }}
-                </span>
-                <ChevronDown
-                  class="ml-auto size-5 flex-none text-page-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
-                  aria-hidden="true"
+              </p>
+            </ScenePlain>
+
+            <!-- What a drawing can't say is a row under it, in the same card. -->
+            <div v-if="area" ref="list" tabindex="-1" class="below" data-testid="security-list">
+              <ul v-if="listed.length" class="part">
+                <SecurityRow
+                  v-for="r in listed"
+                  :key="r.id"
+                  :row="r"
+                  :s="s"
+                  :open="openRow === r.id"
+                  :can="auth.canManage"
+                  :busy="busy"
+                  @toggle="openRow = openRow === r.id ? null : r.id"
+                  @answer="say"
+                  @show="attackCard?.show($event)"
                 />
-              </summary>
-              <ul class="pb-4 pl-7.5 max-md:pl-0">
-                <li
-                  v-for="c in rest.list"
-                  :key="c.code"
-                  class="flex flex-wrap justify-between gap-x-4 border-t border-page-hairline py-2 text-[15px]"
+              </ul>
+              <div
+                v-if="still"
+                class="part flex flex-wrap items-center gap-x-4.5 gap-y-2.5 py-4"
+                data-testid="security-still"
+              >
+                <span class="size-3 flex-none rounded-full bg-page-blue" aria-hidden="true" />
+                <p class="min-w-0 flex-[1_1_320px] text-[18px] leading-snug font-[680]">
+                  {{ $t('security.attack.still') }}
+                </p>
+                <button
+                  type="button"
+                  class="min-h-11.5 rounded-full bg-page-pill px-5 text-[15px] font-semibold text-page-text hover:bg-page-secondary-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+                  @click="attackCard?.show(still)"
                 >
-                  <span class="text-page-text">{{ c.name }}</span>
-                  <span class="text-page-muted">{{ c.state }}</span>
+                  {{ $t('security.attack.show') }}
+                </button>
+              </div>
+              <ul v-if="unseen.length" class="part">
+                <li
+                  v-for="u in unseen"
+                  :key="u.id"
+                  class="flex flex-wrap items-center gap-x-4.5 gap-y-2.5 border-t border-page-hairline py-4 first:border-t-0"
+                  data-testid="security-unseen"
+                >
+                  <span
+                    class="size-3 flex-none rounded-full border-2 border-page-muted"
+                    aria-hidden="true"
+                  />
+                  <div class="min-w-0 flex-[1_1_320px]">
+                    <h3 class="text-[18px] leading-snug font-[680] tracking-[-0.015em]">
+                      {{ u.title }}
+                    </h3>
+                    <p class="text-16 leading-normal [overflow-wrap:anywhere] text-page-muted">
+                      {{ u.line }}
+                    </p>
+                    <details v-if="u.checks.length > 3 && !u.whole" class="group">
+                      <summary
+                        class="inline-flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-page-body hover:underline"
+                      >
+                        {{ $t('security.unseen.which') }}
+                      </summary>
+                      <ul class="list-disc pb-1 pl-5 text-[15px] leading-relaxed text-page-muted">
+                        <li v-for="c in u.checks" :key="c">{{ c }}</li>
+                      </ul>
+                    </details>
+                  </div>
+                  <button
+                    v-if="u.why === 'old-agent'"
+                    type="button"
+                    class="min-h-11.5 rounded-full bg-page-cta px-5 text-[15px] font-semibold text-page-on-cta hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
+                    data-testid="security-update"
+                    @click="updating = true"
+                  >
+                    {{ $t('security.update') }}
+                  </button>
                 </li>
               </ul>
-            </details>
-            <SecurityOurs
-              v-if="answer.ours && (!area || attacked)"
-              :class="
-                listRows || unseen.length || rest.list.length ? 'border-t border-page-hairline' : ''
-              "
-              :cluster-id="cluster.id"
-              :answer="answer"
-              :s="s"
-              :now="now"
-              :can="auth.canManage"
-              :busy="busy"
-              @undo="takeBack($event)"
-            />
+              <SecurityOurs
+                v-if="answer.ours && area"
+                :key="area"
+                class="part"
+                :cluster-id="cluster.id"
+                :answer="answer"
+                :area="area"
+                :s="s"
+                :now="now"
+                :can="auth.canManage"
+                :busy="busy"
+                @undo="takeBack($event)"
+              />
+              <details :key="area" class="every" data-testid="security-rest">
+                <summary>
+                  {{
+                    $t('security.everything', { area: tabs.find((x) => x.tab === tab)?.name ?? '' })
+                  }}
+                </summary>
+                <ul>
+                  <li v-for="c in everything" :key="c.code">
+                    {{ c.name }}<span v-if="c.state" class="text-page-muted">: {{ c.state }}</span>
+                  </li>
+                </ul>
+                <p class="flex flex-wrap items-center gap-x-4 pb-2 text-14 text-page-muted">
+                  <span v-if="answer.lookedAt">{{
+                    $t('security.looked', { time: momentWords(answer.lookedAt, now) })
+                  }}</span>
+                  <a
+                    :href="LINKS.securityChecks"
+                    target="_blank"
+                    rel="noopener"
+                    class="inline-flex min-h-11 items-center font-semibold text-page-body hover:underline"
+                    >{{ $t('security.docs') }} →</a
+                  >
+                </p>
+              </details>
+            </div>
           </div>
-        </div>
+        </template>
       </section>
 
       <template v-if="answer.past">
@@ -1053,26 +1081,123 @@ onBeforeUnmount(() => clearInterval(ticking));
         <SecurityPast v-else-if="known && !pro" :count="answer.past" :more="!!attacked" />
       </template>
 
-      <p class="mt-4 flex flex-wrap items-center gap-x-4 px-1 text-14 text-page-muted">
-        <span v-if="answer.lookedAt">{{
-          $t('security.looked', { time: momentWords(answer.lookedAt, now) })
-        }}</span>
-        <a
-          :href="LINKS.securityChecks"
-          target="_blank"
-          rel="noopener"
-          class="inline-flex min-h-11 items-center font-semibold text-page-body hover:underline"
-          >{{ $t('security.docs') }} →</a
-        >
-      </p>
       <AgentUpdateDialog v-if="updating" v-model:open="updating" :cluster-id="cluster.id" />
     </template>
   </div>
 </template>
 
 <style scoped>
+/* A phone's card is a little wider than the app's other pages, as drawn. */
+@media (max-width: 767px) {
+  [data-testid='security-page'] {
+    width: calc(100% + 8px);
+    margin-inline: -4px;
+  }
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 14px 24px;
+  padding: 28px 28px 20px 32px;
+}
+.its {
+  min-width: 0;
+}
+.acts {
+  flex-wrap: wrap;
+}
+.acts .its {
+  flex: 1 1 200px;
+}
+.title {
+  font-size: 34px;
+  line-height: 1.12;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.line {
+  margin-top: 6px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--page-muted);
+  overflow-wrap: anywhere;
+}
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 20px;
+  padding: 20px;
+}
+.wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 430px;
+  padding: 20px;
+  font-size: 16px;
+  color: var(--page-muted);
+}
+.below {
+  padding: 0 32px 22px;
+  outline: none;
+}
+.part {
+  border-top: 1px solid var(--page-hairline);
+}
+.every summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--page-muted);
+  cursor: pointer;
+}
+.every summary:hover {
+  color: var(--page-text);
+}
+.every summary:focus-visible {
+  outline: 3px solid var(--page-text);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.every ul {
+  columns: 2 300px;
+  margin: 4px 0 8px;
+  padding-left: 20px;
+  list-style: disc;
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--page-body);
+}
+[data-size='middle'] .stage {
+  flex-wrap: nowrap;
+  gap: 14px;
+  padding: 16px;
+}
+[data-size='narrow'] .head {
+  gap: 14px 16px;
+  padding: 22px 18px 16px;
+}
+[data-size='narrow'] .title {
+  font-size: 27px;
+}
+[data-size='narrow'] .stage {
+  padding: 10px;
+}
+[data-size='narrow'] .below {
+  padding: 0 18px 22px;
+}
+[data-size='narrow'] .every {
+  padding: 0 14px;
+}
 .beat {
-  animation: beat 1.8s infinite;
+  animation: beat 1.8s ease-out infinite;
 }
 .beat[data-motion='paused'] {
   animation-play-state: paused;
@@ -1082,24 +1207,11 @@ onBeforeUnmount(() => clearInterval(ticking));
 }
 @keyframes beat {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+    box-shadow: 0 0 0 0 currentColor;
   }
+  70%,
   100% {
     box-shadow: 0 0 0 14px transparent;
-  }
-}
-.tile {
-  transition: transform 0.18s ease;
-}
-.tile:hover {
-  transform: translateY(-3px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .tile {
-    transition: none;
-  }
-  .tile:hover {
-    transform: none;
   }
 }
 </style>

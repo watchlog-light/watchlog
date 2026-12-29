@@ -5,6 +5,7 @@
 // the CPU of its server, and with the plan the page is read in (`edition`).
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { runsOf, type Runs } from './security-runs';
 
 type Any = Record<string, unknown>;
 type Finding = Any & { id: string; code: string; level: string; facts: Any };
@@ -22,10 +23,16 @@ type Tries = Any & { total: number; sure: boolean };
 export interface Scene {
   answer: Answer;
   tries: Tries;
+  /** Connections of the last half minute, by lane; made up from its state otherwise. */
+  visits?: Record<string, { public: number; private: number }>;
+  /** What runs where; made up from the findings otherwise. */
+  runs?: Runs;
 }
+// Not in the call: the unit tests read this file too, and Vite would make an asset of the URL.
+const HERE = import.meta.url;
 const file = (name: string) =>
   JSON.parse(
-    readFileSync(new URL(`../../test/fixtures/security/${name}.json`, import.meta.url), 'utf8'),
+    readFileSync(new URL(`../../test/fixtures/security/${name}.json`, HERE), 'utf8'),
   ) as unknown;
 /** One answer, with the tries that belong to it. */
 const scene = (name: string, tries = `${name}-tries`): Scene => ({
@@ -179,6 +186,8 @@ export async function mockSecurity(
   { edition = 'community', past = 0 }: { edition?: Edition; past?: number } = {},
 ): Promise<{ become: (scene: Scene) => void }> {
   let answer = { ...from.answer, past };
+  let current = from;
+  const runs = () => current.runs ?? runsOf(answer as unknown as Parameters<typeof runsOf>[0]);
   /** What was marked, with the page as it was before. */
   const marked: { id: string; finding: Finding; how: string }[] = [];
   const now = Date.parse(answer.lookedAt ?? '2027-01-05T15:22:06.000Z') + 20_000;
@@ -280,6 +289,11 @@ export async function mockSecurity(
       case '/query/range':
         return json(cpuOf(answer, said.from as number, said.to as number));
       case '/security/visits':
+        if (current.visits)
+          return json({
+            lanes: Object.entries(current.visits).map(([id, v]) => ({ id, ...v })),
+            hours: HOURS,
+          });
         return json({
           lanes: answer.lanes.flatMap((l) =>
             l.state === 'web'
@@ -291,7 +305,7 @@ export async function mockSecurity(
           hours: HOURS,
         });
       case '/security/tries':
-        return json(from.tries);
+        return json(current.tries);
       case '/security/ours': {
         if (route.request().method() === 'GET')
           return json({
@@ -321,12 +335,23 @@ export async function mockSecurity(
       }
       case '/applications':
         return json({ applications: [] });
+      case '/security/containers':
+        return json(runs().containers);
+      case `/clusters/${cluster.id}/pods`:
+        return json({ pods: runs().pods, systemNamespaces: ['kube-system'] });
+      case `/clusters/${cluster.id}/servers`:
+        return json({ servers: [], totals: {}, workloads: runs().workloads });
+      case `/clusters/${cluster.id}/service-map`:
+        return json(runs().map);
       default:
         return json({ type: 'about:blank', title: 'Not Found', status: 404 }, 404);
     }
   });
   return {
     /** What the agent sees from now on. */
-    become: (scene) => (answer = { ...scene.answer, past }),
+    become: (scene) => {
+      current = scene;
+      answer = { ...scene.answer, past };
+    },
   };
 }

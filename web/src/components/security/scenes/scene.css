@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* What the four scenes of the Security card share (ADR-360): their room and their heading. */
+.scene {
+  flex: 999 1 600px;
+  min-width: 0;
+  padding: 10px 12px 0;
+}
+.scene[data-size='middle'] {
+  flex: 1 1 auto;
+  width: 0;
+  padding: 8px 6px 0;
+}
+.scene[data-size='narrow'] {
+  flex: 1 1 100%;
+  padding: 12px 8px 0;
+}
+.shead {
+  font-size: 21px;
+  line-height: 1.5;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+  color: var(--page-text);
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 20px;
+}
+.note {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--page-muted);
+}
