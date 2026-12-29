@@ -85,12 +85,12 @@ func testGuard(t *testing.T, node bool) {
 	if err := exec.Command("sh", "-c", ": | sh").Run(); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.Begin(); err != nil {
-		t.Fatal(err)
-	}
 	time.Sleep(50 * time.Millisecond)
 	if n := len(events); n > 0 {
 		t.Errorf("%d events before it began", n)
+	}
+	if err := g.Begin(); err != nil {
+		t.Fatal(err)
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -183,7 +183,7 @@ func testGuard(t *testing.T, node bool) {
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
-		if l, ok := about(t, pid); !ok || !l.Has(ProgGone|ProgTemp) || l.Path() != path || time.Since(time.Unix(l.Gone, 0)).Abs() > 5*time.Second {
+		if l, ok := about(t, pid); !ok || !l.Has(ProgGone|ProgTemp) || l.Path() != path || time.Since(time.Unix(l.Changed, 0)).Abs() > 5*time.Second {
 			t.Errorf("with its file deleted: %v %+v %s", ok, l.Program, l.Path())
 		}
 	})
@@ -266,15 +266,27 @@ func testGuard(t *testing.T, node bool) {
 		if err := g.SetNames(map[string]NameKind{filepath.Base(self): NameServer}); err != nil {
 			t.Fatal(err)
 		}
+		// A server that has only just started runs its start script's: nothing is told, and that
+		// doesn't hide the one that comes later.
+		if err := g.SetSettled(time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		early := exec.Command("sh", "-c", "sleep 0.1; true")
+		if err := early.Run(); err != nil { // to its end: it is told a moment after it has started
+			t.Fatal(err)
+		}
+		if err := g.SetSettled(0); err != nil {
+			t.Fatal(err)
+		}
 		cmd := exec.Command("sh", "-c", "sleep 0.1; true")
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = cmd.Wait() }()
-		pid := uint32(cmd.Process.Pid) //nolint:gosec // a pid
-		e := wait(t, "the shell", func(e GuardEvent) bool { return e.Kind == GuardStart && e.PID == pid })
-		if !e.Has(ProgShell|ProgByServer) || e.Any(ProgSocket) {
-			t.Errorf("the shell: %+v", e.Program)
+		first, pid := uint32(early.Process.Pid), uint32(cmd.Process.Pid) //nolint:gosec // pids
+		e := wait(t, "the shell", func(e GuardEvent) bool { return e.Kind == GuardStart && (e.PID == pid || e.PID == first) })
+		if e.PID != pid || !e.Has(ProgShell|ProgByServer) || e.Any(ProgSocket) {
+			t.Errorf("the shell (%d, not %d): %+v", pid, first, e.Program)
 		}
 	})
 	t.Run("an address on the list", func(t *testing.T) {

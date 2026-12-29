@@ -238,40 +238,60 @@ func TestAShellOfAServer(t *testing.T) {
 		t.Errorf("%+v", all)
 	}
 	// A process group in somebody's login has a name of its own.
-	m.Group = func(pid uint32) (string, bool) { return "api", pid == 9 }
+	m.App = func(pid uint32, _ string) (string, bool) { return "api", pid == 9 }
 	m.starts(54, "/bin/zsh", shell, loginCgroup, by(9, "nginx"))
 	if p, _ := m.program("/bin/zsh"); p.Where != (who.Place{Kind: who.Process, Name: "api"}) {
 		t.Errorf("a process group: %+v", p.Where)
 	}
 }
 
-// A database makes a process for each connection, so the one that starts the shell is always new.
-// What a start script does belongs to the start, by as many processes as it likes.
-func TestAShellOfAServersNewWorker(t *testing.T) {
+// Where a program runs is said once: the application above it may be gone by the next look, and
+// one that has only just started has no name yet.
+func TestAProgramKeepsItsPlace(t *testing.T) {
 	m := newMachine(t)
-	const shell = ebpf.ProgShell | ebpf.ProgByServer
-	began := func(pid uint32, ago time.Duration) {
-		dir := filepath.Join(m.Proc, fmt.Sprint(pid))
-		if err := os.MkdirAll(dir, 0o750); err != nil {
-			t.Fatal(err)
+	apps, units := map[uint32]string{9: "api", 8: ""}, map[string]string{"nginx.service": ""}
+	m.App = func(pid uint32, unit string) (string, bool) {
+		if name, ok := apps[pid]; ok {
+			return name, true
 		}
-		stat := fmt.Sprintf("%d (x) S 1 1 1 0 -1 0 0 0 0 0 5 5 0 0 20 0 1 0 %d 0 0", pid, (m.boot()-ago)/(time.Second/hertz))
-		if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o600); err != nil {
-			t.Fatal(err)
+		name, ok := units[unit]
+		return name, ok
+	}
+	in := func(path string) who.Place {
+		t.Helper()
+		p, ok := m.program(path)
+		if !ok {
+			t.Fatalf("%s isn't told", path)
+		}
+		return p.Where
+	}
+	tied := func(up ...ebpf.Up) func(*ebpf.GuardEvent) {
+		return func(e *ebpf.GuardEvent) {
+			e.Addr, e.Port, e.Up = outside, 4444, append(up, ebpf.Up{PID: 1, Exe: "systemd"})
 		}
 	}
-	up := func(all ...ebpf.Up) func(*ebpf.GuardEvent) { return func(e *ebpf.GuardEvent) { e.Up = all } }
-	began(20, 30*time.Minute)
-	began(21, time.Second)
-	m.starts(50, "/bin/sh", shell, webCgroup, up(ebpf.Up{PID: 21, Exe: "postgres"}, ebpf.Up{PID: 20, Exe: "postgres"}, ebpf.Up{PID: 1, Exe: "systemd"}))
-	if p, ok := m.program("/bin/sh"); !ok || p.By != "postgres" {
-		t.Errorf("a query's shell: %+v", p)
+	api, nginx, cron := who.Place{Kind: who.Process, Name: "api"}, who.Place{Kind: who.Service, Name: "nginx.service"}, who.Place{Kind: who.Service, Name: "cron.service"}
+	m.starts(50, "/bin/sh", ebpf.ProgShell|ebpf.ProgSocket, webCgroup, tied(ebpf.Up{PID: 9, Exe: "node"}))
+	m.starts(51, "/bin/dash", ebpf.ProgShell|ebpf.ProgSocket, webCgroup, tied(ebpf.Up{PID: 8, Exe: "nginx"}))
+	m.starts(52, "/bin/ash", ebpf.ProgShell|ebpf.ProgSocket, cronCgroup, tied(ebpf.Up{PID: 7, Exe: "node"}))
+	m.starts(53, "/bin/zsh", ebpf.ProgShell|ebpf.ProgSocket, webCgroup, tied(ebpf.Up{PID: 60, Exe: "bash"})) // whoever started it is gone
+	if a, b, c, d := in("/bin/sh"), in("/bin/dash"), in("/bin/ash"), in("/bin/zsh"); a != api || b != nginx || c != cron || d != nginx {
+		t.Errorf("%+v %+v %+v %+v", a, b, c, d)
 	}
-	began(30, time.Minute)
-	began(31, time.Second)
-	m.starts(51, "/bin/bash", shell, apiCgroup, up(ebpf.Up{PID: 31, Exe: "node"}, ebpf.Up{PID: 30, Exe: "node"}, ebpf.Up{PID: 20, Exe: "postgres"}))
-	if p, ok := m.program("/bin/bash"); ok {
-		t.Errorf("a start script's shell: %+v", p)
+	delete(apps, 9)
+	apps[8], apps[7], units["nginx.service"] = "x.py", "job.js", "other"
+	m.pass(30 * time.Second)
+	if a, b, c, d := in("/bin/sh"), in("/bin/dash"), in("/bin/ash"), in("/bin/zsh"); a != api || b != nginx || c.Name != "job.js" || d != nginx {
+		t.Errorf("later: %+v %+v %+v %+v", a, b, c, d)
+	}
+	// What never gets a name keeps its service, whatever the number stands for later.
+	m.starts(54, "/bin/ksh", ebpf.ProgShell|ebpf.ProgSocket, cronCgroup, tied(ebpf.Up{PID: 6, Exe: "node"}))
+	_ = in("/bin/ksh")
+	m.pass(2 * time.Minute)
+	_ = in("/bin/ksh")
+	apps[6] = "another"
+	if at := in("/bin/ksh"); at != cron {
+		t.Errorf("much later: %+v", at)
 	}
 }
 
@@ -280,10 +300,21 @@ func TestWhatACalmMachineDoesIsNotTold(t *testing.T) {
 	m.starts(60, "/usr/lib/apt/methods/http", 0, webCgroup)
 	m.starts(61, "/app/server", ebpf.ProgUpper, buildCgroup)
 	m.starts(62, "/tmp/go-build1/b001/a.test", ebpf.ProgTemp, buildCgroup)
-	// apt in a container, and then what it brought.
+	// apt in a container, and then what it brought: also what it changed when it was at work long
+	// after it started, and what runs only much later.
+	came := func(at time.Time) func(*ebpf.GuardEvent) { return func(e *ebpf.GuardEvent) { e.Changed = at.Unix() } }
 	m.starts(63, "/usr/bin/apt-get", ebpf.ProgPackages, boxCgroup)
 	m.pass(10 * time.Second)
-	m.starts(64, "/usr/bin/curl", ebpf.ProgUpper, boxCgroup)
+	m.starts(64, "/usr/bin/curl", ebpf.ProgUpper, boxCgroup, came(m.at))
+	for range 9 {
+		m.pass(time.Minute)
+		_ = m.told()
+	}
+	late := m.at
+	m.stops(63)
+	m.pass(12 * time.Hour)
+	m.starts(63, "/usr/bin/apt-get", ebpf.ProgPackages, boxCgroup)
+	m.starts(79, "/usr/sbin/cron", ebpf.ProgUpper, boxCgroup, came(late))
 	// A script that reads its own log, a server that reads its token.
 	l := m.starts(65, "/usr/sbin/sshd", 0, sshCgroup)
 	m.logs(ebpf.GuardRead, ebpf.GuardEvent{Program: l.Program, A: 1})
@@ -296,11 +327,19 @@ func TestWhatACalmMachineDoesIsNotTold(t *testing.T) {
 	}
 	// But a program that came another way isn't the image's. A machine that is a container itself
 	// has no image anybody would compare it with.
-	m.starts(68, "/opt/tool", ebpf.ProgUpper, apiCgroup)
-	m.starts(69, "/opt/other", ebpf.ProgUpper, sshCgroup)
+	m.starts(68, "/opt/tool", ebpf.ProgUpper, apiCgroup, came(m.at))
+	m.starts(69, "/opt/other", ebpf.ProgUpper, sshCgroup, came(m.at))
 	m.pass(2 * time.Minute)
 	if all := m.told(); len(all) != 1 || all[0].Path != "/opt/tool" || !slices.Equal(all[0].Is, []string{IsNew}) {
 		t.Errorf("%+v", all)
+	}
+	// Nor does it matter that a package manager ran there: nginx's image asks apk about a file
+	// whenever it starts.
+	m.pass(time.Hour)
+	m.starts(80, "/usr/bin/tool", ebpf.ProgUpper, boxCgroup, came(m.at))
+	m.pass(2 * time.Minute)
+	if _, ok := m.program("/usr/bin/tool"); !ok {
+		t.Error("a program that came an hour after apt isn't told")
 	}
 }
 
@@ -432,6 +471,16 @@ func TestReadingWipingLeavingAndTryingDoors(t *testing.T) {
 	m.logs(ebpf.GuardRead, ebpf.GuardEvent{Program: cat, A: 1})
 	m.logs(ebpf.GuardRead, ebpf.GuardEvent{Program: cat, A: ebpf.SecretToken})
 	m.logs(ebpf.GuardEmptied, ebpf.GuardEvent{Program: cat, File: "auth.log", FileIno: id.Ino}) // the machine's own, through a mount
+	// One that logrotate has only just made, and a container's own of the same name.
+	if err := os.WriteFile(filepath.Join(m.Root, "var/log/btmp"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if id, err = fileID(filepath.Join(m.Root, "var/log/btmp")); err != nil {
+		t.Fatal(err)
+	}
+	m.logs(ebpf.GuardEmptied, ebpf.GuardEvent{Program: cat, File: "btmp", FileIno: id.Ino})
+	m.logs(ebpf.GuardEmptied, ebpf.GuardEvent{Program: cat, File: "btmp", FileIno: id.Ino + 1000})
+	m.logs(ebpf.GuardEmptied, ebpf.GuardEvent{Program: cat, File: "syslog", FileIno: id.Ino + 1001})
 	m.logs(ebpf.GuardEntered, ebpf.GuardEvent{Program: cat})
 	scan := ebpf.Program{PID: 91, Ino: 2, Start: m.boot(), Names: []string{"w", "opt"}, Depth: 2, Cgroup: boxCgroup}
 	m.logs(ebpf.GuardScan, ebpf.GuardEvent{Program: scan, Port: 23})
@@ -442,7 +491,7 @@ func TestReadingWipingLeavingAndTryingDoors(t *testing.T) {
 	all := m.told()
 	p, _ := find(all, "/usr/bin/cat")
 	at := m.at.Unix()
-	if want := []Did{{What: DidLeave, At: at}, {What: DidRead, File: "shadow", At: at}, {What: DidRead, File: "token", At: at}, {What: DidWipe, File: "auth.log", At: at}}; !slices.Equal(p.Did, want) {
+	if want := []Did{{What: DidLeave, At: at}, {What: DidRead, File: "shadow", At: at}, {What: DidRead, File: "token", At: at}, {What: DidWipe, File: "auth.log", At: at}, {What: DidWipe, File: "btmp", At: at}}; !slices.Equal(p.Did, want) {
 		t.Errorf("%+v", p.Did)
 	}
 	if p, _ = find(all, "/opt/w"); len(p.Did) != 1 || p.Did[0].N != 240 || p.Did[0].Port != 23 {
@@ -626,7 +675,7 @@ func TestWhenAFileWasDeleted(t *testing.T) {
 	run := func(pid uint32, path string, cgroup uint64, age, gone time.Duration) {
 		l := m.starts(pid, path, ebpf.ProgTemp|ebpf.ProgGone, cgroup)
 		l.Start = m.boot() - age
-		l.Gone = m.at.Add(-gone).Unix()
+		l.Changed = m.at.Add(-gone).Unix()
 	}
 	m.procs = nil
 	run(220, "/tmp/a", webCgroup, 5*24*time.Hour, 5*24*time.Hour-time.Minute)

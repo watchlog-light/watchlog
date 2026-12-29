@@ -180,7 +180,7 @@ struct guard_event {
 	__u32 tgid, uid, session, a;
 	__u32 dev;
 	__u32 gen; /* tells its file from an earlier one with the same number */
-	__u32 gone; /* when its file was deleted, in Unix seconds */
+	__u32 changed; /* when its file changed last (or was deleted), in Unix seconds */
 	__u32 pad2;
 	__u8 addr[16]; /* the other side; IPv4 as ::ffff:a.b.c.d */
 	__u16 port;    /* its port, host order */
@@ -240,6 +240,7 @@ struct guard_conf {
 	__u32 tid, pid_ns, host_mnt, level;
 	__u64 ns; /* the pid namespace itself, as level */
 	__u32 on, pad;
+	__u64 settled; /* how long a server runs before a shell it starts counts, nanoseconds */
 };
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
@@ -339,7 +340,8 @@ struct {
 	__type(value, struct scan_key);
 } trying SEC(".maps");
 
-/* The same program doing the same is told once in ten minutes. */
+/* The same program doing the same is told once in ten minutes; a package manager once a minute,
+ * for what it brings is known by the time. */
 struct seen_key {
 	__u64 cgroup, ino, about;
 	__u32 dev, kind;
@@ -350,7 +352,8 @@ struct {
 	__type(key, struct seen_key);
 	__type(value, __u64);
 } seen SEC(".maps");
-#define AGAIN_NS (600ULL * 1000000000ULL)
+#define MINUTE_NS (60ULL * 1000000000ULL)
+#define AGAIN_NS (10 * MINUTE_NS)
 
 /* Processes whose connections are told. */
 struct {
@@ -636,7 +639,7 @@ __attribute__((noinline)) int program(__u32 slot, __u64 task)
 	e->ino = 0;
 	e->dev = 0;
 	e->gen = 0;
-	e->gone = 0;
+	e->changed = 0;
 	/* Clean to its end: it is looked up by all of its 16 bytes. */
 	__builtin_memset(e->comm, 0, sizeof(e->comm));
 	BPF_CORE_READ_STR_INTO(&e->comm, p, comm);
@@ -659,10 +662,10 @@ __attribute__((noinline)) int program(__u32 slot, __u64 task)
 		flags |= F_TEMP | F_ON_HOST;
 	if (in_upper(ino))
 		flags |= F_UPPER;
-	if (!(flags & F_MEMORY) && !BPF_CORE_READ(f, f_path.dentry, d_hash.pprev)) {
+	if (!(flags & F_MEMORY) && !BPF_CORE_READ(f, f_path.dentry, d_hash.pprev))
 		flags |= F_GONE;
-		e->gone = changed(ino);
-	}
+	if (flags & (F_UPPER | F_GONE))
+		e->changed = changed(ino);
 	switch (named(own, e->comm)) {
 	case N_SHELL:
 		flags |= F_SHELL;
@@ -752,12 +755,12 @@ static __always_inline struct guard_event *blank(__u32 slot, __u32 kind)
 }
 
 /* Is this news? `about` tells two events of one program apart. */
-static __always_inline int news(struct guard_event *e, __u64 cgroup, __u64 about)
+static __always_inline int news(struct guard_event *e, __u64 cgroup, __u64 about, __u64 again)
 {
 	struct seen_key k = {.cgroup = cgroup, .ino = e->ino, .about = about, .dev = e->dev ^ e->gen, .kind = e->kind};
 	__u64 now = bpf_ktime_get_ns();
 	__u64 *last = bpf_map_lookup_elem(&seen, &k);
-	if (last && now - *last < AGAIN_NS)
+	if (last && now - *last < again)
 		return 0;
 	bpf_map_update_elem(&seen, &k, &now, BPF_ANY);
 	return 1;
@@ -789,10 +792,25 @@ static __always_inline struct guard_event *current_did(__u32 slot, __u32 kind, _
 {
 	struct task_struct *t = (void *)bpf_get_current_task();
 	__u32 flags = program(slot, (__u64)t);
-	if (!news(e, bpf_get_current_cgroup_id(), about))
+	if (!news(e, bpf_get_current_cgroup_id(), about, AGAIN_NS))
 		return 0;
 	identity(slot, (__u64)t, flags);
 	return e;
+}
+
+/* Has a server run for a while? One that starts runs its start script's shells. Many fork a worker
+ * for each visitor, so what counts is the one that all of them come from. */
+static __always_inline int at_work(struct task_struct *server, __u64 ino)
+{
+	__u32 zero = 0;
+	struct guard_conf *c = bpf_map_lookup_elem(&conf, &zero);
+	X2({
+		struct task_struct *up = BPF_CORE_READ(server, real_parent);
+		struct file *f = up ? exe_of(up) : 0;
+		if (f && BPF_CORE_READ(f, f_inode, i_ino) == ino)
+			server = up;
+	})
+	return c && bpf_ktime_get_ns() - BPF_CORE_READ(server, start_time) >= c->settled;
 }
 
 SEC("tp_btf/sched_process_exec")
@@ -840,7 +858,7 @@ int BPF_PROG(on_start, struct task_struct *p, int old_pid, struct linux_binprm *
 			if (u.nr != 1)
 				flags |= F_INSIDE;
 		}
-		if (by == N_SERVER)
+		if (by == N_SERVER && at_work(parent, pino))
 			flags |= F_BY_SERVER;
 	}
 	__u32 wanted = F_TEMP | F_MEMORY | F_GONE | F_SOCKET | F_MINER | F_SCANNER;
@@ -851,7 +869,7 @@ int BPF_PROG(on_start, struct task_struct *p, int old_pid, struct linux_binprm *
 	wanted |= F_UPPER | F_PACKAGES | F_BY_SERVER | F_BY_LOGIN;
 	if (!(flags & wanted) && (flags & (F_INSIDE | F_TTY)) != (F_INSIDE | F_TTY))
 		return 0;
-	if (!news(e, bpf_get_current_cgroup_id(), about ^ ((__u64)flags << 48)))
+	if (!news(e, bpf_get_current_cgroup_id(), about ^ ((__u64)flags << 48), flags & F_PACKAGES ? MINUTE_NS : AGAIN_NS))
 		return 0;
 	identity(S_START, task, flags);
 	send(e);
@@ -933,7 +951,7 @@ static __always_inline void at_door(const struct sock *sk, __u32 open)
 	other_side(sk, e->addr);
 	e->start_ns = bpf_ktime_get_ns();
 	e->cgroup = e->ino = 0;
-	e->dev = e->gen = e->gone = e->flags = e->tgid = e->uid = e->session = 0;
+	e->dev = e->gen = e->changed = e->flags = e->tgid = e->uid = e->session = 0;
 	e->names = 0;
 	e->comm[0] = 0;
 	send(e);

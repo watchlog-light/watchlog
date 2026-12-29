@@ -77,7 +77,9 @@ type Program struct {
 	Ino     uint64
 	Dev     uint32
 	Flags   uint32
-	Gone    int64 // when its file was deleted (Unix seconds), with ProgGone
+	// Changed is when its file changed last, in Unix seconds: with ProgGone when it was deleted,
+	// with ProgUpper when it came. 0 for others.
+	Changed int64
 	Comm    string
 	// Names are its path's parts, the file's own first, at most 10 of Depth.
 	Names []string

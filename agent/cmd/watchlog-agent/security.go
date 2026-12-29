@@ -130,10 +130,7 @@ func (a *securityAgent) programs(p securityParts, root, proc string, db *pkgs.Da
 	}
 	w.Place = names.Place
 	if p.Groups != nil {
-		w.Group = func(pid uint32) (string, bool) {
-			o, ok := p.Groups.PidOwner(int(pid))
-			return o.Name, ok && o.Kind == "ProcessGroup"
-		}
+		w.App = func(pid uint32, unit string) (string, bool) { return p.Groups.App(int(pid), unit) }
 		w.Listens = func(at who.Place) bool { return at.Boxed() || listens(p.Groups.Doors(), at) }
 	}
 	if p.EBPF {

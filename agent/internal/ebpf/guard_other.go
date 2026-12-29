@@ -7,6 +7,7 @@ package ebpf
 import (
 	"errors"
 	"net/netip"
+	"time"
 )
 
 // Guard sees what could be a break-in; Linux only.
@@ -44,6 +45,9 @@ func (*Guard) SetDoors([]uint16) error { return nil }
 
 // SetScanPorts does nothing outside Linux.
 func (*Guard) SetScanPorts([]uint16) error { return nil }
+
+// SetSettled does nothing outside Linux.
+func (*Guard) SetSettled(time.Duration) error { return nil }
 
 // SetHost does nothing outside Linux.
 func (*Guard) SetHost(uint32) error { return nil }

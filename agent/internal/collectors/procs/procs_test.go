@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -443,6 +444,61 @@ func TestListenersAndOwners(t *testing.T) {
 	for cg, w := range cases {
 		if owners[cg] != w {
 			t.Errorf("owner of %s: %+v, want %+v", cg, owners[cg], w)
+		}
+	}
+}
+
+// Security names a port and a program by one application: a stranger's program in a service, or the
+// script it runs, doesn't give that service another name.
+func TestAppsForSecurity(t *testing.T) {
+	at := time.Unix(1_794_900_000, 0)
+	nul := func(args ...string) string { return strings.Join(args, "\x00") + "\x00" }
+	all := append(ubuntu(),
+		fakeProc{pid: 500, ppid: 1, comm: ".x", cmdline: nul("/tmp/.x"), cgroup: "/system.slice/nginx.service", start: 900},
+		fakeProc{pid: 501, ppid: 500, comm: "python3", cmdline: nul("python3", "/tmp/y.py"), cgroup: "/system.slice/nginx.service", start: 901},
+		fakeProc{pid: 502, ppid: 23714, comm: "node", cmdline: nul("node", "/tmp/z.js"), cgroup: "/system.slice/shop.service", start: 902},
+		fakeProc{pid: 600, ppid: 1, comm: "master", cmdline: nul("/usr/lib/postfix/sbin/master", "-w"), cgroup: "/system.slice/system-postfix.slice/postfix@-.service", start: 80},
+		fakeProc{pid: 601, ppid: 600, comm: "qmgr", cmdline: nul("qmgr", "-l"), cgroup: "/system.slice/system-postfix.slice/postfix@-.service", start: 81})
+	sockets := map[int]uint64{14072: 1001, 26915: 1002, 23875: 1003, 22371: 1004, 600: 1006, 23714: 1007}
+	extra := ubuntuHints()
+	for pid := range sockets {
+		extra[fmt.Sprintf("proc/%d/fd/7", pid)] = &fstest.MapFile{Data: []byte{}}
+	}
+	table := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+	for port, ino := range map[string]int{"0050": 1001, "1F9C": 1002, "1F9D": 1003, "2382": 1004, "0019": 1006, "1F9E": 1007} {
+		table += fmt.Sprintf("   0: 00000000:%s 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 %d 1\n", port, ino)
+	}
+	extra["proc/1/net/tcp"] = &fstest.MapFile{Data: []byte(table)}
+	c := newCollector(mapFS(all, extra), &at)
+	c.Reader.ReadlinkFD = func(pid int, _ string) (string, error) { return fmt.Sprintf("socket:[%d]", sockets[pid]), nil }
+	if _, known := c.App(14072, "nginx.service"); known {
+		t.Error("known before the first look")
+	}
+	if _, err := c.Collect(); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range c.Doors() {
+		got = append(got, fmt.Sprintf("%d %s %s (%s)", d.Port, d.By.Kind, d.By.Name, d.As))
+	}
+	want := []string{"25 Service postfix@-.service (master)", "80 Service nginx.service (nginx)", "8092 ProcessGroup api ()",
+		"8093 ProcessGroup billing.jar ()", "8094 ProcessGroup gunicorn app:app ()", "9090 ProcessGroup php-fpm master ()"}
+	if !slices.Equal(got, want) {
+		t.Errorf("doors:\n got %q\nwant %q", got, want)
+	}
+	for _, x := range []struct {
+		pid        int
+		unit, name string
+		known      bool
+	}{
+		{14072, "nginx.service", "", true}, {500, "nginx.service", "", true}, {501, "nginx.service", "", true}, {7, "nginx.service", "", true},
+		{502, "shop.service", "gunicorn app:app", true}, {7, "shop.service", "gunicorn app:app", true},
+		{26915, "pm2-app.service", "api", true}, {26900, "pm2-app.service", "pm2", true}, {26714, "supervisor.service", "worker", true},
+		{22372, "php8.3-fpm.service", "pool www", true}, {23875, "", "billing.jar", true}, {601, "postfix@-.service", "", true},
+		{7, "", "", false}, {7, "new.service", "", false},
+	} {
+		if name, known := c.App(x.pid, x.unit); name != x.name || known != x.known {
+			t.Errorf("%d in %s: %q %v, want %q %v", x.pid, x.unit, name, known, x.name, x.known)
 		}
 	}
 }

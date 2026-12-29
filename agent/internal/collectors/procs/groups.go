@@ -90,6 +90,9 @@ type Collector struct {
 	lastExit map[string]int
 	// pidOwners: each process group's processes, for flows keyed by process (ADR-210).
 	pidOwners map[int]Workload
+	// apps and unitApps name the application of a process and of a unit (App).
+	apps     map[int]string
+	unitApps map[string]string
 	// addrs are the addresses each listener is bound to (certificates are read there).
 	addrs map[Listener][]string
 	// doors are every listening port of the last scrape, with its holder when it is known.
@@ -163,6 +166,55 @@ func (c *Collector) PidOwner(pid int) (Workload, bool) {
 	defer c.mu.Unlock()
 	w, ok := c.pidOwners[pid]
 	return w, ok
+}
+
+// App is the application a process belongs to, for Security (ADR-355); for one that isn't known,
+// that of its unit. "" says that the unit itself is the best name.
+func (c *Collector) App(pid int, unit string) (name string, known bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if name, known = c.apps[pid]; !known {
+		name, known = c.unitApps[unit]
+	}
+	return name, known
+}
+
+// managed are the rules by which a manager, or the owner, tells the apps of one unit apart.
+var managed = map[string]bool{"rule": true, "pm2": true, "supervisord": true, "php-fpm": true}
+
+// appsOf names the application of each process: its group outside every unit, a manager's app, or
+// else what its unit's first process is ("" when that is the unit's own binary). So a stranger's
+// program beside it, or a script it starts, never gives the unit another name.
+func appsOf(all []processWithUnit) (byPID map[int]string, byUnit map[string]string) {
+	unitOf := make(map[int]string, len(all))
+	for _, n := range all {
+		unitOf[n.p.PID] = n.unit
+	}
+	first := map[string]processWithUnit{}
+	for _, n := range all {
+		if n.unit == "" || unitOf[n.p.PPID] == n.unit {
+			continue
+		}
+		f, ok := first[n.unit]
+		if !ok || n.p.StartTicks < f.p.StartTicks || n.p.StartTicks == f.p.StartTicks && n.p.PID < f.p.PID {
+			first[n.unit] = n
+		}
+	}
+	byPID, byUnit = make(map[int]string, len(all)), make(map[string]string, len(first))
+	for unit, n := range first {
+		byUnit[unit] = ""
+		if n.by != "exe" {
+			byUnit[unit] = n.name
+		}
+	}
+	for _, n := range all {
+		if n.unit == "" || managed[n.by] {
+			byPID[n.p.PID] = n.name
+		} else {
+			byPID[n.p.PID] = byUnit[n.unit]
+		}
+	}
+	return byPID, byUnit
 }
 
 // Owners maps a cgroup path to the workload whose connections it holds: the one process
@@ -440,6 +492,7 @@ func (c *Collector) network(all []processWithUnit, boxed []Proc, workloadOf map[
 	addrs := map[Listener][]string{}
 	owners := map[string]Workload{}
 	pidOwners := map[int]Workload{}
+	apps, unitApps := appsOf(all)
 	for _, n := range all {
 		w, ok := workloadOf[n.p.PID]
 		if !ok {
@@ -448,13 +501,20 @@ func (c *Collector) network(all []processWithUnit, boxed []Proc, workloadOf map[
 		if w.Kind == "ProcessGroup" {
 			pidOwners[n.p.PID] = w
 		}
+		door, as := Workload{Kind: "ProcessGroup", Name: apps[n.p.PID]}, "" // whose door it is
+		if door.Name == "" {
+			door = Workload{Kind: "Service", Name: n.unit}
+		}
+		if door.Name != w.Name {
+			as = w.Name
+		}
 		for _, ino := range n.p.Sockets {
 			if b, ok := inodes[ino]; ok {
 				l := b.Listener
 				l.Workload = w
 				// systemd keeps the socket it opened for a service (ssh.socket): the service has it.
 				if b.Name == "" || b.exe == "systemd" {
-					b.Workload, b.exe = w, programOf(n.p)
+					b.Workload, b.as, b.exe = door, as, programOf(n.p)
 					inodes[ino] = b
 				}
 				if byWorkload[w] == nil {
@@ -495,6 +555,7 @@ func (c *Collector) network(all []processWithUnit, boxed []Proc, workloadOf map[
 	listeners, open := sortedListeners(byWorkload), doors(inodes, visited)
 	c.mu.Lock()
 	c.listeners, c.owners, c.pidOwners, c.addrs, c.unixOwners = listeners, owners, pidOwners, addrs, unixOwners
+	c.apps, c.unitApps = apps, unitApps
 	c.doors = open
 	c.scraped = true
 	c.mu.Unlock()

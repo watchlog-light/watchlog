@@ -131,6 +131,8 @@ type Port struct {
 type Owner struct {
 	Kind string `json:"kind"` // "service", "process" or "container"
 	Name string `json:"name"`
+	// As is its other name there, where a service's program has one: until 1.33 it was told by that.
+	As string `json:"as,omitempty"`
 }
 
 // SSH is what the SSH server's settings allow.

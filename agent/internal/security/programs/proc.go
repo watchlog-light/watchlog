@@ -61,19 +61,6 @@ func (w *Watch) ticks(pid uint32) (uint64, bool) {
 	return u + s, true
 }
 
-// age is how long a process has run.
-func (w *Watch) age(pid uint32) (time.Duration, bool) {
-	f, err := w.stat(pid)
-	if err != nil || len(f) < 20 || w.Boot == nil {
-		return 0, false
-	}
-	start, err := strconv.ParseUint(f[19], 10, 64)
-	if err != nil {
-		return 0, false
-	}
-	return w.Boot() - time.Duration(start)*(time.Second/hertz), true //nolint:gosec // ticks since boot
-}
-
 // stamp is a process's start as /proc writes it: together with its number it is that process and
 // no other. Everybody may read it.
 func (w *Watch) stamp(pid uint32) string {
@@ -160,7 +147,7 @@ func (w *Watch) ask(pid uint32) (ebpf.Looked, bool) {
 	l.Start = time.Duration(start) * (time.Second / hertz) //nolint:gosec // ticks since boot
 	var st syscall.Stat_t
 	if err := syscall.Stat(w.file(pid, "exe"), &st); err == nil {
-		l.Ino, l.Gone = st.Ino, changedAt(&st)
+		l.Ino, l.Changed = st.Ino, changedAt(&st)
 	} else {
 		l.Ino = 1
 	}

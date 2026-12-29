@@ -299,6 +299,24 @@ describe('new ports, images and admins', () => {
       news(look({ seen: new Map([ssh]), deployed: new Set(['Container/web-1/shop']) })),
     ).toEqual([]);
   });
+  it('knows a port by the name its service had before the agent was updated', () => {
+    const smtp = port(25, 'smtp', {
+      by: { kind: 'service', name: 'postfix.service', as: 'master' },
+    });
+    const look = (over: Partial<Look>) => servers(withPort(smtp), over);
+    const old = seen('port web-1 master:25', 30, true);
+    expect(news(look({ seen: new Map([ssh]) }))).toEqual(['port_new web-1 postfix.service:25']);
+    expect(news(look({ seen: new Map([ssh, ...old]) }))).toEqual([]);
+    expect(judge(look({ seen: new Map([ssh, ...old]) })).seen).toContainEqual({
+      kind: 'port',
+      key: 'web-1 postfix.service:25',
+      known: true,
+    });
+    // One that was new under that name still is.
+    expect(news(look({ seen: new Map([ssh, ...seen('port web-1 master:25', 2)]) }))).toEqual([
+      'port_new web-1 postfix.service:25',
+    ]);
+  });
   it('with a learning time of 0, what the first minutes show is still where it starts', () => {
     const at = (minutes: number, seenBefore = new Map([ssh])) =>
       servers(withPort(app), {

@@ -38,18 +38,20 @@ type bound struct {
 	Addr string
 	// Queue is how many connections wait for the program to accept them.
 	Queue int
-	// exe is its holder's program (programOf), once the process is known; container the ID of the
-	// container it runs in.
-	exe, container string
+	// exe is its holder's program (programOf), once the process is known; as its other name;
+	// container the ID of the container it runs in.
+	exe, as, container string
 }
 
 // Door is a TCP port something on the machine listens on (Security, ADR-350): on which addresses,
-// and who holds it. By and Exe are empty when the process can't be seen (a docker run install
-// under AppArmor); Inode tells a restarted listener from the one before.
+// and who holds it, by its application (App). By and Exe are empty when the process can't be seen
+// (a docker run install under AppArmor); Inode tells a restarted listener from the one before.
 type Door struct {
 	Port  uint16
 	Addrs []string
 	By    Workload
+	// As is its holder's name on WatchLog's other pages, where that is another.
+	As    string
 	Exe   string
 	Inode uint64
 	// Container is the ID of the container that holds it, one on the machine's own network.
@@ -176,7 +178,7 @@ func doors(sockets map[uint64]bound, visited map[uint16]bool) []Door {
 			d.Addrs = append(d.Addrs, b.Addr)
 		}
 		if d.By.Name == "" && d.Container == "" {
-			d.By, d.Exe, d.Container = b.Workload, b.exe, b.container
+			d.By, d.As, d.Exe, d.Container = b.Workload, b.as, b.exe, b.container
 		}
 	}
 	out := make([]Door, 0, len(byPort))

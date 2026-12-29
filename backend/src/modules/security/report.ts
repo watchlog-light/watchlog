@@ -61,7 +61,8 @@ const PortS = Type.Object({
   kind: Type.Optional(Word),
   // Only the port's number says which kind it is.
   usual: Type.Optional(Type.Boolean()),
-  by: Type.Optional(Type.Object({ kind: Word, name: Name })),
+  // `as` is its other name: until 1.34 a service's port was told by its program's.
+  by: Type.Optional(Type.Object({ kind: Word, name: Name, as: Type.Optional(Name) })),
   inside: Type.Optional(Port),
   login: Type.Optional(Word),
   // The machine's own firewall lets no stranger use it, as its files say.

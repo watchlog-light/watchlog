@@ -308,7 +308,7 @@ func (l *Looker) ports(ctx context.Context, r *Report, containers []runtime.Fact
 		if c, ok := byID[d.Container]; ok {
 			p.By, image = &Owner{Kind: "container", Name: c.Name}, c.Image
 		} else if d.By.Name != "" {
-			p.By = ownerOf(d.By)
+			p.By = ownerOf(d)
 		}
 		unit := ""
 		if d.By.Kind == "Service" {
@@ -354,11 +354,11 @@ func width(bound string) int {
 	return slices.Index([]string{BoundLocal, BoundPrivate, BoundPublic, BoundAll}, bound)
 }
 
-func ownerOf(w procs.Workload) *Owner {
-	if w.Kind == "ProcessGroup" {
-		return &Owner{Kind: "process", Name: w.Name}
+func ownerOf(d procs.Door) *Owner {
+	if d.By.Kind == "ProcessGroup" {
+		return &Owner{Kind: "process", Name: d.By.Name, As: d.As}
 	}
-	return &Owner{Kind: "service", Name: w.Name}
+	return &Owner{Kind: "service", Name: d.By.Name, As: d.As}
 }
 
 // askLogins asks the programs there is a question for, a few at a time.

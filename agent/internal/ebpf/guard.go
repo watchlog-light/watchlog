@@ -163,7 +163,7 @@ func decodeGuard(raw *guardGuardEvent) GuardEvent {
 
 func programOf(raw *guardGuardEvent) Program {
 	p := Program{PID: raw.Tgid, UID: raw.Uid, Session: raw.Session, Cgroup: raw.Cgroup,
-		Start: time.Duration(raw.StartNs), Ino: raw.Ino, Dev: raw.Dev, Flags: raw.Flags, Gone: int64(raw.Gone), //nolint:gosec // nanoseconds since boot
+		Start: time.Duration(raw.StartNs), Ino: raw.Ino, Dev: raw.Dev, Flags: raw.Flags, Changed: int64(raw.Changed), //nolint:gosec // nanoseconds since boot
 		Comm: cString(raw.Comm[:]), Depth: int(raw.Names)}
 	for i := 0; i < min(p.Depth, len(raw.Name)); i++ {
 		p.Names = append(p.Names, cString(raw.Name[i][:]))
@@ -422,6 +422,11 @@ func (g *Guard) SetScanPorts(ports []uint16) error {
 // SetHost tells which mount namespace is the machine's own.
 func (g *Guard) SetHost(mntNS uint32) error {
 	return g.tell(func(c *guardGuardConf) { c.HostMnt = mntNS })
+}
+
+// SetSettled tells how long a server has to run before a shell it starts counts.
+func (g *Guard) SetSettled(d time.Duration) error {
+	return g.tell(func(c *guardGuardConf) { c.Settled = uint64(d) }) //nolint:gosec // never negative
 }
 
 // Begin lets the events come, once the kernel's part knows which processes the agent sees: with

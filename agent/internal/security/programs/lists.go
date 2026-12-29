@@ -224,5 +224,8 @@ func Prepare(g *ebpf.Guard) error {
 	if err := g.SetScanPorts(scanPorts); err != nil {
 		return err
 	}
+	if err := g.SetSettled(settled); err != nil {
+		return err
+	}
 	return g.SetMarks(listCloud, cloudKeys)
 }

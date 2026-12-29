@@ -322,15 +322,19 @@ export class Judge {
    * learning. A first look, the learning days and a deploy that explains it make it known.
    */
   isNew(kind: SeenKind, key: string, learning: boolean, explained = false): Date | null {
-    const before = this.look.seen.get(`${kind} ${key}`);
     const known =
-      before?.known ||
       learning ||
       explained ||
       (kind === 'image' && this.look.knownPlaces.has(key)) ||
-      (!!before && hasStayed(this.look, before.firstSeen.getTime()));
-    this.seen.push({ kind, key, known: !!known });
-    return known ? null : (before?.firstSeen ?? this.look.now);
+      this.knows(kind, key);
+    this.seen.push({ kind, key, known });
+    return known ? null : (this.look.seen.get(`${kind} ${key}`)?.firstSeen ?? this.look.now);
+  }
+
+  /** Was it known before this look, or has it been there for long enough? */
+  knows(kind: SeenKind, key: string): boolean {
+    const before = this.look.seen.get(`${kind} ${key}`);
+    return !!before && (before.known || hasStayed(this.look, before.firstSeen.getTime()));
   }
 
   /** The open finding of a check about one thing. */

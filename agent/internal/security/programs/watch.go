@@ -4,6 +4,7 @@ package programs
 
 import (
 	"net/netip"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -21,7 +22,7 @@ const (
 	// soon is how soon after a program's start its file has to be gone to be odd: an upgrade
 	// deletes the file of one that has run for long.
 	soon = 10 * time.Minute
-	// settled is how old a program has to be before a shell it starts counts: a start script's
+	// settled is how old a server has to be before a shell it starts counts: a start script's
 	// shells belong to the start.
 	settled = 2 * time.Minute
 	// keep is how long what is over is told.
@@ -30,11 +31,14 @@ const (
 	brief = 5 * time.Minute
 	// lookback is how long before something new was found it may have been written.
 	lookback = 11 * time.Minute
+	// christened is how long a new application may take until its name is known.
+	christened = time.Minute
 
 	maxProcs    = 4000
 	maxWrites   = 300
 	maxVisitors = 1000
 	maxPlaces   = 4000
+	maxRuns     = 60 // of package managers in one cgroup
 )
 
 // Kernel is what the watch needs of ebpf.Guard.
@@ -57,9 +61,9 @@ type Watch struct {
 	Proc, Root string
 	// Place names the cgroup of a process; sure is false while it has to be asked again.
 	Place func(cgroup uint64, pid uint32) (p who.Place, sure bool)
-	// Group names the process group a process belongs to (a pm2 app, a script of somebody's
-	// login), for what no service or container holds.
-	Group func(pid uint32) (string, bool)
+	// App names the application of a process, or else that of its unit (a pm2 app, a script of
+	// somebody's login); "" where the unit's own name is the best. Not known for what is too new.
+	App func(pid uint32, unit string) (name string, known bool)
 	// Listens says whether a place has a port that listens; nil when that can't be known.
 	Listens func(who.Place) bool
 	// Login is the SSH login that one of these processes of sshd let in.
@@ -77,7 +81,7 @@ type Watch struct {
 	mu       sync.Mutex
 	procs    map[procID]*proc
 	sessions map[uint32]*session
-	installs map[uint64]time.Time // when a package manager last ran in a cgroup
+	installs map[uint64][]span // when package managers ran in a cgroup
 	places   map[uint64]placed
 	writes   []write
 	visitors []visitor
@@ -99,6 +103,9 @@ type placed struct {
 	sure bool
 }
 
+// span is a time from its beginning to its end.
+type span struct{ from, to time.Time }
+
 type procID struct {
 	pid   uint32
 	start time.Duration
@@ -111,7 +118,9 @@ type proc struct {
 	begun, ended time.Time
 	seen         time.Time // when it was running last
 	stamp        string    // its start as /proc writes it
+	first        time.Time // when it was seen first
 	place        who.Place
+	placed       bool   // its place is decided: what is above it may end before it does
 	fresh        bool   // its file was deleted soon after it started
 	kernel       string // the kernel's thread it pretends to be
 	hidden       bool
@@ -158,7 +167,7 @@ func (w *Watch) now() time.Time {
 
 func (w *Watch) begin() {
 	if w.procs == nil {
-		w.procs, w.sessions, w.installs = map[procID]*proc{}, map[uint32]*session{}, map[uint64]time.Time{}
+		w.procs, w.sessions, w.installs = map[procID]*proc{}, map[uint32]*session{}, map[uint64][]span{}
 		w.places, w.missing = map[uint64]placed{}, map[uint32]int{}
 		w.lists.names = map[netip.Addr]string{}
 	}
@@ -205,7 +214,7 @@ func (w *Watch) proc(e ebpf.Program, now time.Time) *proc {
 		if len(w.procs) >= maxProcs {
 			w.forget(now, 0)
 		}
-		p = &proc{begun: now, stamp: w.stamp(e.PID)}
+		p = &proc{begun: now, first: now, stamp: w.stamp(e.PID)}
 		if w.Boot != nil && e.Start > 0 {
 			if age := w.Boot() - e.Start; age > 0 {
 				p.begun = now.Add(-age)
@@ -214,14 +223,12 @@ func (w *Watch) proc(e ebpf.Program, now time.Time) *proc {
 		w.procs[id] = p
 	}
 	p.Program = e
-	if at := w.where(e); at != (who.Place{}) {
-		p.place = at
-	}
+	w.locate(p, now)
 	if e.Has(ebpf.ProgGone) && !p.fresh {
 		// When its file was deleted is written in the file; not always in a container's, where
 		// only seeing it in time tells.
-		at := time.Unix(e.Gone, 0)
-		p.fresh = now.Sub(p.begun) <= soon || e.Gone > 0 && at.Sub(p.begun) <= soon && (at.After(p.begun) || !p.place.Boxed())
+		at := time.Unix(e.Changed, 0)
+		p.fresh = now.Sub(p.begun) <= soon || e.Changed > 0 && at.Sub(p.begun) <= soon && (at.After(p.begun) || !p.place.Boxed())
 	}
 	return p
 }
@@ -251,10 +258,10 @@ func (w *Watch) started(e ebpf.GuardEvent, now time.Time) {
 		}
 	}
 	if e.Has(ebpf.ProgPackages) {
-		w.installs[e.Cgroup] = now
+		w.installing(e.Cgroup, now)
 	}
 	const own = ebpf.ProgTemp | ebpf.ProgMemory | ebpf.ProgGone | ebpf.ProgMiner | ebpf.ProgScanner | ebpf.ProgUpper
-	tied, server := e.Has(ebpf.ProgSocket|ebpf.ProgShell), e.Has(ebpf.ProgShell|ebpf.ProgByServer) && len(e.Up) > 0 && !w.starting(e.Up)
+	tied, server := e.Has(ebpf.ProgSocket|ebpf.ProgShell), e.Has(ebpf.ProgShell|ebpf.ProgByServer) && len(e.Up) > 0
 	console := e.Has(ebpf.ProgShell | ebpf.ProgInside | ebpf.ProgTTY)
 	if !e.Any(own) && !tied && !server && !console {
 		return
@@ -272,18 +279,17 @@ func (w *Watch) started(e ebpf.GuardEvent, now time.Time) {
 // noSession is the audit session of what no login started.
 const noSession = ^uint32(0)
 
-// starting says whether a server has only just started: its start script's shells belong to that.
-// Many fork a worker for each visitor, so what counts is the one that all of them come from.
-func (w *Watch) starting(up []ebpf.Up) bool {
-	first := up[0]
-	for _, u := range up[1:] {
-		if u.Exe != first.Exe {
-			break
-		}
-		first = u
+// installing notes that a package manager is at work in a cgroup.
+func (w *Watch) installing(cgroup uint64, now time.Time) {
+	runs := w.installs[cgroup]
+	if n := len(runs); n > 0 && now.Sub(runs[n-1].to) <= brief {
+		runs[n-1].to = now
+		return
 	}
-	age, ok := w.age(first.PID)
-	return ok && age < settled
+	if len(runs) >= maxRuns {
+		runs = slices.Delete(runs, 0, 1)
+	}
+	w.installs[cgroup] = append(runs, span{now, now})
 }
 
 // serves says whether a shell was started by a server at work, which an application's runtime is
@@ -295,22 +301,39 @@ func (w *Watch) serves(p *proc) bool {
 	return !p.runtime || w.Listens == nil || w.Listens(p.place)
 }
 
-// where is the place a program runs in. What no service or container holds belongs to the
-// process group of the program above it, if there is one.
-func (w *Watch) where(p ebpf.Program) who.Place {
-	at := w.places[p.Cgroup].Place
-	if w.Group == nil || at.Kind == "" || at.Boxed() || at.Kind == who.Build {
-		return at
+// locate says where a process runs, once for all: what is above it may end before it does.
+func (w *Watch) locate(p *proc, now time.Time) {
+	if p.placed {
+		return
 	}
-	for _, u := range p.Up {
-		if names[u.Exe] == ebpf.NameShell || names[u.Exe] == ebpf.NameLogin || u.PID <= 1 {
+	if at, sure := w.where(p.Program); at != (who.Place{}) {
+		p.place, p.placed = at, sure || w.places[p.Cgroup].sure && now.Sub(p.first) > christened
+	}
+}
+
+// where is the place a program runs in, by its application where that says more than the service or
+// the login that holds it. sure is false while a container or a new application isn't known yet.
+func (w *Watch) where(p ebpf.Program) (at who.Place, sure bool) {
+	in := w.places[p.Cgroup]
+	if w.App == nil || in.Kind == "" || in.Boxed() || in.Kind == who.Build {
+		return in.Place, in.sure
+	}
+	unit := ""
+	if in.Kind == who.Service {
+		unit = in.Name
+	}
+	up := append(slices.Clone(p.Up), ebpf.Up{}) // and at last the unit itself
+	for i, u := range up {
+		if i < len(p.Up) && (names[u.Exe] == ebpf.NameShell || names[u.Exe] == ebpf.NameLogin || u.PID <= 1) {
 			continue
 		}
-		if name, ok := w.Group(u.PID); ok {
-			return who.Place{Kind: who.Process, Name: name}
+		if name, known := w.App(u.PID, unit); known && name != "" {
+			return who.Place{Kind: who.Process, Name: name}, true
+		} else if known {
+			return in.Place, in.sure
 		}
 	}
-	return at
+	return in.Place, false
 }
 
 // tie notes the connection a shell is tied to. The machine's own addresses are nobody else's.
@@ -380,7 +403,12 @@ func (w *Watch) wiped(e ebpf.GuardEvent, now time.Time) {
 	}
 	file := e.File
 	journal := !slices.Contains(systemLogs, file)
-	own := w.logs[e.FileIno]
+	own, known := w.logs[e.FileIno]
+	if !known && !journal { // logrotate may have made it since the last look
+		if id, err := fileID(filepath.Join(w.Root, "/var/log", file)); err == nil && id.Ino == e.FileIno {
+			own = file
+		}
+	}
 	if system := own == file || journal && strings.HasSuffix(own, ".journal"); !system {
 		// A container's own log has the same name, and nobody misses it.
 		if at := w.places[e.Cgroup].Place; at.Kind == "" || at.Boxed() || at.Kind == who.Build {
@@ -484,7 +512,8 @@ func (w *Watch) Wrote(file string, folder uint64, found time.Time) *who.By {
 	if last == nil {
 		return nil
 	}
-	return &who.By{Path: tell(last.by.Path()), Where: w.where(last.by), From: w.from(last.by, "")}
+	at, _ := w.where(last.by)
+	return &who.By{Path: tell(last.by.Path()), Where: at, From: w.from(last.by, "")}
 }
 
 // from is the login that started a program, or the job or unit that names its file.

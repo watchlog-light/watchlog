@@ -85,12 +85,12 @@ func TestLook(t *testing.T) {
 	l, asked := machine()
 	r := l.Look(context.Background())
 	want := []Port{
-		{Port: 22, Bound: BoundAll, V6: true, Kind: known.KindSSH, By: &Owner{"service", "ssh.service"}, PublicAt: 1_700_002_800},
-		{Port: 5432, Bound: BoundLocal, Kind: known.KindPostgres, By: &Owner{"service", "postgresql@16-main.service"}},
-		{Port: 6379, Bound: BoundAll, Kind: known.KindRedis, By: &Owner{"service", "redis-server.service"}, Login: LoginNone},
-		{Port: 6390, Bound: BoundAll, V6: true, Kind: known.KindRedis, By: &Owner{"container", "cache"}, Inside: 6379, Login: LoginAsks},
-		{Port: 8080, Bound: BoundAll, V6: true, By: &Owner{"container", "panel"}},
-		{Port: 9100, Bound: BoundPrivate, By: &Owner{"process", "exporter"}},
+		{Port: 22, Bound: BoundAll, V6: true, Kind: known.KindSSH, By: &Owner{Kind: "service", Name: "ssh.service"}, PublicAt: 1_700_002_800},
+		{Port: 5432, Bound: BoundLocal, Kind: known.KindPostgres, By: &Owner{Kind: "service", Name: "postgresql@16-main.service"}},
+		{Port: 6379, Bound: BoundAll, Kind: known.KindRedis, By: &Owner{Kind: "service", Name: "redis-server.service"}, Login: LoginNone},
+		{Port: 6390, Bound: BoundAll, V6: true, Kind: known.KindRedis, By: &Owner{Kind: "container", Name: "cache"}, Inside: 6379, Login: LoginAsks},
+		{Port: 8080, Bound: BoundAll, V6: true, By: &Owner{Kind: "container", Name: "panel"}},
+		{Port: 9100, Bound: BoundPrivate, By: &Owner{Kind: "process", Name: "exporter"}},
 	}
 	got, _ := json.Marshal(r.Ports)
 	exp, _ := json.Marshal(want)

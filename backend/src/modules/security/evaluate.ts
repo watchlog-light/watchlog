@@ -224,7 +224,8 @@ function newPort(j: Judge, m: Machine, p: ReportedPort, grade: Grade, learning: 
   const deployed =
     p.by?.kind === 'container' && j.look.deployed.has(`Container/${m.node}/${p.by.name}`);
   const key = j.look.side === 'servers' ? `${m.node} ${what}` : what;
-  const since = j.isNew('port', key, learning, deployed);
+  const renamed = !!p.by?.as && j.knows('port', `${m.node} ${p.by.as}:${p.port}`);
+  const since = j.isNew('port', key, learning, deployed || renamed);
   if (since)
     j.found(
       'port_new',

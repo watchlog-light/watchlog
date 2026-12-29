@@ -80,8 +80,8 @@ func (w *Watch) Look() ([]Program, map[string]string) {
 			delete(w.sessions, id)
 		}
 	}
-	for id, at := range w.installs {
-		if now.Sub(at) > keep {
+	for id, runs := range w.installs {
+		if now.Sub(runs[len(runs)-1].to) > 30*keep {
 			delete(w.installs, id)
 		}
 	}
@@ -95,7 +95,7 @@ func (w *Watch) unsure() {
 	w.mu.Lock()
 	ask := map[uint64]uint32{}
 	for _, p := range w.procs {
-		if !w.places[p.Cgroup].sure {
+		if !p.placed && !w.places[p.Cgroup].sure {
 			ask[p.Cgroup] = p.PID
 		}
 	}
@@ -104,10 +104,9 @@ func (w *Watch) unsure() {
 		w.place(cgroup, pid)
 	}
 	w.mu.Lock()
+	now := w.now()
 	for _, p := range w.procs {
-		if at := w.where(p.Program); at != (who.Place{}) {
-			p.place = at
-		}
+		w.locate(p, now)
 	}
 	w.mu.Unlock()
 }
@@ -165,6 +164,9 @@ func (w *Watch) sweep(all []ebpf.Looked, complete bool, now time.Time) {
 		l := &all[i]
 		id := procID{l.PID, l.Start, l.Ino}
 		here[id] = true
+		if l.Has(ebpf.ProgPackages) { // a long one: its start was told once
+			w.installing(l.Cgroup, now)
+		}
 		p := w.procs[id]
 		thread := pretends(l.Comm, w.first(l.PID, l.Comm))
 		tied := l.Has(ebpf.ProgSocket | ebpf.ProgShell)
@@ -364,11 +366,14 @@ func dotted(file string) bool {
 	return false
 }
 
-// installed says whether a package manager ran in the container before the program started, and
-// the program lies where packages go.
+// installed says whether the program's file came while a package manager was at work in its
+// container, and lies where packages go. That one ran there is no answer: the start script of
+// nginx's image asks it about a file.
 func (w *Watch) installed(p *proc) bool {
-	at, ran := w.installs[p.Cgroup]
-	if !ran || at.After(p.begun.Add(time.Second)) || p.Has(ebpf.ProgTemp) || len(p.Names) == 0 {
+	at := time.Unix(p.Changed, 0)
+	if p.Has(ebpf.ProgTemp) || len(p.Names) == 0 || !slices.ContainsFunc(w.installs[p.Cgroup], func(r span) bool {
+		return !at.Before(r.from.Add(-5*time.Second)) && !at.After(r.to.Add(brief))
+	}) {
 		return false
 	}
 	switch p.Names[len(p.Names)-1] {

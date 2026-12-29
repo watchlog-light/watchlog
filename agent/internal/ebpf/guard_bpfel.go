@@ -34,6 +34,7 @@ type guardGuardConf struct {
 	Ns      uint64
 	On      uint32
 	Pad     uint32
+	Settled uint64
 }
 
 type guardGuardEvent struct {
@@ -50,7 +51,7 @@ type guardGuardEvent struct {
 	A       uint32
 	Dev     uint32
 	Gen     uint32
-	Gone    uint32
+	Changed uint32
 	Pad2    uint32
 	Addr    [16]uint8
 	Port    uint16
