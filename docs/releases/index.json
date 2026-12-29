@@ -47,6 +47,19 @@
   ],
   "releases": [
     {
+      "version": "1.34.0",
+      "date": "2026-12-29",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "Security: someone is inside",
+      "summary": "The Security page now sees what programs do and whom they talk to. When somebody got in, it draws how they came in, what they run and what they left, and gives the steps to stop them, ticked as WatchLog sees them work.",
+      "highlights": [
+        "**Someone is inside:** the attack in one drawing, only with what is known",
+        "**Stop them:** steps with commands you run, ticked when they worked",
+        "**Programs and network:** mining, hidden programs, shells tied to outside"
+      ]
+    },
+    {
       "version": "1.33.0",
       "date": "2026-12-28",
       "kind": "feature",
