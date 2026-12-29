@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What the agents say for Security (SPEC §4.20, ADR-349, ADR-353, ADR-354): a server's or node's
+// What the agents say for Security (SPEC §4.20, ADR-349, ADR-353 to ADR-355): a server's or node's
 // report (`source: "security"`), who was turned away there (`source: "security-tries"`) and a
 // cluster agent's report (`source: "security-cluster"`), on the objects endpoint. Only what these
 // schemas name is ever stored: a field nobody knows is dropped here, so nothing an agent must not
@@ -15,8 +15,44 @@ const Port = Type.Integer({ minimum: 1, maximum: 65535 });
 const Folder = Type.String({ maxLength: 64, pattern: '^/[A-Za-z0-9/._-]*$' });
 const Unix = Type.Integer({ minimum: 0, maximum: 32503680000 });
 const Name = Str(253);
+/** An account of the machine: whoever makes one chooses its name. */
+const User = Str(256);
+const Address = Type.String({ minLength: 2, maxLength: 45, pattern: '^[0-9A-Fa-f:.]+$' });
+/** A hash that means something on its machine only. */
+const Id = Type.String({ maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' });
+const Count = Type.Integer({ minimum: 0, maximum: 1_000_000_000 });
+/** The other side's port; 0 where there is none. */
+const AnyPort = Type.Integer({ minimum: 0, maximum: 65535 });
+/** A program's file, without the name of a home folder: the agent leaves that out. */
+const Path = Str(512);
 const list = <T extends Parameters<typeof Type.Array>[0]>(t: T, max: number) =>
   Type.Optional(Type.Union([Type.Array(t, { maxItems: max }), Type.Null()]));
+
+/** Where a program runs: a server's service, process group, container or login; a workload. */
+const PlaceS = Type.Object({
+  kind: Str(64),
+  name: Type.Optional(Name),
+  project: Type.Optional(Name),
+  namespace: Type.Optional(Name),
+  pod: Type.Optional(Name),
+  container: Type.Optional(Name),
+});
+
+/** How a program or a container came to the machine: a login, a job or service, an open port. */
+const FromS = Type.Object({
+  user: Type.Optional(User),
+  addr: Type.Optional(Address),
+  job: Type.Optional(Id),
+  unit: Type.Optional(Name),
+  port: Type.Optional(AnyPort),
+});
+
+/** Who wrote a file, when that was seen. */
+const by = {
+  by: Type.Optional(
+    Type.Object({ path: Type.Optional(Path), where: PlaceS, from: Type.Optional(FromS) }),
+  ),
+};
 
 const PortS = Type.Object({
   port: Port,
@@ -42,6 +78,10 @@ const ContainerS = Type.Object({
   root: Type.Optional(Type.Boolean()),
   socket: Type.Optional(Word),
   writes: list(Folder, 64),
+  // The outside address that was at an open port that takes orders from anyone when it was made.
+  from: Type.Optional(FromS),
+  since: Type.Optional(Unix),
+  paused: Type.Optional(Type.Boolean()),
 });
 
 const HoleS = Type.Object({
@@ -53,13 +93,7 @@ const HoleS = Type.Object({
   kernel: Type.Optional(Type.Boolean()),
 });
 
-/** A hash that means something on its machine only. */
-const Id = Type.String({ maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' });
-/** An account of the machine: whoever makes one chooses its name. */
-const User = Str(256);
-const Address = Type.String({ minLength: 2, maxLength: 45, pattern: '^[0-9A-Fa-f:.]+$' });
 const Print = Type.String({ maxLength: 64, pattern: '^SHA256:[A-Za-z0-9+/]+$' });
-const Count = Type.Integer({ minimum: 0, maximum: 1_000_000_000 });
 /** Since when it is new; left out when it was there before the agent. */
 const since = { since: Type.Optional(Unix) };
 
@@ -82,10 +116,14 @@ const ChangesS = Type.Object({
       name: Type.Optional(User),
       ...since,
       pkg: Type.Optional(Type.Boolean()),
+      ...by,
     }),
     5000,
   ),
-  admins: list(Type.Object({ id: Id, group: Word, name: Type.Optional(User), ...since }), 5000),
+  admins: list(
+    Type.Object({ id: Id, group: Word, name: Type.Optional(User), ...since, ...by }),
+    5000,
+  ),
   keys: list(
     Type.Object({
       id: Id,
@@ -96,11 +134,15 @@ const ChangesS = Type.Object({
       line: Type.Integer({ minimum: 0, maximum: 10_000_000 }),
       file: Type.Optional(Word),
       ...since,
+      ...by,
     }),
     1000,
   ),
-  jobs: list(Type.Object({ id: Id, name: Name, source: Str(512), how: Word, ...since }), 1000),
-  units: list(Type.Object({ name: Name, how: Type.Optional(Word), ...since }), 1000),
+  jobs: list(
+    Type.Object({ id: Id, name: Name, source: Str(512), how: Word, ...since, ...by }),
+    1000,
+  ),
+  units: list(Type.Object({ name: Name, how: Type.Optional(Word), ...since, ...by }), 1000),
   preload: Type.Optional(
     Type.Object({
       id: Id,
@@ -152,6 +194,47 @@ const ChangesS = Type.Object({
   ),
 });
 
+/** A program that is out of place, or did what only some may do (the agent's package programs). */
+const ProgramS = Type.Object({
+  // Empty for one that exists only in memory.
+  path: Path,
+  is: list(Word, 32),
+  where: PlaceS,
+  from: Type.Optional(FromS),
+  // The file's name of the program that started it, and the path of the told one it belongs to.
+  by: Type.Optional(Str(256)),
+  of: Type.Optional(Path),
+  root: Type.Optional(Type.Boolean()),
+  since: Unix,
+  ended: Type.Optional(Unix),
+  cpu: Type.Optional(Count),
+  hot: Type.Optional(Type.Boolean()),
+  tied: Type.Optional(
+    Type.Object({ addr: Address, port: AnyPort, in: Type.Optional(Type.Boolean()) }),
+  ),
+  to: list(
+    Type.Object({
+      addr: Address,
+      port: AnyPort,
+      name: Type.Optional(Name),
+      what: Type.Optional(Word),
+      open: Type.Optional(Type.Boolean()),
+      at: Unix,
+    }),
+    50,
+  ),
+  did: list(
+    Type.Object({
+      what: Word,
+      file: Type.Optional(Word),
+      port: Type.Optional(AnyPort),
+      n: Type.Optional(Count),
+      at: Unix,
+    }),
+    50,
+  ),
+});
+
 export const MachineReportBody = Type.Object({
   source: Type.Literal('security'),
   node: Type.String({ minLength: 1, maxLength: 253 }),
@@ -190,8 +273,12 @@ export const MachineReportBody = Type.Object({
   list: Type.Optional(Type.String({ maxLength: 10 })),
   logins: list(LoginS, 200),
   changes: Type.Optional(ChangesS),
+  programs: list(ProgramS, 200),
 });
 export type MachineReport = Static<typeof MachineReportBody>;
+export type Program = Static<typeof ProgramS>;
+export type Place = Static<typeof PlaceS>;
+export type From = Static<typeof FromS>;
 export type ReportedLogin = Static<typeof LoginS>;
 export type ReportedChanges = Static<typeof ChangesS>;
 export type ReportedPort = Static<typeof PortS>;
@@ -338,11 +425,17 @@ export function keptTries(body: Tries): Record<string, unknown> {
   return rest;
 }
 
+/**
+ * The newest version of a report this backend knows all parts of. It is stored with each one: a
+ * part an older backend dropped isn't there to look at, though the agent says that it looked.
+ */
+export const REPORT_VERSION = 3;
+
 /** What is stored of a report: known fields only, without the ones that say where it is from. */
 export function kept<T extends MachineReport | ClusterReport>(body: T): Record<string, unknown> {
   const schema = body.source === 'security' ? MachineReportBody : ClusterReportBody;
   const rest = only(schema as unknown as Schema, body) as Record<string, unknown>;
   delete rest.source;
   delete rest.node;
-  return rest;
+  return { ...rest, kept: REPORT_VERSION };
 }

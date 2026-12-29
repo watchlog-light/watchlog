@@ -39,7 +39,7 @@ const PEOPLE: SeenKind[] = ['admin', 'login', 'way', 'root'];
  * who are nobody's customers. */
 const FORGET_TRIES_MS = DAY_MS;
 /** An answer about one past event, not about what is to come, goes with it. */
-const PAST = ['guessed %', 'bad %', 'wiped %', 'guard %'];
+const PAST = ['guessed %', 'bad %', 'wiped %', 'guard %', 'past %', 'not %'];
 const TIDY_EVERY_MS = 3_600_000;
 /** More than this in one cluster isn't a list anybody reads; the most urgent levels stay. */
 export const MAX_FINDINGS = 2000;
@@ -305,6 +305,7 @@ async function writeState(
     started_at: look.startedAt,
     logins_at: look.loginsAt,
     changes_at: look.changesAt,
+    programs_at: look.programsAt,
     looked_at: now,
     checks: JSON.stringify(judged.checks),
     machines: JSON.stringify(machines),
@@ -350,7 +351,8 @@ export async function forget(db: Database, orgId: string, now: Date): Promise<vo
                AND NOT EXISTS (SELECT 1 FROM unnest(about) a
                                 WHERE a NOT LIKE ALL(${PAST}::text[]))`.execute(db);
   // Nobody looks there any more: when somebody does again, learning starts anew.
-  await sql`UPDATE security_state s SET started_at = NULL, logins_at = NULL, changes_at = NULL
+  await sql`UPDATE security_state s SET started_at = NULL, logins_at = NULL, changes_at = NULL,
+                                       programs_at = NULL
              WHERE s.org_id = ${orgId} AND s.started_at IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM security_reports r WHERE r.cluster_id = s.cluster_id)`.execute(
     db,

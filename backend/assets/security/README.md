@@ -1,7 +1,8 @@
 # Security's lists
 
 Which version of a package closed a hole that attackers are known to use, for each distribution release, and until when a release
-gets updates (ADR-351). Built by `pnpm --filter @watchlog/backend security:lists`, never edited by hand; `checksums.json` pins them.
+gets updates (ADR-351). Also what programs shouldn't talk to: mining pools and the Tor network (ADR-356). Built by
+`pnpm --filter @watchlog/backend security:lists`, never edited by hand except `pools.json`; `checksums.json` pins them.
 
 Each file is made from somebody else's work, changed: only the holes in CISA's catalog, only the version that closed each one, put
 together by release and package. None of these sources endorses WatchLog.
@@ -13,3 +14,9 @@ together by release and package. None of these sources endorses WatchLog.
 | `redhat.json`    | [Red Hat Security Data API](https://docs.redhat.com/en/documentation/red_hat_security_data_api), © Red Hat, Inc.                                                                                                    | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)                                                                                                            |
 | `debian.json`    | The [changelogs of Debian's packages](https://metadata.ftp-master.debian.org/changelogs/), by their maintainers: which version names a hole. Debian's own security tracker carries no licence and isn't used        | Facts read from the changelogs, no text of them. Each changelog is under its package's licence                                                                       |
 | `lifetimes.json` | [endoflife.date](https://endoflife.date), © its contributors                                                                                                                                                        | [MIT](https://github.com/endoflife-date/endoflife.date/blob/master/LICENSE): permission is granted, free of charge, to use, copy, modify and distribute; no warranty |
+| `tor.json`       | [Onionoo](https://metrics.torproject.org/onionoo.html), The Tor Project: the addresses and ports of the relays that clients connect to first                                                                        | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)                                                                                                        |
+| `pools.json`     | Our own list, **kept by hand**: the host names that mining pools tell miners to connect to, each read on the pool's own page or in its own repository (`read` says which)                                           | WatchLog's own                                                                                                                                                       |
+
+A name goes into `pools.json` only when all of this holds: it was read where the pool itself says it, it is where miners connect, and
+no website answers under it (a proxy that somebody uses to read a pool's website isn't mining). A leading dot means everything
+below it. Never connect to a pool to check it.

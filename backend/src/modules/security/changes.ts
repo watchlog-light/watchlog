@@ -14,6 +14,7 @@ import {
   learnsUntil,
   machineLearnsUntil,
   newerPart,
+  systemic,
   type Judge,
   type Look,
   type Machine,
@@ -129,6 +130,11 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
   /** A name the agent told while the thing was new, also from an agent that no longer does. */
   const named = (code: SecurityCode, id: string, name: string | undefined) =>
     name ?? (c.j.open(code, `${node} ${id}`)?.facts.user as string | undefined) ?? '';
+  /** The program that wrote it, when that was seen: what links it to the rest of an attack. */
+  const by = (code: SecurityCode, x: { id: string; by?: SecurityFacts['by'] }) => {
+    const who = x.by ?? c.j.open(code, `${node} ${x.id}`)?.facts.by;
+    return who ? { by: who as SecurityFacts['by'] } : {};
+  };
 
   // Accounts. One that is new and an admin at once is one finding, not two.
   const made = new Map<string, string>();
@@ -142,7 +148,12 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
     const user = named('user_admin', a.id, a.name);
     const id = made.get(user);
     const about = [`right ${key}`, ...(user && id ? [`user ${node} ${id}`] : [])];
-    const facts = { user, group: a.group, ...(user && id ? { made: true } : {}) };
+    const facts = {
+      user,
+      group: a.group,
+      ...(user && id ? { made: true } : {}),
+      ...by('user_admin', a),
+    };
     if (a.group === 'uid0') {
       const { level, facts: when } = c.strong('user_admin', key, a.since);
       c.found('user_admin', a.id, { ...facts, ...when }, about, level);
@@ -158,7 +169,8 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
     const key = `${node} ${u.id}`;
     const since = u.pkg ? null : c.odd('user_new', key, u.since);
     const user = named('user_new', u.id, u.name);
-    if (since && !told.has(user)) c.found('user_new', u.id, { user, since }, [`user ${key}`]);
+    if (since && !told.has(user))
+      c.found('user_new', u.id, { user, since, ...by('user_new', u) }, [`user ${key}`]);
   }
 
   for (const k of s.keys ?? []) {
@@ -178,6 +190,7 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
         ...(file ? { file } : {}),
         ...(k.root ? { root: true } : {}),
         since,
+        ...by('ssh_key_new', k),
       },
       [`sshkey ${k.print}`],
     );
@@ -185,7 +198,12 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
 
   for (const job of s.jobs ?? []) {
     const key = `${node} ${job.id}`;
-    const facts = { name: job.name, file: job.source, how: job.how };
+    const facts = {
+      name: job.name,
+      file: job.source,
+      how: job.how,
+      ...by('cron_downloads', job),
+    };
     if (job.how === 'runs' || job.how === 'temp') {
       const { level, facts: when } = c.strong('cron_downloads', key, job.since);
       c.found('cron_downloads', job.id, { ...facts, ...when }, [`cron ${key}`], level);
@@ -199,9 +217,17 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
     const what = unitKey(u);
     const since = c.odd('service_new', `${node} ${u.name}`, u.since);
     if (since && !elsewhere.has('unit', what, node))
-      c.found('service_new', u.name, { name: u.name, ...(u.how ? { how: u.how } : {}), since }, [
-        `unit ${what}`,
-      ]);
+      c.found(
+        'service_new',
+        u.name,
+        {
+          name: u.name,
+          ...(u.how ? { how: u.how } : {}),
+          since,
+          ...by('service_new', { id: u.name, by: u.by }),
+        },
+        [`unit ${what}`],
+      );
   }
 
   if (s.preload) {
@@ -259,8 +285,9 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
 
   const now = c.j.look.now.getTime();
   const lately = (at: number) => now - at * 1000 < KNOWN_AFTER_DAYS * DAY_MS;
+  const already = wipedBy(c.j.look, c.m);
   for (const w of s.wiped ?? [])
-    if (lately(w.at))
+    if (lately(w.at) && !already(w))
       c.found('login_log_emptied', `${w.file} ${w.at}`, { file: w.file, at: iso(w.at) }, [
         `wiped ${node} ${w.file} ${w.at}`,
       ]);
@@ -270,6 +297,22 @@ function one(c: Changed, s: ReportedChanges, elsewhere: Elsewhere) {
         `guard ${node} ${g.name} ${g.at}`,
       ]);
 }
+
+/** Whether an emptied log is told already, with the program that emptied it (logs_wiped). */
+function wipedBy(look: Look, m: Machine): (w: { file: string; at: number }) => boolean {
+  const times = (m.report?.programs ?? [])
+    .flatMap((p) => p.did ?? [])
+    .flatMap((d) => (d.what === 'wipe' && d.file ? [{ file: d.file, at: d.at }] : []));
+  const start = `wiped ${m.node} `;
+  for (const key of look.seen.keys())
+    if (key.startsWith(start)) {
+      const [file = '', at] = key.slice(start.length).split(' ');
+      times.push({ file, at: Number(at) });
+    }
+  return (w) => times.some((t) => t.file === w.file && Math.abs(t.at - w.at) <= SAME_ACT_S);
+}
+/** The agent looks at the logs once a minute, the kernel tells at once. */
+const SAME_ACT_S = 5 * 60;
 
 const unitKey = (u: { name: string; how?: string }) => (u.how ? `${u.name} ${u.how}` : u.name);
 
@@ -300,11 +343,7 @@ function longKnown(look: Look): Elsewhere {
 }
 
 /** A cluster's CronJobs that download something: always odd, and new or not by our own memory. */
-export function cronJobs(
-  j: Judge,
-  r: StoredClusterReport,
-  systemic: (look: Look, namespace: string) => boolean,
-) {
+export function cronJobs(j: Judge, r: StoredClusterReport) {
   const part = newerPart(r, 'cronjobs');
   if (part !== 'ok') return j.blind('cron_downloads', part);
   const learning = j.learns('cron_downloads', learnsUntil(j.look, j.look.changesAt));

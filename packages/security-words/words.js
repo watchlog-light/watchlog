@@ -8,7 +8,9 @@ export const SECURITY_WORDS = {
   area: {
     ports: 'Open ports',
     logins: 'Logins',
+    programs: 'Programs',
     changes: 'System changes',
+    network: 'Network',
     containers: 'Containers',
     updates: 'Updates',
   },
@@ -67,6 +69,19 @@ export const SECURITY_WORDS = {
     ssh_key_new: 'New SSH keys',
     user_new: 'New users',
     user_admin: 'New admin rights',
+    run_from_tmp: 'Programs in temporary folders',
+    run_deleted: 'Programs whose file is gone',
+    run_memory_only: 'Programs that exist only in memory',
+    mining: 'Mining programs',
+    server_shell: 'Shells started by web servers, databases and apps',
+    fake_kernel_name: 'Programs that pretend to be part of Linux',
+    reverse_shell: 'Shells tied to another machine',
+    exec_not_in_image: "Programs their container's image never had",
+    container_shell: 'Shells opened in containers',
+    scan_tool: 'Scanning tools',
+    process_hidden: 'Programs hidden from the process list',
+    secrets_read: 'Programs that read passwords or private keys',
+    logs_wiped: 'Programs that empty logs',
     cron_downloads: 'New jobs that download something',
     service_new: 'New services that start with the {machine}',
     ld_preload: 'Files that load themselves into every program',
@@ -77,6 +92,13 @@ export const SECURITY_WORDS = {
     login_log_emptied: 'Lines gone from the login log',
     security_service_stopped: 'Stopped security services',
     dns_changed: 'Changes of the DNS servers',
+    mining_pool: 'Connections to mining pools',
+    tor: 'Connections to the Tor network',
+    raw_ip: 'Connections to addresses without a name',
+    large_upload: 'A lot of data to somewhere new',
+    attacking_others: 'Attacks on others from here',
+    database_calls_out: 'Databases that call the internet',
+    cloud_keys: 'Containers that ask the cloud for keys',
     container_privileged: 'Containers with full power',
     container_docker_socket: 'Containers that control Docker',
     container_host_disk: "Containers that can change their {machine}'s disk",
@@ -84,6 +106,7 @@ export const SECURITY_WORDS = {
     cluster_admin_new: 'New cluster admins',
     image_unknown_source: 'Images from new places',
     pod_host_network: "Containers on their {machine}'s own network",
+    container_escape: 'Programs that step out of their container',
     kernel_exploited: 'Kernel holes attackers use',
     package_exploited: 'Package holes attackers use',
     reboot_pending: 'Fixes waiting for a restart',
@@ -92,6 +115,8 @@ export const SECURITY_WORDS = {
   // A finding's title, by row (rowsOf's `id`, with `_` for its `:`).
   title: {
     docker_api_open: 'Docker takes orders from anyone',
+    docker_api_open_used:
+      'Someone started a container from outside | Someone started containers from outside',
     redis_open: 'Redis has no password',
     postgres_open_login: 'PostgreSQL lets anyone in',
     postgres_open_public: 'PostgreSQL faces the internet',
@@ -118,6 +143,37 @@ export const SECURITY_WORDS = {
     user_new: 'A new user was made | New users were made',
     user_admin_group: 'A user got admin rights | Users got admin rights',
     user_admin_root: 'A second account is root | Other accounts are root',
+    run_from_tmp: 'A program runs from a temporary folder | Programs run from temporary folders',
+    run_deleted: 'A program runs, but its file is gone | Programs run, but their files are gone',
+    run_memory_only: 'A program exists only in memory | Programs exist only in memory',
+    mining: 'A mining program is running | Mining programs are running',
+    server_shell:
+      'A web server, a database or an app started a shell | Web servers, databases or apps started shells',
+    fake_kernel_name:
+      'A program pretends to be part of Linux | Programs pretend to be part of Linux',
+    reverse_shell: 'A shell is tied to an outside address | Shells are tied to outside addresses',
+    reverse_shell_inside: 'A shell is tied to another machine | Shells are tied to other machines',
+    exec_not_in_image:
+      'A container runs a program its image never had | Containers run programs their images never had',
+    container_shell: 'Someone opened a shell in a container | Someone opened shells in containers',
+    container_shell_used:
+      'Someone opened a shell in a container from outside | Someone opened shells in containers from outside',
+    scan_tool: 'A scanning tool was started | Scanning tools were started',
+    process_hidden:
+      'A program is hidden from the process list | Programs are hidden from the process list',
+    secrets_read:
+      'A program read passwords or private keys | Programs read passwords or private keys',
+    logs_wiped: 'A program emptied a log | Programs emptied logs',
+    mining_pool: 'A program talks to a mining pool | Programs talk to mining pools',
+    tor: 'A program talks to the Tor network | Programs talk to the Tor network',
+    raw_ip: 'An app talks to an address without a name | Apps talk to addresses without a name',
+    large_upload: 'A lot of data went somewhere new',
+    attacking_others: 'Your {machine} is attacking others | Your {machine}s are attacking others',
+    database_calls_out: 'A database calls the internet | Databases call the internet',
+    cloud_keys:
+      'A container asked the cloud for its keys | Containers asked the cloud for their keys',
+    container_escape:
+      'A program stepped out of its container | Programs stepped out of their containers',
     cron_downloads_runs: 'A new job runs what it downloads | New jobs run what they download',
     cron_downloads_temp:
       'A new job runs a program from a temporary folder | New jobs run programs from temporary folders',
@@ -164,6 +220,8 @@ export const SECURITY_WORDS = {
     on: '{names} on {node}',
     in: '{names} in the namespace {namespace}',
     names_only: '{names}',
+    program: '{path} in {name}',
+    shell: '{by} in {name}',
     on_all: '{names} on all {n} {machine}s',
     on_both: '{names} on both {machine}s',
     containers: '{n} containers on {m} [[server/servers]]',
@@ -172,6 +230,7 @@ export const SECURITY_WORDS = {
     files: '{n} files on {m} {machine}s',
     services: '{n} services on {m} {machine}s',
     modules: '{n} modules on {m} {machine}s',
+    programs: '{n} programs on {m} {machine}s',
     jobs: '{n} jobs',
     namespaces: 'In the namespace {names} | In the namespaces {names}',
     projects: 'In the project {names} | In the projects {names}',
@@ -210,6 +269,19 @@ export const SECURITY_WORDS = {
   },
   log: {
     journal: 'The journal',
+    other: 'a log',
+  },
+  // A program without a file, and what one read (the agent's fixed list of files).
+  program: {
+    memory: 'A program without a file',
+  },
+  secret: {
+    shadow: "this {machine}'s passwords",
+    'ssh-key': 'a private SSH key',
+    cloud: "a cloud account's keys",
+    kube: "a cluster's keys",
+    token: "its pod's token",
+    other: 'secrets',
   },
   machine: {
     servers: 'server',
@@ -286,6 +358,28 @@ export const SECURITY_WORDS = {
     admin_anyone_login: '{names}. Any login is enough to do anything, even one of a pod.',
     image_new: 'From {source}, which nothing here used before.',
     images_new: 'Nothing here used these places before.',
+    talks: 'It talks to {addr}, since {since}.',
+    talks_shell: "A web server's or app's shell started it, and it talks to {addr}.",
+    talks_yours: 'It talks to {addr}, port {port}, since {since}. Is it yours?',
+    mines_pool_hot: 'It uses a whole core and talks to {pool}.',
+    mines_pool_name: "It has a miner's name and talks to {pool}.",
+    mines_name_hot: "It has a miner's name and has used a whole core since it began.",
+    pool: 'It talks to {pool}, port {port}, since {since}.',
+    fake: "It uses a name of the kernel's own threads, but those have no file.",
+    tied: 'Someone at {addr} can type commands there, since {since}.',
+    tied_over: 'Someone at {addr} could type commands there, {since}.',
+    tied_yours: 'It is tied to {addr}, since {since}. Is it yours?',
+    through: 'From {addr}, through port {port}, {since}.',
+    happened: 'Seen {since}. Is it yours?',
+    hidden: "The kernel has it, and the list of processes doesn't show it.",
+    read: 'It read {what}, {since}. Is it yours?',
+    wiped: 'It emptied {file}, {since}. Is it yours?',
+    attacks:
+      'It tried {tries} address within a minute, on port {port}. | It tried {tries} addresses within a minute, on port {port}.',
+    sent: '{size} went to {addr} within an hour. Is it yours?',
+    never_before: 'It never did before. Is it yours?',
+    stepped_out: 'It reached the {machine} itself, {since}.',
+    stepped_out_yours: 'It has full power over its {machine}, and used it, {since}. Is it yours?',
     host_network:
       "It sees the {machine}'s own traffic and can open any port. | They see the {machine}'s own traffic and can open any port.",
     cve: 'Attackers use {cve}.',
@@ -303,6 +397,7 @@ export const SECURITY_WORDS = {
     at: '{name} {port}',
     port: 'Port {port}',
     docker_api_open: 'takes orders from anyone',
+    docker_api_open_used: 'somebody came in here',
     redis_open: 'no password',
     postgres_open_login: 'no password',
     postgres_open_public: 'faces the internet',
@@ -347,6 +442,54 @@ export const SECURITY_WORDS = {
   },
   // What to do, one sentence or two before each command.
   step: {
+    program_file: 'This shows whose it is and when it was made.',
+    program_container: 'This shows what runs in its container.',
+    program_pod: 'This shows its pod and when it started.',
+    program_stop: "If it isn't yours, stop it. Its file stays, so you can look at it later.",
+    program_stop_memory: "If it isn't yours, stop it. It has no file, so nothing of it stays.",
+    program_stop_container:
+      "If it isn't yours, start its container again: that ends it. Its file stays there until you make the container anew from its image.",
+    program_stop_pod:
+      "If it isn't yours, save the pod's log and delete the pod. A new one starts from the image.",
+    program_stop_words:
+      "If it isn't yours, stop it. Other programs may use the same file, so look at each one first: {path}",
+    program_image:
+      'If it is yours, put it into the image: then every program there is one you chose.',
+    fake_look:
+      'This shows programs that call themselves a part of the kernel and were not started by it.',
+    fake_stop: 'This stops them.',
+    hidden_look: 'This shows processes that something was laid over.',
+    hidden_trust:
+      "Don't trust what this {machine} shows you any more. Save your data and move to a new {machine}.",
+    shell_end: "If it isn't yours, end it: this stops what talks to {addr}.",
+    shell_docker:
+      'A shell like this comes from docker exec. If nobody on your team opened it, look who may use Docker here.',
+    shell_kubectl:
+      'A shell like this comes from kubectl exec. If nobody on your team opened it, look who may use the cluster.',
+    door_now: 'This closes port {port} to strangers at once, until the next restart.',
+    app_log: 'This shows what {name} wrote at that time.',
+    app_hole:
+      'If it never starts a shell by itself, somebody may be using a hole in it. Update it, and keep it offline until then.',
+    app_hole_after:
+      'They came in somewhere. Look at the program that started this shell: update it, and keep it offline until then.',
+    scan_who: 'If nobody on your team started it, somebody looks for more machines from here.',
+    read_shadow:
+      "If it isn't yours, change every password of this {machine}: somebody can now try to guess them elsewhere.",
+    read_ssh_key:
+      "If it isn't yours, make new keys for the ones that lie on this {machine}, and take the old ones out wherever they open something.",
+    read_cloud: "If it isn't yours, make new keys in your cloud account and turn the old ones off.",
+    read_kube:
+      "If it isn't yours, take away what this login may do in the cluster, and make a new one.",
+    read_token:
+      "If it isn't yours, look what the pod's service account may do: somebody else can do the same now.",
+    read_other: "If it isn't yours, change what lies there.",
+    net_look: 'The Egress page shows where it connects to, since when and how much it sends.',
+    net_expected: 'If it is yours, mark the address as expected there too.',
+    cloud_off:
+      "If this app needs no rights in your cloud, close its way to 169.254.169.254: with a NetworkPolicy, or in your cloud's settings for the machine.",
+    freeze: 'This freezes the container. What runs in it stops at once, and the traces stay.',
+    freeze_theirs:
+      'If nobody on your team made it, freeze it. What runs in it stops at once, and the traces stay.',
     docker_block: 'This keeps strangers out at once, until the next restart.',
     docker_settings:
       "Then take the port out of Docker's settings and restart Docker. This shows where it is set: a line with tcp://.",
@@ -563,6 +706,20 @@ export const SECURITY_WORDS = {
     'no-list_fix': 'We know Ubuntu, Debian, Red Hat, Rocky and AlmaLinux.',
     'list-missing': 'The agent has not fetched the list of fixes yet.',
     'list-missing_fix': 'It asks again by itself within a few minutes.',
+    'no-network-list': 'The agent has no list to compare with that is new enough.',
+    'no-network-list_fix':
+      'It asks again by itself within a few minutes. If this stays, update WatchLog: its list of the Tor network is good for 30 days.',
+    'no-ebpf': "The agent can't watch what runs there as it starts.",
+    'no-ebpf_fix':
+      "It needs Linux 5.8 or newer with BTF, and it must be allowed to use eBPF. The agent's log says which one is missing.",
+    kernel: "This Linux can't tell the agent that.",
+    kernel_fix: 'On ARM it needs Linux 6.4 or newer.',
+    started: 'It sees programs only from their start on.',
+    started_fix: 'On ARM nodes, Linux 6.4 or newer shows those that ran before too.',
+    'no-names': "The agent can't read the answers of the name server there.",
+    'no-names_fix': "On ARM it needs Linux 6.4 or newer. The pool's address alone doesn't tell.",
+    'rule-off': 'The alert rule for this is turned off.',
+    'rule-off_fix': 'Turn it on under Alerts, Rules: Egress and Security use the same one.',
     'live-patch': "It patches its kernel while it runs, so the version doesn't tell.",
     'live-patch_fix': 'Ask the tool that patches it.',
     foreign: 'The kernel belongs to the machine underneath, not to this one.',

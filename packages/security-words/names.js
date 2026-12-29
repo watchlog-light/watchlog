@@ -18,5 +18,27 @@ export function quotedAll(names) {
   return all.length > 0 && all.every((n) => n !== null) ? all.join(' ') : null;
 }
 
+const FILE = /^(\/[A-Za-z0-9._+][A-Za-z0-9._+-]*)+$/;
+const HOME = /^((?:\/[a-z]+)?\/(?:home|homes|Users)\/)\*\*\*\//;
+
+/** A file's path in quotes; null when it may not stand in a command, or a home's name is left out. */
+export const quotedPath = (path) =>
+  typeof path === 'string' && path.length <= 300 && FILE.test(path) && !/\/\.{1,2}(\/|$)/.test(path)
+    ? `'${path}'`
+    : null;
+
+/** The same as a pattern of `find`, for whoever's home it is in. */
+export function quotedPattern(path) {
+  if (typeof path !== 'string') return null;
+  const home = HOME.exec(path);
+  if (!home) return quotedPath(path);
+  const rest = quotedPath(path.slice(home[0].length - 1));
+  return rest && `'${home[1]}*${rest.slice(1)}`;
+}
+
+/** An address in quotes; null for what isn't one. */
+export const quotedAddress = (address) =>
+  typeof address === 'string' && /^[0-9a-f.:]{2,45}$/i.test(address) ? `'${address}'` : null;
+
 /** A whole port number, or null. */
 export const portOf = (n) => (Number.isInteger(n) && n > 0 && n < 65536 ? n : null);

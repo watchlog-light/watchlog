@@ -3,7 +3,15 @@
 // command. Every command here was run in the lab against what it fixes, and the agent then saw
 // the change (deploy/test/failures/security-rows.mjs runs them from this file). A name goes into
 // a command only as names.js allows; otherwise the step stays words.
-import { isPlain, portOf, quoted, quotedAll } from './names.js';
+import {
+  isPlain,
+  portOf,
+  quoted,
+  quotedAddress,
+  quotedAll,
+  quotedPath,
+  quotedPattern,
+} from './names.js';
 
 /** The word for a machine of a side, as a phrase. */
 const MACHINE = { servers: { key: 'machine.servers' }, kubernetes: { key: 'machine.kubernetes' } };
@@ -133,9 +141,183 @@ function closeNow(port, side) {
   return `sudo iptables ${rule} && sudo ip6tables ${rule}`;
 }
 
+// ---------------------------------------------------------------- a program that isn't yours
+
+/** Kills what `list` prints as /proc/<number>/exe; the page never shows a process's number. */
+const endAll = (list) => `${list} | cut -d/ -f3 | xargs -r sudo kill -9`;
+const running = (...patterns) =>
+  `sudo find /proc -maxdepth 2 -name exe \\( ${patterns.join(' -o ')} \\)`;
+/** Folders of the system: what runs from there is often shared (perl, sh), so not by its file. */
+const SHARED = /^\/(usr\/)?(s?bin|lib(exec|32|64|x32)?)\//;
+
+/** What ends every run of a program, by its file; null when words have to do. */
+function endProgram(f) {
+  // Copies of a container runtime are in memory for a moment only.
+  if (!f.path) return endAll(running("-lname '/memfd:*' ! -lname '/memfd:runc*'"));
+  const file = SHARED.test(f.path) ? null : quotedPattern(f.path);
+  return file && endAll(running(`-lname ${file}`, `-lname ${file.slice(0, -1)} (deleted)'`));
+}
+
+/** Programs that call themselves one of the kernel's threads, which are all the children of 2. */
+const FALSE_NAMES =
+  "ps -eo pid=,ppid=,comm=,args= | awk '$1 != 2 && $2 != 2 && /(\\[| )(kworker|ksoftirqd|kswapd|kthreadd|migration|rcu_|jbd2|kauditd|khugepaged)/'";
+
+const inPod = (f) => f.namespace !== undefined;
+/** `kubectl -n ns` with the pod's name; null when one of them may not stand in a command. */
+const podOf = (f) =>
+  isPlain(f.namespace) && isPlain(f.pod)
+    ? { on: `kubectl -n ${quoted(f.namespace)}`, pod: quoted(f.pod) }
+    : null;
+
+/** What shows the program, or the pod or container it is in. */
+function programLook(f) {
+  if (inPod(f)) {
+    const p = podOf(f);
+    return kubectl('program_pod', null, p && `${p.on} get pod ${p.pod} -o wide`);
+  }
+  if (f.kind === 'container') {
+    const name = quoted(f.name);
+    return step('program_container', null, name && `sudo docker top ${name}`);
+  }
+  const file = quotedPath(f.path);
+  return step('program_file', null, file && `sudo ls -l --time-style=full-iso ${file}`);
+}
+
+/** Saves a pod's log and deletes the pod; what it belongs to starts another one from its image. */
+const podOut = (key, f) => {
+  const p = podOf(f);
+  return kubectl(
+    key,
+    null,
+    p && `${p.on} logs ${p.pod} --all-containers > '${f.pod}.log' && ${p.on} delete pod ${p.pod}`,
+  );
+};
+
+/** What stops it. In a pod that is a new pod; anywhere else the program alone. */
+function programStop(f) {
+  if (inPod(f)) return podOut('program_stop_pod', f);
+  const cmd = endProgram(f);
+  if (cmd) return step(f.path ? 'program_stop' : 'program_stop_memory', null, cmd);
+  const name = f.kind === 'container' && quoted(f.name);
+  return name
+    ? step('program_stop_container', null, `sudo docker restart ${name}`)
+    : step('program_stop_words', { path: f.path });
+}
+
+/** Ends a shell by the connection it is tied to. */
+function shellEnd(f) {
+  if (inPod(f)) return podOut('program_stop_pod', f);
+  const name = f.kind === 'container' && quoted(f.name);
+  if (f.kind === 'container')
+    return step('program_stop_container', null, name && `sudo docker restart ${name}`);
+  const addr = quotedAddress(f.tied?.addr);
+  return step(
+    'shell_end',
+    { addr: f.tied?.addr ?? '' },
+    addr &&
+      `sudo ss -Htnp dst ${addr} | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | xargs -r sudo kill -9`,
+  );
+}
+
+/** What an application wrote in the minutes around a moment. */
+function appLog(f) {
+  const at = Date.parse(f.at ?? f.since ?? '');
+  const time = (minutes) => new Date(at + minutes * 60_000).toISOString().slice(0, 19);
+  const name = quoted(f.name);
+  const known = Number.isFinite(at);
+  if (inPod(f)) {
+    const p = podOf(f);
+    return kubectl(
+      'app_log',
+      { name: f.name },
+      p && known && `${p.on} logs ${p.pod} --all-containers --since-time='${time(-5)}Z'`,
+    );
+  }
+  const cmds = {
+    service: `sudo journalctl -u ${name} --since '${known ? time(-5).replace('T', ' ') : ''} UTC'`,
+    container: `sudo docker logs --since '${known ? time(-5) : ''}Z' ${name}`,
+  };
+  return step('app_log', { name: f.name ?? '' }, name && known && cmds[f.kind]);
+}
+
+/** Freezes a container: what is in it stands still, and the traces stay. */
+const freeze = (key, f) => {
+  const name = quoted(f.name);
+  return step(key, null, name && `sudo docker pause ${name}`);
+};
+
+/** The steps of a program nobody knows: look, stop, and after a break-in more than that. */
+const strange = (f, side, level) => [
+  programLook(f),
+  programStop(f),
+  ...(level === 'break-in' ? [leftBehind(side)] : []),
+];
+
+/** What Egress shows of it. */
+const onEgress = () => [step('net_look'), step('net_expected')];
+
 const FIXES = {
+  run_from_tmp: strange,
+  run_deleted: strange,
+  run_memory_only: (f, side, level) => strange(f, side, level).slice(inPod(f) ? 0 : 1),
+  mining: strange,
+  mining_pool: strange,
+  attacking_others: strange,
+  tor: strange,
+  exec_not_in_image: (f, side, level) => [
+    programLook(f),
+    programStop(f),
+    ...(level === 'break-in' ? [leftBehind(side)] : [step('program_image')]),
+  ],
+  fake_kernel_name: (f, side) => [
+    ...(inPod(f)
+      ? [programLook(f), programStop(f)]
+      : [
+          step('fake_look', null, FALSE_NAMES),
+          step('fake_stop', null, `${FALSE_NAMES} | awk '{print $1}' | xargs -r sudo kill -9`),
+        ]),
+    leftBehind(side),
+  ],
+  process_hidden: (_f, side) => [
+    step('hidden_look', null, "grep -E ' /proc/[0-9]+ ' /proc/mounts"),
+    step('hidden_trust', { machine: MACHINE[side] }),
+  ],
+  server_shell: (f) => [appLog(f), step('app_hole')],
+  reverse_shell: (f, side, level) => [
+    shellEnd(f),
+    ...(level === 'break-in' ? [step('app_hole_after'), leftBehind(side)] : []),
+  ],
+  container_shell(f, side) {
+    if (!f.used) return [step(side === 'servers' ? 'shell_docker' : 'shell_kubectl')];
+    const port = portOf(f.from?.port);
+    return [
+      step('door_now', { port: f.from?.port ?? 0 }, port && closeNow(port, side)),
+      programStop(f),
+      leftBehind(side),
+    ];
+  },
+  scan_tool: (f) => [step('scan_who'), programStop(f)],
+  secrets_read(f, side) {
+    const key = ['shadow', 'ssh-key', 'cloud', 'kube', 'token'].includes(f.file) ? f.file : 'other';
+    return [programLook(f), step(`read_${key.replace('-', '_')}`, { machine: MACHINE[side] })];
+  },
+  logs_wiped: () => FIXES.login_log_emptied(),
+  raw_ip: onEgress,
+  large_upload: onEgress,
+  database_calls_out: onEgress,
+  cloud_keys: () => [step('cloud_off')],
+  container_escape: (f, side) => [
+    ...(inPod(f) ? [podOut('program_stop_pod', f)] : [freeze('freeze', f)]),
+    leftBehind(side),
+  ],
   docker_api_open(f, side) {
     const port = portOf(f.port);
+    if (f.used)
+      return [
+        freeze('freeze_theirs', f),
+        step('door_now', { port: f.port }, port && closeNow(port, side)),
+        leftBehind(side),
+      ];
     return [
       step('docker_block', null, port && closeNow(port, side)),
       ...whoThen(f, side),
@@ -572,7 +754,7 @@ const FIXES = {
   },
 };
 
-/** The steps of one finding (its `code` and `facts`) on a side. */
+/** The steps of one finding (its `code`, `facts` and `level`) on a side. */
 export function stepsOf(finding, side) {
-  return FIXES[finding.code]?.(finding.facts, side) ?? [];
+  return FIXES[finding.code]?.(finding.facts, side, finding.level) ?? [];
 }

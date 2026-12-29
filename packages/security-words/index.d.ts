@@ -2,7 +2,8 @@
 // Types of index.js (plain JavaScript, so the backend's image runs it as it is).
 
 export type SecuritySide = 'servers' | 'kubernetes';
-export type SecurityArea = 'ports' | 'logins' | 'changes' | 'containers' | 'updates';
+export type SecurityArea =
+  'ports' | 'logins' | 'programs' | 'changes' | 'network' | 'containers' | 'updates';
 export type SecurityLevel = 'break-in' | 'odd' | 'fix';
 export type SecurityCode =
   | 'docker_api_open'
@@ -26,6 +27,19 @@ export type SecurityCode =
   | 'ssh_key_new'
   | 'user_new'
   | 'user_admin'
+  | 'run_from_tmp'
+  | 'run_deleted'
+  | 'run_memory_only'
+  | 'mining'
+  | 'server_shell'
+  | 'fake_kernel_name'
+  | 'reverse_shell'
+  | 'exec_not_in_image'
+  | 'container_shell'
+  | 'scan_tool'
+  | 'process_hidden'
+  | 'secrets_read'
+  | 'logs_wiped'
   | 'cron_downloads'
   | 'service_new'
   | 'ld_preload'
@@ -36,6 +50,13 @@ export type SecurityCode =
   | 'login_log_emptied'
   | 'security_service_stopped'
   | 'dns_changed'
+  | 'mining_pool'
+  | 'tor'
+  | 'raw_ip'
+  | 'large_upload'
+  | 'attacking_others'
+  | 'database_calls_out'
+  | 'cloud_keys'
   | 'container_privileged'
   | 'container_docker_socket'
   | 'container_host_disk'
@@ -43,6 +64,7 @@ export type SecurityCode =
   | 'cluster_admin_new'
   | 'image_unknown_source'
   | 'pod_host_network'
+  | 'container_escape'
   | 'kernel_exploited'
   | 'package_exploited'
   | 'reboot_pending'
@@ -62,6 +84,10 @@ export declare function answerOf(finding: {
   level: string;
 }): 'ours' | 'purpose' | null;
 export declare const CHECKS: Record<SecurityCode, SecurityCheck>;
+/** What a program did once: it stays until somebody answers, 7 days at most. */
+export declare const DEEDS: SecurityCode[];
+/** Whether "It wasn't us, and it's dealt with" can be said of a check's findings. */
+export declare function canBeDone(code: string): boolean;
 /** The checks of one side, in the page's order; of one area with `area`. */
 export declare function checksOf(side: SecuritySide, area?: SecurityArea): SecurityCode[];
 
@@ -117,14 +143,18 @@ export declare function toFix(
   rows: { area: SecurityArea }[],
 ): Partial<Record<SecurityArea, number>>;
 /** The row a finding belongs to. */
-export declare function rowId(finding: { code: string; facts: SecurityFacts }): string;
+export declare function rowId(finding: {
+  code: string;
+  level?: string;
+  facts: SecurityFacts;
+}): string;
 export declare function byUrgency(
   a: { id: string; level: string },
   b: { id: string; level: string },
 ): number;
 /** The steps of one finding. */
 export declare function stepsOf(
-  finding: { code: string; facts: SecurityFacts },
+  finding: { code: string; level?: string; facts: SecurityFacts },
   side: SecuritySide,
 ): { text: Phrase; cmd?: string; where?: string }[];
 /** "a", "a and b", "a, b and c", "a, b and 4 more". */
@@ -139,6 +169,11 @@ export declare function isPlain(name: unknown): name is string;
 /** The name in quotes; null when it may not stand in a command. */
 export declare function quoted(name: unknown): string | null;
 export declare function quotedAll(names: string[] | null | undefined): string | null;
+/** A file's path in quotes; null when it may not stand in a command. */
+export declare function quotedPath(path: unknown): string | null;
+/** The same as a pattern of `find`, for whoever's home it is in. */
+export declare function quotedPattern(path: unknown): string | null;
+export declare function quotedAddress(address: unknown): string | null;
 export declare function portOf(n: unknown): number | null;
 
 type Tree = { [key: string]: string | Tree };

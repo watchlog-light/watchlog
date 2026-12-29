@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-
-// Cloud's lists, rebuilt once a day (ADR-351): the public sources are read again, checked against
-// the last ones and stored for every organisation. A build that fails or doesn't look right
+// Cloud's lists, rebuilt once a day (ADR-351, ADR-356): the public sources are read again, checked
+// against the last ones and stored for every organisation. A build that fails or doesn't look right
 // changes nothing: the last lists stay. Elsewhere the release's own files are used.
 import type { Database } from '../../../db/index.js';
 import { buildChecked } from './build.js';
 import { httpGet } from './fetch.js';
-import { readLists } from './files.js';
+import { readLists, readNetwork, readPools } from './files.js';
+import { networkChecked, type Network } from './network.js';
 import type { Get } from './sources.js';
 import type { Lists } from './types.js';
 
@@ -14,33 +14,51 @@ import type { Lists } from './types.js';
 export const LISTS_EVERY_MS = 3 * 3_600_000;
 const A_DAY_MS = 23 * 3_600_000;
 
-export async function refreshLists(
-  deps: { systemDb: Database; log: { warn(o: object, m: string): void }; get?: Get },
+interface Deps {
+  systemDb: Database;
+  log: { warn(o: object, m: string): void };
+  get?: Get;
+}
+
+/** Rebuilds what is a day old; whether anything new was stored. */
+export async function refreshLists(deps: Deps, nowMs: number): Promise<boolean> {
+  const get = deps.get ?? httpGet();
+  const network = (last?: Network) => networkChecked(get, readPools(), last);
+  // One after the other, and one that fails doesn't keep the other from being read.
+  const holes = await refresh<Lists>(deps, nowMs, 'lists', readLists, (l) => buildChecked(get, l));
+  const tor = await refresh<Network>(deps, nowMs, 'network', readNetwork, network);
+  return holes || tor;
+}
+
+async function refresh<T extends { date: string }>(
+  { systemDb, log }: Deps,
   nowMs: number,
+  name: 'lists' | 'network',
+  files: () => T | undefined,
+  build: (last?: T) => Promise<T>,
 ): Promise<boolean> {
-  const row = await deps.systemDb
+  const row = await systemDb
     .selectFrom('security_lists')
     .selectAll()
-    .where('name', '=', 'lists')
+    .where('name', '=', name)
     .executeTakeFirst();
   if (row && nowMs - row.built_at.getTime() < A_DAY_MS) return false;
-  const own = readLists();
-  const stored = row?.body as Lists | undefined;
-  const last = stored && (!own || stored.date > own.date) ? stored : own;
-  let next: Lists;
+  const own = files();
+  const stored = row?.body as T | undefined;
+  let next: T;
   try {
-    next = await buildChecked(deps.get ?? httpGet(), last);
+    next = await build(stored && (!own || stored.date > own.date) ? stored : own);
   } catch (err) {
-    deps.log.warn(
-      { err: (err as Error).message.slice(0, 300) },
-      'the lists of known holes were not rebuilt; the last ones stay',
+    log.warn(
+      { list: name, err: (err as Error).message.slice(0, 300) },
+      'a list from outside was not rebuilt; the last one stays',
     );
     return false;
   }
   const values = { body: JSON.stringify(next), built_at: new Date(nowMs) };
-  await deps.systemDb
+  await systemDb
     .insertInto('security_lists')
-    .values({ name: 'lists', ...values })
+    .values({ name, ...values })
     .onConflict((oc) => oc.column('name').doUpdateSet(values))
     .execute();
   return true;

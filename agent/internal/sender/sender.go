@@ -420,8 +420,8 @@ func (o Outcome) String() string {
 	return fmt.Sprintf("outcome(%d)", int(o))
 }
 
-// Get fetches a small JSON document from the backend (a fleet's process-group rules): the
-// status, the body (at most 256 KiB) and its ETag. A matching etag answers 304, no body.
+// Get fetches a JSON document from the backend (a fleet's process-group rules, a list): the
+// status, the body (at most 1 MiB) and its ETag. A matching etag answers 304, no body.
 func (s *Sender) Get(ctx context.Context, url, etag string) (int, []byte, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -440,6 +440,6 @@ func (s *Sender) Get(ctx context.Context, url, etag string) (int, []byte, string
 		return 0, nil, "", redactErr(err, s.cfg.Token)
 	}
 	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 256<<10))
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	return res.StatusCode, body, res.Header.Get("ETag"), err
 }

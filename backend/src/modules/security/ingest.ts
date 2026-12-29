@@ -115,8 +115,10 @@ export async function storeTries(
 
 /** Turned on again: what was learned before starts anew with this report. */
 const wasOff = sql`security_reports.report->>'off' = 'true'`;
+/** The agent saw what runs, with the kernel's help or once a minute without. */
+const SAW_PROGRAMS = new Set(['ok', 'swept', 'started']);
 /** When a part was looked at first. */
-const firstTime = (column: 'logins_at' | 'changes_at') =>
+const firstTime = (column: 'logins_at' | 'changes_at' | 'programs_at') =>
   sql<Date | null>`CASE WHEN ${wasOff} THEN excluded.${sql.ref(column)}
     ELSE COALESCE(security_reports.${sql.ref(column)}, excluded.${sql.ref(column)}) END`;
 
@@ -142,6 +144,7 @@ async function store(
       received_at: now,
       logins_at: looked.logins === 'ok' ? now : null,
       changes_at: looked.users || looked.cronjobs ? now : null,
+      programs_at: SAW_PROGRAMS.has(looked.programs ?? '') ? now : null,
     })
     .onConflict((oc) =>
       oc.columns(['cluster_id', 'node']).doUpdateSet((eb) => ({
@@ -150,29 +153,41 @@ async function store(
         first_at: sql<Date>`CASE WHEN ${wasOff} THEN excluded.first_at ELSE security_reports.first_at END`,
         logins_at: firstTime('logins_at'),
         changes_at: firstTime('changes_at'),
+        programs_at: firstTime('programs_at'),
         received_at: eb.ref('excluded.received_at'),
       })),
     )
     .execute();
 }
 
+/** A list as its answer: the text and what names this version of it. */
+const answers = new WeakMap<object, { body: string; tag: string }>();
+function answerOf(list: object) {
+  let a = answers.get(list);
+  if (!a) {
+    const body = JSON.stringify(list);
+    a = { body, tag: createHash('sha256').update(body).digest('hex').slice(0, 16) };
+    answers.set(list, a);
+  }
+  return a;
+}
+
 /**
  * `GET /ingest/v1/security-list?os=&version=`: the fixed versions of packages with holes
- * attackers use, for one distribution release; the agent compares on its machine, so what is
- * installed there is never sent. 404 when there is no list for that release.
+ * attackers use, for one Linux; `?kind=network`: what programs shouldn't talk to. The agent
+ * compares on its machine, so what is installed or looked up there is never sent. 404 when there
+ * is no list.
  */
 export function registerSecurityListIngest(app: FastifyInstance, lists: ListsSource): void {
-  app.get<{ Querystring: { os: string; version: string } }>(
+  const text = Type.Optional(Type.String({ maxLength: 64 }));
+  app.get<{ Querystring: { kind?: string; os?: string; version?: string } }>(
     '/security-list',
     {
       schema: {
-        summary: 'Fixed versions of the packages with holes attackers use, for the agents',
+        summary: 'What agents compare with on their machine: fixed versions, pools and Tor',
         tags: ['ingest'],
         hide: true,
-        querystring: Type.Object({
-          os: Type.String({ maxLength: 64 }),
-          version: Type.String({ maxLength: 64 }),
-        }),
+        querystring: Type.Object({ kind: text, os: text, version: text }),
         response: {
           200: Type.Unknown(),
           304: Type.Null(),
@@ -183,14 +198,19 @@ export function registerSecurityListIngest(app: FastifyInstance, lists: ListsSou
       },
     },
     async (request, reply) => {
-      const all = await lists.current();
-      const body = all && agentList(all, request.query.os, request.query.version);
-      if (!body) return reply.code(404).send(null);
-      const tag = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16);
+      const { kind, os = '', version = '' } = request.query;
+      let list: object | null | undefined;
+      if (kind === 'network') list = await lists.network();
+      else if (kind === undefined) {
+        const all = await lists.current();
+        list = all && agentList(all, os, version);
+      }
+      if (!list) return reply.code(404).send(null);
+      const { body, tag } = answerOf(list);
       const known = (request.headers['if-none-match'] ?? '').replace(/^W\/|"/g, '');
       reply.header('etag', `"${tag}"`).header('cache-control', 'no-store');
       if (known === tag) return reply.code(304).send(null);
-      return reply.send(body);
+      return reply.type('application/json; charset=utf-8').send(body);
     },
   );
 }

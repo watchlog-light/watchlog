@@ -5,6 +5,66 @@ import { CHECKS } from '../index.js';
 
 const PRINT = 'SHA256:K+6EEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g';
 
+const OUT = '198.51.100.9';
+/** What programs do and whom they talk to, in every kind of place, as a break-in and as odd. */
+function programs(side, node, name, since) {
+  const box = { node, kind: 'container', name, project: name };
+  const pod = { node, kind: 'Deployment', name, namespace: name, pod: name, container: name };
+  const places =
+    side === 'servers'
+      ? [box, { node, kind: 'service', name: `${name}.service` }, { node, kind: 'login' }]
+      : [pod, { node, kind: 'service', name: `${name}.service` }, { node, kind: 'system' }];
+  const to = [
+    { addr: OUT, port: 4444, open: true, at: since },
+    { addr: OUT, port: 3333, what: 'pool', name: 'pool.example', at: since },
+    { addr: OUT, port: 9001, what: 'tor', at: since },
+  ];
+  const both = (code, facts) =>
+    places.flatMap((place) =>
+      ['break-in', 'odd'].map((level) => ({ code, level, facts: { ...place, since, ...facts } })),
+    );
+  const its = { path: `/tmp/${name}`, to, signs: ['dot'], by: 'php-fpm8.3', at: since };
+  const home = { ...its, path: `/home/***/${name}` };
+  const shared = { ...its, path: '/usr/bin/perl', ended: since };
+  const files = ['shadow', 'ssh-key', 'cloud', 'kube', 'token', 'x'];
+  const egress = { destination: 'files.example', port: 443, since, n: 9, bytes: 734_003_200 };
+  return [
+    ...['run_from_tmp', 'run_deleted', 'exec_not_in_image', 'tor'].flatMap((c) => both(c, its)),
+    ...both('run_from_tmp', { ...its, signs: ['shell'] }),
+    ...both('run_from_tmp', { ...home, before: true, to: [] }),
+    ...both('run_memory_only', { ...its, path: '' }),
+    ...[
+      ['pool', 'hot'],
+      ['pool', 'miner'],
+      ['miner', 'hot'],
+    ].flatMap((signs) => both('mining', { ...its, signs, hot: true })),
+    ...both('mining_pool', its),
+    ...both('fake_kernel_name', shared),
+    ...both('process_hidden', shared),
+    ...both('server_shell', { ...its, path: '/usr/bin/dash' }),
+    ...both('reverse_shell', { ...shared, tied: { addr: OUT, port: 4444 } }),
+    ...both('reverse_shell', { ...its, tied: { addr: OUT, port: 4444, in: true } }),
+    ...both('container_shell', its),
+    ...both('container_shell', { ...its, used: true, from: { addr: OUT, port: 10250 } }),
+    ...both('scan_tool', shared),
+    ...files.flatMap((file) => both('secrets_read', { ...its, file })),
+    ...['wtmp', 'journal'].flatMap((file) => both('logs_wiped', { ...its, file })),
+    ...both('attacking_others', { ...its, port: 22, n: 80 }),
+    ...both('cloud_keys', its),
+    ...both('container_escape', its),
+    ...['raw_ip', 'large_upload', 'database_calls_out'].flatMap((code) => [
+      ...both(code, egress),
+      // A Compose service is on no one server.
+      { code, level: 'odd', facts: { kind: 'container', name, project: name, ...egress } },
+    ]),
+    {
+      code: 'docker_api_open',
+      level: 'break-in',
+      facts: { ...box, port: 2375, addr: OUT, since, used: true },
+    },
+  ];
+}
+
 /** Findings with every fact a check can have, one of each kind it makes, on a side. */
 export function samples(side, name) {
   const node = side === 'servers' ? name : 'node-1';
@@ -212,6 +272,7 @@ export function samples(side, name) {
         pro: false,
       }),
     ]),
+    ...programs(side, node, name, since),
     on('reboot_pending', { node, reason: 'kernel', os: 'ubuntu' }),
     on('os_end_of_life', { node, id: 'ubuntu', name: 'Ubuntu 20.04', ended: '2025-05-31' }),
     on('os_end_of_life', { node, id: 'rhel', name: 'Red Hat 7', ended: '2024-06-30', paid: true }),

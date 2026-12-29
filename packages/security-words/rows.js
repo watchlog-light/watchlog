@@ -25,6 +25,10 @@ export function rowId(f) {
     return `cron_downloads:${['runs', 'temp'].includes(f.facts.how) ? f.facts.how : 'saves'}`;
   if (f.code === 'system_file_replaced')
     return `system_file_replaced:${f.facts.before ? 'before' : 'now'}`;
+  // Somebody did come in by it, from outside.
+  if ((f.code === 'docker_api_open' || f.code === 'container_shell') && f.facts.used)
+    return `${f.code}:used`;
+  if (f.code === 'reverse_shell' && f.level !== 'break-in') return 'reverse_shell:inside';
   return f.code;
 }
 
@@ -66,14 +70,22 @@ export function kindKey(kind) {
 function nameOf(f) {
   const app = f.code === 'admin_page_open' && kindKey(f.facts.app);
   if (app) return p(app);
-  if (f.code === 'login_log_emptied') return LOGS[f.facts.file] ?? p('log.journal');
+  if (f.code === 'login_log_emptied') return logOf(f.facts.file);
+  if (f.code === 'server_shell') return inside(f, 'shell', { by: f.facts.by ?? '' });
+  if (ITS_PLACE.has(f.code)) return f.facts.name ?? f.facts.node ?? '';
+  if (Object.hasOwn(f.facts, 'path'))
+    return inside(f, 'program', { path: f.facts.path || p('program.memory') });
   return f.facts.name ?? f.facts.user ?? f.facts.file ?? '';
 }
-const LOGS = {
-  wtmp: '/var/log/wtmp',
-  'auth.log': '/var/log/auth.log',
-  secure: '/var/log/secure',
-};
+/** Findings about the container or workload, whatever ran in it. */
+const ITS_PLACE = new Set(['container_shell', 'cloud_keys', 'container_escape', 'docker_api_open']);
+/** "/tmp/.x in relaxed_noyce"; the program alone where its place has no name. */
+const inside = (f, key, values) =>
+  f.facts.name ? p(`on.${key}`, { ...values, name: f.facts.name }) : Object.values(values)[0];
+const logOf = (file) =>
+  /^[a-z][a-z.]{2,15}$/.test(file ?? '') && file !== 'journal'
+    ? `/var/log/${file}`
+    : p('log.journal');
 
 /**
  * "worker on web-1", "api and web in the namespace shop", "4 containers on 2 servers"; `things`
@@ -161,8 +173,141 @@ const prints = (findings) => unique(findings.map((f) => f.facts.print)).length;
 const subjects = (findings) =>
   unique(findings.flatMap((f) => (f.facts.subjects ?? []).map((s) => s.name)));
 
+/** The other side of a program's connection: of one kind, else the first one of the internet. */
+const peer = (f, what) => {
+  const to = f.facts.to ?? [];
+  return (what ? to.find((t) => t.what === what) : (to.find((t) => t.open) ?? to[0])) ?? {};
+};
+/** The pool by the list's own name, else its address. */
+const poolOf = (f) => peer(f, 'pool').name ?? peer(f, 'pool').addr ?? '';
+/** 734003200 -> "700 MB". */
+const sizeOf = (bytes) => {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log2(Math.max(bytes, 1)) / 10), units.length - 1);
+  const n = bytes / 1024 ** i;
+  return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+};
+/**
+ * The line of programs: where they are, and of one of them what `about` says; many are asked
+ * about together. What is a break-in isn't asked about.
+ */
+const programs = (about) => (findings, ctx) => {
+  const [f] = findings;
+  const one = findings.length === 1 && about(f, ctx);
+  const ask = findings.every((x) => x.level !== 'break-in');
+  return some(
+    onThings(findings, ctx, 'programs'),
+    one || (findings.length === 1 || !ask ? null : p('line.are_yours')),
+  );
+};
+/** 23, 24 and 30: what it talks to is why it is a break-in. */
+const strangeProgram = programs((f) => {
+  const { addr } = peer(f);
+  const since = at(f.facts.since);
+  if (f.facts.before) return p('line.before', { n: 1 });
+  if (f.level !== 'break-in') return p('line.since', { since });
+  if (!addr) return p('line.since_only', { since });
+  return (f.facts.signs ?? []).includes('shell')
+    ? p('line.talks_shell', { addr })
+    : p('line.talks', { addr, since });
+});
+const happened = programs((f) => p('line.happened', { since: at(f.facts.at) }));
+/** What Egress counted: one with where it goes, many together. */
+const talks = (key, more) => (findings, ctx) => {
+  const f = findings[0].facts;
+  return [
+    findings.every((x) => x.facts.node || x.facts.namespace)
+      ? onThings(findings, ctx, 'services')
+      : p('on.names_only', { names: listOf(unique(findings.map((x) => x.facts.name ?? ''))) }),
+    findings.length === 1
+      ? p(`line.${key}`, { addr: f.destination, port: f.port, since: at(f.since), ...more(f) })
+      : p('line.are_yours'),
+  ];
+};
+const MINES = {
+  'hot,pool': 'mines_pool_hot',
+  'miner,pool': 'mines_pool_name',
+  'hot,miner': 'mines_name_hot',
+};
+
 const LINES = {
+  run_from_tmp: strangeProgram,
+  run_deleted: strangeProgram,
+  exec_not_in_image: strangeProgram,
+  run_memory_only: programs((f) =>
+    p(f.level === 'break-in' ? 'line.since_only' : 'line.since', { since: at(f.facts.since) }),
+  ),
+  mining: programs((f) => {
+    const signs = [...(f.facts.signs ?? [])].sort();
+    const key = MINES[signs.join()] ?? 'mines_pool_hot';
+    return p(`line.${key}`, { pool: poolOf(f) });
+  }),
+  mining_pool: programs((f) => {
+    const { port = 0, at: since } = peer(f, 'pool');
+    return p('line.pool', { pool: poolOf(f), port, since: at(since ?? f.facts.since) });
+  }),
+  fake_kernel_name: programs(() => p('line.fake')),
+  process_hidden: programs(() => p('line.hidden')),
+  tor: programs((f) => p('line.since', { since: at(peer(f, 'tor').at ?? f.facts.since) })),
+  server_shell: happened,
+  scan_tool: happened,
+  container_shell(findings, ctx) {
+    const f = findings[0].facts;
+    const where = onThings(findings, ctx, 'containers');
+    if (findings.length > 1) return some(where, f.used ? null : p('line.are_yours'));
+    return [
+      where,
+      f.used
+        ? p('line.through', { addr: f.from?.addr ?? '', port: f.from?.port ?? 0, since: at(f.at) })
+        : p('line.happened', { since: at(f.at) }),
+    ];
+  },
+  reverse_shell: programs((f) => {
+    const values = { addr: f.facts.tied?.addr ?? '', since: at(f.facts.at) };
+    if (f.level !== 'break-in') return p('line.tied_yours', values);
+    return p(f.facts.ended ? 'line.tied_over' : 'line.tied', values);
+  }),
+  secrets_read: programs((f, ctx) => {
+    const key = Object.hasOwn(SECURITY_WORDS.secret, f.facts.file) ? f.facts.file : 'other';
+    const what =
+      key === 'shadow' ? p('secret.shadow', { machine: machine(ctx) }) : p(`secret.${key}`);
+    return p('line.read', { what, since: at(f.facts.at) });
+  }),
+  logs_wiped: programs((f) =>
+    p('line.wiped', { file: logOf(f.facts.file), since: at(f.facts.at) }),
+  ),
+  attacking_others: programs((f) =>
+    p('line.attacks', {
+      n: f.facts.n ?? 0,
+      tries: written(f.facts.n ?? 0),
+      port: f.facts.port ?? 0,
+    }),
+  ),
+  raw_ip: talks('talks_yours', () => ({})),
+  database_calls_out: talks('talks_yours', () => ({})),
+  large_upload: talks('sent', (f) => ({ size: sizeOf(f.bytes ?? 0) })),
+  cloud_keys: (findings, ctx) => [
+    onThings(findings, ctx, 'containers'),
+    p(findings.length === 1 ? 'line.never_before' : 'line.are_yours'),
+  ],
+  container_escape(findings, ctx) {
+    const f = findings[0];
+    const values = { machine: machine(ctx), since: at(f.facts.at) };
+    const key = f.level === 'break-in' ? 'stepped_out' : 'stepped_out_yours';
+    return some(
+      onThings(findings, ctx, 'containers'),
+      findings.length === 1 && p(`line.${key}`, values),
+    );
+  },
   docker_api_open(findings, ctx) {
+    if (findings[0].facts.used) {
+      const f = findings[0].facts;
+      return some(
+        onThings(findings, ctx, 'containers'),
+        findings.length === 1 &&
+          p('line.through', { addr: f.addr, port: f.port, since: at(f.since) }),
+      );
+    }
     const ports = unique(findings.map((f) => f.facts.port));
     const reached = findings.every((f) => f.facts.grade === 'reached');
     return ports.length === 1 && (reached || findings.every((f) => f.facts.grade === 'open'))

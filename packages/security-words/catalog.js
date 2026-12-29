@@ -3,8 +3,8 @@
 // finds is, and on which side it has a form. Every count anywhere (the page, the docs, MCP) is
 // computed from this list, never written by hand.
 
-/** The areas, in the page's order. Only the ones this version looks at. */
-export const AREAS = ['ports', 'logins', 'changes', 'containers', 'updates'];
+/** The areas, in the page's order. */
+export const AREAS = ['ports', 'logins', 'programs', 'changes', 'network', 'containers', 'updates'];
 
 /**
  * The checks. `level`: `break-in` is strong by itself, `odd` is new and may be yours, `fix` is
@@ -33,6 +33,19 @@ export const CHECKS = {
   ssh_key_new: { area: 'logins', level: 'odd', sides: ['servers', 'kubernetes'] },
   user_new: { area: 'logins', level: 'odd', sides: ['servers', 'kubernetes'] },
   user_admin: { area: 'logins', level: 'odd', sides: ['servers', 'kubernetes'] },
+  run_from_tmp: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  run_deleted: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  run_memory_only: { area: 'programs', level: 'break-in', sides: ['servers', 'kubernetes'] },
+  mining: { area: 'programs', level: 'break-in', sides: ['servers', 'kubernetes'] },
+  server_shell: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  fake_kernel_name: { area: 'programs', level: 'break-in', sides: ['servers', 'kubernetes'] },
+  reverse_shell: { area: 'programs', level: 'break-in', sides: ['servers', 'kubernetes'] },
+  exec_not_in_image: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  container_shell: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  scan_tool: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  process_hidden: { area: 'programs', level: 'break-in', sides: ['servers'] },
+  secrets_read: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
+  logs_wiped: { area: 'programs', level: 'odd', sides: ['servers', 'kubernetes'] },
   cron_downloads: { area: 'changes', level: 'odd', sides: ['servers', 'kubernetes'] },
   service_new: { area: 'changes', level: 'odd', sides: ['servers', 'kubernetes'] },
   ld_preload: { area: 'changes', level: 'break-in', sides: ['servers', 'kubernetes'] },
@@ -43,6 +56,13 @@ export const CHECKS = {
   login_log_emptied: { area: 'changes', level: 'odd', sides: ['servers', 'kubernetes'] },
   security_service_stopped: { area: 'changes', level: 'odd', sides: ['servers', 'kubernetes'] },
   dns_changed: { area: 'changes', level: 'odd', sides: ['servers', 'kubernetes'] },
+  mining_pool: { area: 'network', level: 'break-in', sides: ['servers', 'kubernetes'] },
+  tor: { area: 'network', level: 'odd', sides: ['servers', 'kubernetes'] },
+  raw_ip: { area: 'network', level: 'odd', sides: ['servers', 'kubernetes'] },
+  large_upload: { area: 'network', level: 'odd', sides: ['servers', 'kubernetes'] },
+  attacking_others: { area: 'network', level: 'break-in', sides: ['servers', 'kubernetes'] },
+  database_calls_out: { area: 'network', level: 'odd', sides: ['servers', 'kubernetes'] },
+  cloud_keys: { area: 'network', level: 'odd', sides: ['servers', 'kubernetes'] },
   container_privileged: { area: 'containers', level: 'fix', sides: ['servers', 'kubernetes'] },
   container_docker_socket: { area: 'containers', level: 'fix', sides: ['servers', 'kubernetes'] },
   container_host_disk: { area: 'containers', level: 'fix', sides: ['servers', 'kubernetes'] },
@@ -50,11 +70,31 @@ export const CHECKS = {
   cluster_admin_new: { area: 'containers', level: 'odd', sides: ['kubernetes'] },
   image_unknown_source: { area: 'containers', level: 'odd', sides: ['servers', 'kubernetes'] },
   pod_host_network: { area: 'containers', level: 'fix', sides: ['servers', 'kubernetes'] },
+  container_escape: { area: 'containers', level: 'break-in', sides: ['servers', 'kubernetes'] },
   kernel_exploited: { area: 'updates', level: 'fix', sides: ['servers', 'kubernetes'] },
   package_exploited: { area: 'updates', level: 'fix', sides: ['servers', 'kubernetes'] },
   reboot_pending: { area: 'updates', level: 'fix', sides: ['servers', 'kubernetes'] },
   os_end_of_life: { area: 'updates', level: 'fix', sides: ['servers', 'kubernetes'] },
 };
+
+/**
+ * What a program did once: it stays on the page for 7 days, or until somebody answers, though it
+ * may be over by the time anybody looks.
+ */
+export const DEEDS = [
+  'server_shell',
+  'reverse_shell',
+  'container_shell',
+  'scan_tool',
+  'secrets_read',
+  'logs_wiped',
+  'attacking_others',
+  'cloud_keys',
+  'container_escape',
+];
+
+/** Whether "It wasn't us, and it's dealt with" can be said: of what happened, not of what is. */
+export const canBeDone = (code) => code === 'login_after_guessing' || DEEDS.includes(code);
 
 /** The checks of one side, in the page's order; of one area with `area`. */
 export function checksOf(side, area) {
@@ -78,12 +118,30 @@ export function answerOf(finding) {
  * what is odd or open; then what gives somebody the whole machine, then data, then the rest.
  */
 const FIRST = [
+  'mining',
+  'mining_pool',
+  'attacking_others',
+  'reverse_shell',
+  'container_escape',
+  'docker_api_open:used',
+  'container_shell:used',
+  'run_memory_only',
+  'fake_kernel_name',
+  'process_hidden',
+  'run_from_tmp',
+  'run_deleted',
+  'exec_not_in_image',
   'login_after_guessing',
   'system_file_replaced:now',
   'ld_preload',
   'user_admin:root',
   'cron_downloads:runs',
   'cron_downloads:temp',
+  'logs_wiped',
+  'secrets_read',
+  'server_shell',
+  'tor',
+  'scan_tool',
   'docker_api_open',
   'cluster_admin_new:anyone',
   'redis_open',
@@ -95,6 +153,11 @@ const FIRST = [
   'kube_api_open',
   'admin_page_open',
   'login_log_emptied',
+  'large_upload',
+  'database_calls_out',
+  'raw_ip',
+  'cloud_keys',
+  'container_shell',
   'login_root',
   'login_new_network',
   'login_password_unusual',

@@ -41,7 +41,8 @@ export const lists = {
 } as unknown as Lists;
 
 export const web1: StoredReport = {
-  v: 2,
+  v: 3,
+  kept: 3,
   looked: {
     ports: 'ok',
     visits: 'ok',
@@ -65,6 +66,13 @@ export const web1: StoredReport = {
     log: 'ok',
     guards: 'ok',
     dns: 'ok',
+    programs: 'ok',
+    reads: 'ok',
+    wipes: 'ok',
+    escapes: 'ok',
+    pools: 'ok',
+    tor: 'ok',
+    hidden: 'ok',
   },
   public: 'card',
   ports: [
@@ -76,7 +84,8 @@ export const web1: StoredReport = {
   os: { id: 'ubuntu', version: '24.04', name: 'Ubuntu 24.04.5 LTS', kernel: '6.8.0-142-generic' },
 };
 export const node1: StoredReport = {
-  v: 2,
+  v: 3,
+  kept: 3,
   looked: {
     ports: 'ok',
     visits: 'ok',
@@ -100,6 +109,12 @@ export const node1: StoredReport = {
     log: 'ok',
     guards: 'ok',
     dns: 'ok',
+    programs: 'ok',
+    reads: 'ok',
+    wipes: 'ok',
+    escapes: 'ok',
+    pools: 'ok',
+    tor: 'ok',
   },
   public: 'card',
   ports: [{ port: 10250, bound: 'all', kind: 'kubelet' }],
@@ -140,6 +155,8 @@ export const machine = (report: StoredReport | null, over: Partial<Machine> = {}
   firstAt: ago(30),
   loginsAt: ago(30),
   changesAt: ago(30),
+  programsAt: ago(30),
+  flows: 'ok',
   tries: quiet,
   ...over,
 });
@@ -161,10 +178,13 @@ export const servers = (
   startedAt: ago(30),
   loginsAt: ago(30),
   changesAt: ago(30),
+  programsAt: ago(30),
   learningDays: 7,
   seen: new Map(),
   knownPlaces: new Set(),
   deployed: new Set(),
+  born: new Map(),
+  outward: { rawIp: [], uploads: [], databases: [] },
   expected: new Map(),
   open: new Map(),
   ...over,

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { sql } from 'kysely';
 import { expect } from 'vitest';
+import { ensureDefaultRules } from '../src/modules/alerts/rules.js';
 import { judgeCluster } from '../src/modules/security/task.js';
 import { listsSource } from '../src/modules/security/lists/current.js';
 import { DEFAULT_SYSTEM_NAMESPACES } from '../src/modules/settings/service.js';
@@ -67,6 +68,8 @@ export async function setup(
     .select(['id', 'org_id', 'kind'])
     .where('id', '=', id)
     .executeTakeFirstOrThrow();
+  // The worker makes them in its first round.
+  await ensureDefaultRules(db, cluster.org_id);
   const deps = {
     db,
     lists: listsSource(db),

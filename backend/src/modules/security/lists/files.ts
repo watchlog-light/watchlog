@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { Network, Pool } from './network.js';
 import type { Lists } from './types.js';
 
 const FOLDER = new URL('../../../../assets/security/', import.meta.url);
@@ -28,6 +29,36 @@ export function readLists(): Lists | undefined {
   return { ...(exploited as Pick<Lists, 'date' | 'count' | 'names'>), ...rest } as Lists;
 }
 
+/** Our own list of mining pools, kept by hand (its README says how). */
+export const readPools = (): string[] =>
+  (JSON.parse(readFileSync(path('pools.json'), 'utf8')) as Pool[]).flatMap((p) => p.hosts);
+
+/** The network list this release was made with; undefined when it is missing or was changed. */
+export function readNetwork(): Network | undefined {
+  if (!['checksums.json', 'pools.json', 'tor.json'].every((f) => existsSync(path(f))))
+    return undefined;
+  const sums = JSON.parse(readFileSync(path('checksums.json'), 'utf8')) as Record<string, string>;
+  const body = readFileSync(path('tor.json'), 'utf8');
+  if (sha256(body) !== sums['tor.json']) return undefined;
+  return { ...(JSON.parse(body) as Pick<Network, 'date' | 'relays'>), pools: readPools() };
+}
+
+export function writeNetwork({ date, relays }: Network) {
+  const body = `{\n  "date": ${JSON.stringify(date)},\n  "relays": [\n${relays
+    .map((r) => `    ${JSON.stringify(r)}`)
+    .join(',\n')}\n  ]\n}\n`;
+  writeFileSync(path('tor.json'), body);
+  writeSums({ 'tor.json': sha256(body) });
+}
+
+function writeSums(sums: Record<string, string>) {
+  const last = existsSync(path('checksums.json'))
+    ? (JSON.parse(readFileSync(path('checksums.json'), 'utf8')) as Record<string, string>)
+    : {};
+  const all = Object.entries({ ...last, ...sums }).sort(([a], [b]) => (a < b ? -1 : 1));
+  writeFileSync(path('checksums.json'), `${JSON.stringify(Object.fromEntries(all), null, 2)}\n`);
+}
+
 export function writeLists(l: Lists) {
   const parts: Record<File, unknown> = {
     exploited: { date: l.date, count: l.count, names: l.names },
@@ -42,7 +73,7 @@ export function writeLists(l: Lists) {
     writeFileSync(path(`${f}.json`), body);
     sums[`${f}.json`] = sha256(body);
   }
-  writeFileSync(path('checksums.json'), `${JSON.stringify(sums, null, 2)}\n`);
+  writeSums(sums);
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');

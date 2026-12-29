@@ -411,7 +411,7 @@ describe('the lists', () => {
     expect(Object.keys(res.json().packages).length).toBeGreaterThan(5);
     expect((await get('os=ubuntu&version=24.04', res.headers.etag as string)).statusCode).toBe(304);
     expect((await get('os=alpine&version=3.22')).statusCode).toBe(404);
-    expect((await get('os=ubuntu')).statusCode).toBe(400);
+    expect((await get('os=ubuntu')).statusCode).toBe(404);
     expect(
       (
         await ctx.app.inject({
@@ -431,7 +431,7 @@ describe('the lists', () => {
     };
     const now = Date.now();
     expect(await refreshLists({ systemDb: ctx.db, log, get: broken }, now)).toBe(false);
-    expect(warned).toHaveLength(1);
+    expect(warned).toHaveLength(2); // the holes' and Tor's
     const newer = { ...readLists()!, date: '2099-01-01' };
     await ctx.db
       .insertInto('security_lists')
@@ -441,7 +441,7 @@ describe('the lists', () => {
       expect(await refreshLists({ systemDb: ctx.db, log, get: broken }, now + 3_600_000)).toBe(
         false,
       );
-      expect(warned).toHaveLength(1); // not asked: a day hasn't passed
+      expect(warned).toHaveLength(3); // the holes not asked: a day hasn't passed
       expect((await listsSource(ctx.db).current())!.date).toBe('2099-01-01');
     } finally {
       await ctx.db.deleteFrom('security_lists').execute();

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the Security checks are given and what they give back (SPEC §4.20, ADR-348), and the
 // `Judge` that collects it: findings, what each check could and couldn't look at, and what was
-// seen. The checks themselves are in evaluate.ts (what is open), logins.ts (who gets in) and
-// changes.ts (what changed). All of it is pure: the time and everything known are its input.
+// seen. The checks themselves are in evaluate.ts (what is open), logins.ts (who gets in),
+// changes.ts (what changed), programs.ts (what runs) and network.ts (what it talks to). All of it
+// is pure: the time and everything known are its input.
 import {
   CHECKS,
   checksOf,
@@ -12,6 +13,7 @@ import {
   type SecurityLevel,
   type SecuritySide,
 } from '@watchlog/security-words';
+import { machineryNamespace } from './expected.js';
 import type { Lists } from './lists/types.js';
 import type { ClusterReport, MachineReport, Tries } from './report.js';
 
@@ -25,8 +27,11 @@ export const STALE_MS = 30 * 60_000;
 /** Who was turned away is sent when it changes, and again every hour. */
 export const TRIES_STALE_MS = 90 * 60_000;
 
-/** A report as stored: known fields only, without its source and node. */
-export type StoredReport = Omit<MachineReport, 'source' | 'node'>;
+/**
+ * A report as stored: known fields only, without its source and node. `kept` is the newest
+ * version of a report that the backend which stored it knew; none was stored before the third.
+ */
+export type StoredReport = Omit<MachineReport, 'source' | 'node'> & { kept?: number };
 export type StoredClusterReport = Omit<ClusterReport, 'source'>;
 export type StoredTries = Omit<Tries, 'source' | 'node'>;
 
@@ -39,9 +44,12 @@ export interface Machine {
   visited: ReadonlySet<number>;
   /** When Security first looked at it: its own learning starts there. */
   firstAt: Date;
-  /** When its logins, and what changes on it, were looked at first; null: not yet. */
+  /** When its logins, what changes on it and its programs were looked at first; null: not yet. */
   loginsAt: Date | null;
   changesAt: Date | null;
+  programsAt: Date | null;
+  /** Whether its agent counts the connections of what runs there, and their bytes. */
+  flows: 'ok' | 'no-bytes' | 'none';
   /** Who was turned away there; null when it hasn't said. */
   tries: StoredTries | null;
 }
@@ -71,6 +79,30 @@ export interface OpenFinding {
   firstSeen: Date;
 }
 
+/** Something that talks to the outside, as Egress names it. */
+export interface Talker {
+  /** The server; none for a workload of a cluster or a Compose service. */
+  node?: string;
+  kind: string;
+  name: string;
+  namespace?: string;
+  project?: string;
+  destination: string;
+  port: number;
+  /** When it began, or was seen first. */
+  since: Date;
+  /** Connections in ten minutes, or bytes in an hour. */
+  n?: number;
+}
+
+/** What Egress says that Security shows too (network.ts); `off`: its rule is turned off. */
+export interface Outward {
+  rawIp: Talker[] | 'off';
+  uploads: Talker[] | 'off';
+  /** Where databases began to connect to in the last days, their learning left out. */
+  databases: Talker[];
+}
+
 export interface Look {
   side: SecuritySide;
   now: Date;
@@ -87,9 +119,10 @@ export interface Look {
   lists: Lists | null;
   /** When Security first looked at this cluster (null: it never did), and how long it learns. */
   startedAt: Date | null;
-  /** The same of the logins and of what changes, which came later. */
+  /** The same of the logins, of what changes and of the programs, which came later. */
   loginsAt: Date | null;
   changesAt: Date | null;
+  programsAt: Date | null;
   learningDays: number;
   /** What was seen before, by `kind key`: when, and whether it counts as known. */
   seen: ReadonlyMap<string, { firstSeen: Date; known: boolean }>;
@@ -97,6 +130,9 @@ export interface Look {
   knownPlaces: ReadonlySet<string>;
   /** Workloads that were deployed in the last 10 minutes: `kind/namespace/name`, `Container/node/name`. */
   deployed: ReadonlySet<string>;
+  /** When a workload (`Deployment shop/api`) or a container (`container api`) was made first. */
+  born: ReadonlyMap<string, Date>;
+  outward: Outward;
   /** What an Owner or Admin said is theirs, or on purpose (security_expected.about), and when. */
   expected: ReadonlyMap<string, Date>;
   /** The findings that are open, by `code key`. */
@@ -112,9 +148,23 @@ export interface Found {
   about: string[];
 }
 
-/** What is remembered: ports, places of images, admins, CronJobs that download, and of logins the
- * account with its network, how it logs in, and the machines root was on. */
-export type SeenKind = 'port' | 'image' | 'admin' | 'cronjob' | 'login' | 'way' | 'root';
+/** What is remembered: ports, places of images, admins, CronJobs that download; of logins the
+ * account with its network, how it logs in, and the machines root was on; of programs where one
+ * runs that doesn't belong there and what it does (programs.ts), and who talks to a bare address
+ * or uploads much (network.ts). */
+export type SeenKind =
+  | 'port'
+  | 'image'
+  | 'admin'
+  | 'cronjob'
+  | 'login'
+  | 'way'
+  | 'root'
+  | 'program'
+  | 'does'
+  | 'before'
+  | 'wiped'
+  | 'talks';
 export interface SeenNow {
   kind: SeenKind;
   key: string;
@@ -319,13 +369,28 @@ export const partOf = (r: { looked?: Record<string, string> | null }, part: stri
 /** Reasons that don't keep a check from its answer. */
 export const usable = (why: string) => why === 'ok' || why === 'sampled';
 
-/** The version of the agents' reports that has the logins and what changed. */
+/** The version of the agents' reports that has the logins and what changed, and the programs'. */
 const WITH_LOGINS = 2;
-/** A part that came with 1.33.0: an older agent says nothing of it, which isn't "fine". */
+export const WITH_PROGRAMS = 3;
+/**
+ * A part that came later than Security itself: an older agent says nothing of it, which isn't
+ * "fine", and an older backend stored that the agent had looked but not what it saw.
+ */
 export const newerPart = (
-  r: { v: number; looked?: Record<string, string> | null },
+  r: { v: number; kept?: number; looked?: Record<string, string> | null },
   part: string,
-): string => r.looked?.[part] ?? (r.v < WITH_LOGINS ? 'old-agent' : 'waiting');
+  need = WITH_LOGINS,
+): string => {
+  if (r.v < need) return 'old-agent';
+  if ((r.kept ?? WITH_LOGINS) < need) return 'waiting';
+  return r.looked?.[part] ?? 'waiting';
+};
+/** Reasons that keep a check from a part of its answer only. */
+export const partial = (why: string) => why === 'partly' || why === 'started';
+
+/** Whether a namespace is the cluster's own machinery. */
+export const systemic = (look: Look, namespace: string) =>
+  look.systemNamespaces.has(namespace) || machineryNamespace(namespace);
 
 /** A moment as facts hold it. */
 export const iso = (unix: number) => new Date(unix * 1000).toISOString();

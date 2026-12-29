@@ -1007,10 +1007,25 @@ export interface SecurityFindings {
   facts: Json;
   first_seen: Timestamp;
   id: Generated<string>;
+  incident_id: string | null;
   key: string;
   last_seen: Timestamp;
   level: string;
   org_id: Generated<string>;
+}
+
+export interface SecurityIncidents {
+  began_at: Timestamp;
+  changed_at: Timestamp;
+  cluster_id: string;
+  ended_at: Timestamp | null;
+  how: string | null;
+  id: Generated<string>;
+  items: Json;
+  marks: Generated<Json>;
+  opened_at: Timestamp;
+  org_id: Generated<string>;
+  quiet_since: Timestamp | null;
 }
 
 export interface SecurityLists {
@@ -1026,6 +1041,7 @@ export interface SecurityReports {
   logins_at: Timestamp | null;
   node: string;
   org_id: Generated<string>;
+  programs_at: Timestamp | null;
   received_at: Timestamp;
   report: Json;
   visits: Generated<Json>;
@@ -1050,6 +1066,7 @@ export interface SecurityState {
   looked_at: Timestamp;
   machines: Generated<Json>;
   org_id: Generated<string>;
+  programs_at: Timestamp | null;
   started_at: Timestamp | null;
 }
 
@@ -1514,6 +1531,7 @@ export interface DB {
   served_routes: ServedRoutes;
   security_expected: SecurityExpected;
   security_findings: SecurityFindings;
+  security_incidents: SecurityIncidents;
   security_lists: SecurityLists;
   security_reports: SecurityReports;
   security_seen: SecuritySeen;

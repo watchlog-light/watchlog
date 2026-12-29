@@ -4,7 +4,7 @@
 // service, one open door in the state it is in. It is a note about what is normal, not a switch
 // for a check, and it can be taken back, which opens the finding again as it was.
 import type { Transaction } from 'kysely';
-import type { SecurityCode, SecurityLevel } from '@watchlog/security-words';
+import { canBeDone, type SecurityCode, type SecurityLevel } from '@watchlog/security-words';
 import type { DB } from '../../db/types.js';
 import type { ClusterRow, GatherDeps } from './gather.js';
 import type { OpenFinding } from './judge.js';
@@ -18,18 +18,22 @@ export const OURS_MAX = 5000;
 /** `ours`: it is theirs, or on purpose. `done`: it wasn't, and it has been dealt with. */
 export type How = 'ours' | 'done';
 
+/** What is about one event only: a login, or what a program did, at its time. */
+const ONCE = /^(guessed|past) /;
+
 /**
- * What an answer covers. A login that got in by guessing and has been dealt with is answered by
- * itself: nothing about its network becomes normal, and what that stranger did before the answer
- * is part of it.
+ * What an answer covers. What wasn't ours and has been dealt with is answered by itself: nothing
+ * about it becomes normal. Of a login that got in by guessing, what that stranger did before the
+ * answer is part of it.
  */
 const covers = (about: string[], how: How) =>
-  how === 'ours' ? about : about.map((a) => a.replace(/^login /, 'bad '));
+  how === 'ours'
+    ? about
+    : about.map((a) =>
+        ONCE.test(a) ? a : /^login /.test(a) ? a.replace(/^login /, 'bad ') : `not ${a}`,
+      );
 const uncovered = (about: string[], how: string) =>
-  how === 'ours' ? about : about.map((a) => a.replace(/^bad /, 'login '));
-
-/** Only a login that wasn't ours can be "dealt with". */
-const canBeDone = (code: string) => code === 'login_after_guessing';
+  how === 'ours' ? about : about.map((a) => a.replace(/^bad /, 'login ').replace(/^not /, ''));
 
 export type Answered =
   { answers: { id: string; code: string }[] } | { refused: 'full' | 'how' | 'updates' };

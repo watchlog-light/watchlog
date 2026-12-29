@@ -1,0 +1,250 @@
+[
+  {
+    "name": "2Miners",
+    "read": "https://2miners.com/",
+    "hosts": [
+      "asia-ae.2miners.com",
+      "asia-bch.2miners.com",
+      "asia-beam.2miners.com",
+      "asia-ckb.2miners.com",
+      "asia-erg.2miners.com",
+      "asia-etc.2miners.com",
+      "asia-ethw.2miners.com",
+      "asia-grin.2miners.com",
+      "asia-kas.2miners.com",
+      "asia-mwc.2miners.com",
+      "asia-neb.2miners.com",
+      "asia-nexa.2miners.com",
+      "asia-prl.2miners.com",
+      "asia-qtc.2miners.com",
+      "asia-quaikawpow.2miners.com",
+      "asia-quaisha.2miners.com",
+      "asia-rvn.2miners.com",
+      "asia-xna.2miners.com",
+      "asia-zec.2miners.com",
+      "asia-zeph.2miners.com",
+      "us-ae.2miners.com",
+      "us-bch.2miners.com",
+      "us-beam.2miners.com",
+      "us-ckb.2miners.com",
+      "us-erg.2miners.com",
+      "us-etc.2miners.com",
+      "us-ethw.2miners.com",
+      "us-grin.2miners.com",
+      "us-kas.2miners.com",
+      "us-mwc.2miners.com",
+      "us-neb.2miners.com",
+      "us-nexa.2miners.com",
+      "us-prl.2miners.com",
+      "us-qtc.2miners.com",
+      "us-quaikawpow.2miners.com",
+      "us-quaisha.2miners.com",
+      "us-rvn.2miners.com",
+      "us-xna.2miners.com",
+      "us-zec.2miners.com",
+      "us-zeph.2miners.com"
+    ]
+  },
+  {
+    "name": "C3Pool",
+    "read": "https://github.com/C3Pool/xmrig_setup",
+    "hosts": [
+      "auto.c3pool.org"
+    ]
+  },
+  {
+    "name": "F2Pool",
+    "read": "https://www.f2pool.com/",
+    "hosts": [
+      "aleo.f2pool.com",
+      "alph-asia.f2pool.com",
+      "b4c.f2pool.com",
+      "btc-africa.f2pool.com",
+      "btc-asia.f2pool.com",
+      "btc-euro.f2pool.com",
+      "btc-latin.f2pool.com",
+      "btc-na.f2pool.com",
+      "btc.f2pool.com",
+      "btcssl.f2pool.com",
+      "cfx.f2pool.com",
+      "cfxssl.f2pool.com",
+      "ckb.f2pool.com",
+      "dash.f2pool.com",
+      "etc-asia.f2pool.com",
+      "etc-euro.f2pool.com",
+      "etc-na.f2pool.com",
+      "etc.f2pool.com",
+      "etcssl.f2pool.com",
+      "ethw.f2pool.com",
+      "ethwssl.f2pool.com",
+      "kas.f2pool.com",
+      "kasssl.f2pool.com",
+      "ltc-asia.f2pool.com",
+      "ltc-euro.f2pool.com",
+      "ltc-na.f2pool.com",
+      "ltc.f2pool.com",
+      "ltcssl.f2pool.com",
+      "pearl.f2pool.com",
+      "qtc.f2pool.com",
+      "sc.f2pool.com",
+      "zec.f2pool.com"
+    ]
+  },
+  {
+    "name": "HashVault",
+    "read": "https://api.hashvault.pro/v3/monero/pool/ports",
+    "hosts": [
+      "pool.hashvault.pro"
+    ]
+  },
+  {
+    "name": "Kryptex",
+    "read": "https://pool.kryptex.com/xmr",
+    "hosts": [
+      ".kryptex.network"
+    ]
+  },
+  {
+    "name": "LuckPool",
+    "read": "https://luckpool.net/verus/connect.html",
+    "hosts": [
+      "ap.luckpool.net",
+      "eu.luckpool.net",
+      "na.luckpool.net"
+    ]
+  },
+  {
+    "name": "monerod.org",
+    "read": "https://monerod.org/",
+    "hosts": [
+      "mine.monerod.org"
+    ]
+  },
+  {
+    "name": "MoneroOcean",
+    "read": "https://github.com/MoneroOcean/xmrig_setup",
+    "hosts": [
+      "gulf.moneroocean.stream"
+    ]
+  },
+  {
+    "name": "Nanopool",
+    "read": "https://xmr.nanopool.org/",
+    "hosts": [
+      "xmr-asia1.nanopool.org",
+      "xmr-au1.nanopool.org",
+      "xmr-eu1.nanopool.org",
+      "xmr-eu2.nanopool.org",
+      "xmr-jp1.nanopool.org",
+      "xmr-us-east1.nanopool.org",
+      "xmr-us-west1.nanopool.org"
+    ]
+  },
+  {
+    "name": "NiceHash",
+    "read": "https://www.nicehash.com/stratum-generator",
+    "hosts": [
+      ".auto.nicehash.com"
+    ]
+  },
+  {
+    "name": "SupportXMR",
+    "read": "https://www.supportxmr.com/",
+    "hosts": [
+      "pool.supportxmr.com"
+    ]
+  },
+  {
+    "name": "Suprnova",
+    "read": "https://xmr.suprnova.cc/StartMining.html",
+    "hosts": [
+      "stratum-apac.suprnova.cc",
+      "stratum-eu2.suprnova.cc",
+      "stratum-hkg.suprnova.cc",
+      "stratum-kr.suprnova.cc",
+      "stratum-ord.suprnova.cc",
+      "stratum-ru.suprnova.cc"
+    ]
+  },
+  {
+    "name": "unMineable",
+    "read": "https://unmineable.com/",
+    "hosts": [
+      "autolykos-asia.unmineable.com",
+      "autolykos-ca.unmineable.com",
+      "autolykos-eu.unmineable.com",
+      "autolykos-us.unmineable.com",
+      "autolykos.unmineable.com",
+      "blake3-asia.unmineable.com",
+      "blake3-eu.unmineable.com",
+      "blake3-us.unmineable.com",
+      "blake3.unmineable.com",
+      "equihash-asia.unmineable.com",
+      "equihash-eu.unmineable.com",
+      "equihash-us.unmineable.com",
+      "equihash.unmineable.com",
+      "etchash-asia.unmineable.com",
+      "etchash-ca.unmineable.com",
+      "etchash-eu.unmineable.com",
+      "etchash-us.unmineable.com",
+      "etchash.unmineable.com",
+      "ethash-asia.unmineable.com",
+      "ethash-ca.unmineable.com",
+      "ethash-eu.unmineable.com",
+      "ethash-us.unmineable.com",
+      "ethash.unmineable.com",
+      "kheavyhash-asia.unmineable.com",
+      "kheavyhash-eu.unmineable.com",
+      "kheavyhash-us.unmineable.com",
+      "kheavyhash.unmineable.com",
+      "octopus-asia.unmineable.com",
+      "octopus-eu.unmineable.com",
+      "octopus-us.unmineable.com",
+      "octopus.unmineable.com",
+      "pearlpow-asia.unmineable.com",
+      "pearlpow-eu.unmineable.com",
+      "pearlpow-us.unmineable.com",
+      "pearlpow.unmineable.com",
+      "quantus-asia.unmineable.com",
+      "quantus-eu.unmineable.com",
+      "quantus-us.unmineable.com",
+      "quantus.unmineable.com",
+      "rx-asia.unmineable.com",
+      "rx-eu.unmineable.com",
+      "rx-us.unmineable.com",
+      "rx.unmineable.com",
+      "scrypt-asia.unmineable.com",
+      "scrypt-ca.unmineable.com",
+      "scrypt-eu.unmineable.com",
+      "scrypt-us.unmineable.com",
+      "scrypt.unmineable.com",
+      "sha256-asia.unmineable.com",
+      "sha256-ca.unmineable.com",
+      "sha256-eu.unmineable.com",
+      "sha256-us.unmineable.com",
+      "sha256.unmineable.com"
+    ]
+  },
+  {
+    "name": "WoolyPooly",
+    "read": "https://woolypooly.com/",
+    "hosts": [
+      "pool.woolypooly.com"
+    ]
+  },
+  {
+    "name": "XMRig (its developers' share)",
+    "read": "https://github.com/xmrig/xmrig/blob/master/src/net/strategies/DonateStrategy.cpp",
+    "hosts": [
+      "donate.ssl.xmrig.com",
+      "donate.v2.xmrig.com"
+    ]
+  },
+  {
+    "name": "zpool",
+    "read": "https://zpool.ca/",
+    "hosts": [
+      ".mine.zpool.ca"
+    ]
+  }
+]

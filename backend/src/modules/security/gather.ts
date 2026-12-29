@@ -23,6 +23,7 @@ import {
   type Workload,
 } from './judge.js';
 import type { PortVisits } from './ingest.js';
+import { outwardOf } from './outward.js';
 import type { ListsSource } from './lists/current.js';
 import type { Lists } from './lists/types.js';
 
@@ -61,6 +62,7 @@ interface AgentRow {
   mode: string;
   agent_version: string;
   last_seen_at: Date;
+  capabilities: unknown;
 }
 interface ReportRow {
   report: unknown;
@@ -69,6 +71,7 @@ interface ReportRow {
   received_at: Date;
   logins_at: Date | null;
   changes_at: Date | null;
+  programs_at: Date | null;
 }
 interface TriesRow {
   report: unknown;
@@ -101,6 +104,13 @@ const visitedPorts = (visits: unknown): ReadonlySet<number> =>
       .map(([port]) => Number(port)),
   );
 
+/** Whether an agent counts connections and bytes: an old kernel has no hook for the bytes. */
+function flowsOf(agent: AgentRow | undefined): Machine['flows'] {
+  const { ebpf, ebpf_reason: reason } = (agent?.capabilities ?? {}) as Record<string, unknown>;
+  if (ebpf !== 'enabled') return 'none';
+  return typeof reason === 'string' && reason.includes('no byte counts') ? 'no-bytes' : 'ok';
+}
+
 function machineOf(
   node: string,
   agent: AgentRow | undefined,
@@ -118,6 +128,8 @@ function machineOf(
     firstAt: report?.first_at ?? now,
     loginsAt: report?.logins_at ?? null,
     changesAt: report?.changes_at ?? null,
+    programsAt: report?.programs_at ?? null,
+    flows: flowsOf(agent),
     tries: !blind && told ? (tries.report as StoredTries) : null,
   };
 }
@@ -130,61 +142,72 @@ export async function gather(
   now: Date,
 ): Promise<Look | null> {
   const kubernetes = cluster.kind === 'kubernetes';
-  const [agents, reports, state, seen, places, markers, tries, said, open] = await Promise.all([
-    db
-      .selectFrom('agent_instances')
-      .select(['node', 'mode', 'agent_version', 'last_seen_at'])
-      .where('cluster_id', '=', cluster.id)
-      .execute(),
-    db
-      .selectFrom('security_reports')
-      .select(['node', 'report', 'visits', 'first_at', 'received_at', 'logins_at', 'changes_at'])
-      .where('cluster_id', '=', cluster.id)
-      .execute(),
-    db
-      .selectFrom('security_state')
-      .select(['started_at', 'logins_at', 'changes_at'])
-      .where('cluster_id', '=', cluster.id)
-      .executeTakeFirst(),
-    db
-      .selectFrom('security_seen')
-      .select(['kind', 'key', 'first_seen', 'known_at'])
-      .where('cluster_id', '=', cluster.id)
-      .execute(),
-    db
-      .selectFrom('security_seen')
-      .select('key')
-      .distinct()
-      .where('org_id', '=', cluster.org_id)
-      .where('kind', '=', 'image')
-      .where('known_at', 'is not', null)
-      .execute(),
-    db
-      .selectFrom('change_markers')
-      .select('target')
-      .distinct()
-      .where('cluster_id', '=', cluster.id)
-      .where('kind', 'in', ['image', 'recreate', 'rollout'])
-      .where('ts', '>=', new Date(now.getTime() - DEPLOYED_MS))
-      .execute(),
-    db
-      .selectFrom('security_tries')
-      .select(['node', 'report', 'received_at'])
-      .where('cluster_id', '=', cluster.id)
-      .execute(),
-    db
-      .selectFrom('security_expected')
-      .select(['about', 'created_at'])
-      .where('cluster_id', '=', cluster.id)
-      .orderBy('created_at')
-      .execute(),
-    db
-      .selectFrom('security_findings')
-      .select(['code', 'level', 'key', 'facts', 'about', 'first_seen'])
-      .where('cluster_id', '=', cluster.id)
-      .where('ended_at', 'is', null)
-      .execute(),
-  ]);
+  const [agents, reports, state, seen, places, markers, tries, said, open, born] =
+    await Promise.all([
+      db
+        .selectFrom('agent_instances')
+        .select(['node', 'mode', 'agent_version', 'last_seen_at', 'capabilities'])
+        .where('cluster_id', '=', cluster.id)
+        .execute(),
+      db
+        .selectFrom('security_reports')
+        .select([
+          'node',
+          'report',
+          'visits',
+          'first_at',
+          'received_at',
+          'logins_at',
+          'changes_at',
+          'programs_at',
+        ])
+        .where('cluster_id', '=', cluster.id)
+        .execute(),
+      db
+        .selectFrom('security_state')
+        .select(['started_at', 'logins_at', 'changes_at', 'programs_at'])
+        .where('cluster_id', '=', cluster.id)
+        .executeTakeFirst(),
+      db
+        .selectFrom('security_seen')
+        .select(['kind', 'key', 'first_seen', 'known_at'])
+        .where('cluster_id', '=', cluster.id)
+        .execute(),
+      db
+        .selectFrom('security_seen')
+        .select('key')
+        .distinct()
+        .where('org_id', '=', cluster.org_id)
+        .where('kind', '=', 'image')
+        .where('known_at', 'is not', null)
+        .execute(),
+      db
+        .selectFrom('change_markers')
+        .select('target')
+        .distinct()
+        .where('cluster_id', '=', cluster.id)
+        .where('kind', 'in', ['image', 'recreate', 'rollout'])
+        .where('ts', '>=', new Date(now.getTime() - DEPLOYED_MS))
+        .execute(),
+      db
+        .selectFrom('security_tries')
+        .select(['node', 'report', 'received_at'])
+        .where('cluster_id', '=', cluster.id)
+        .execute(),
+      db
+        .selectFrom('security_expected')
+        .select(['about', 'created_at'])
+        .where('cluster_id', '=', cluster.id)
+        .orderBy('created_at')
+        .execute(),
+      db
+        .selectFrom('security_findings')
+        .select(['code', 'level', 'key', 'facts', 'about', 'first_seen'])
+        .where('cluster_id', '=', cluster.id)
+        .where('ended_at', 'is', null)
+        .execute(),
+      newlyMade(db, cluster, now),
+    ]);
   if (agents.length === 0 && reports.length === 0) return null;
   const byNode = new Map(reports.map((r) => [r.node, r]));
   const turnedAway = new Map(tries.map((t) => [t.node, t]));
@@ -253,6 +276,18 @@ export async function gather(
     const times = looks.flatMap((r) => of(r)?.getTime() ?? []);
     return times.length > 0 ? new Date(Math.min(...times)) : null;
   };
+  const images = new Map(workloads.map((w) => [`${w.namespace}/${w.kind}/${w.name}`, w.images]));
+  const outward = await outwardOf(db, cluster, now, (who) =>
+    who.namespace !== undefined
+      ? (images.get(`${who.namespace}/${who.kind}/${who.name}`) ?? [])
+      : machines.flatMap((m) =>
+          (m.report?.containers ?? [])
+            // A Compose service is named without its project and number.
+            .filter((c) => (who.project ? c.project === who.project : m.node === who.node))
+            .filter((c) => c.name === who.name || (!!who.project && c.name.includes(who.name)))
+            .map((c) => c.image ?? ''),
+        ),
+  );
   return {
     side: kubernetes ? 'kubernetes' : 'servers',
     now,
@@ -268,6 +303,7 @@ export async function gather(
     startedAt: state?.started_at ?? earliest((r) => r.first_at),
     loginsAt: state?.logins_at ?? earliest((r) => r.logins_at),
     changesAt: state?.changes_at ?? earliest((r) => r.changes_at),
+    programsAt: state?.programs_at ?? earliest((r) => r.programs_at),
     learningDays: given.learningDays,
     seen: new Map(
       seen.map((s) => [
@@ -277,6 +313,8 @@ export async function gather(
     ),
     knownPlaces: new Set(places.map((p) => p.key)),
     deployed: new Set(markers.map((m) => m.target)),
+    born,
+    outward,
     // The newest time of each: a later answer covers what came in between.
     expected: new Map(said.flatMap((e) => e.about.map((a) => [a, e.created_at] as const))),
     open: new Map(
@@ -296,6 +334,31 @@ export async function gather(
 }
 
 const byName = (a: Machine, b: Machine) => a.node.localeCompare(b.node);
+
+/**
+ * The workloads and containers that WatchLog has known for less than a day, by the names
+ * programs.ts gives them. One that is made anew keeps its name's first time.
+ */
+async function newlyMade(
+  db: Database,
+  cluster: ClusterRow,
+  now: Date,
+): Promise<ReadonlyMap<string, Date>> {
+  const { rows } = await sql<{ kind: string; namespace: string; name: string; born: Date }>`
+    SELECT kind, namespace, name, min(created_at) AS born
+      FROM objects
+     WHERE cluster_id = ${cluster.id}
+       AND (kind IN ('Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'DockerContainer')
+            OR (kind = 'Pod' AND coalesce(spec_summary->'workload'->>'kind', 'Pod') = 'Pod'))
+     GROUP BY 1, 2, 3
+    HAVING min(created_at) > ${new Date(now.getTime() - DAY_MS)}`.execute(db);
+  return new Map(
+    rows.map((r) => [
+      r.kind === 'DockerContainer' ? `container ${r.name}` : `${r.kind} ${r.namespace}/${r.name}`,
+      r.born,
+    ]),
+  );
+}
 
 /** The cluster's running workloads with their images, from its pods. */
 async function podWorkloads(db: Database, clusterId: string): Promise<Workload[]> {

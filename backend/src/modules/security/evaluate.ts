@@ -5,12 +5,15 @@
 // the facts it was made of, and what couldn't be looked at is never "fine".
 import { checksOf, type SecurityCode, type SecurityFacts } from '@watchlog/security-words';
 import { changes, cronJobs } from './changes.js';
-import { imagePlace, machineryImage, machineryNamespace } from './expected.js';
+import { isPublicAddress, networkOf } from './address.js';
+import { imagePlace, machineryImage } from './expected.js';
 import { lifetimeOf, onlyWithPro, releaseOf } from './holes.js';
 import {
+  iso,
   Judge,
   learnsUntil,
   partOf,
+  systemic,
   usable,
   type Judged,
   type Look,
@@ -19,7 +22,9 @@ import {
   type StoredReport,
 } from './judge.js';
 import { logins } from './logins.js';
-import type { ReportedDoor, ReportedPort } from './report.js';
+import { network } from './network.js';
+import { programs } from './programs.js';
+import type { ReportedContainer, ReportedDoor, ReportedPort } from './report.js';
 
 export * from './judge.js';
 
@@ -88,6 +93,8 @@ export function judge(look: Look): Judged {
   }
   logins(j);
   changes(j);
+  programs(j);
+  network(j);
   if (look.side === 'kubernetes') cluster(j, untilCluster);
   return { findings: j.findings, checks: j.states(), seen: j.seen, sure: j.sure };
 }
@@ -298,6 +305,8 @@ function containers(j: Judge, m: Machine, r: StoredReport, until: Date) {
   const learning = j.learns('image_unknown_source', until);
   const roots = new Map<string, { name: string }[]>();
   for (const c of r.containers ?? []) {
+    // Somebody else's container isn't to be made safer, it is to be stopped.
+    if (throughTheDoor(j, m, c)) continue;
     const id = `${m.node}/${c.name}`;
     const place = imagePlace(c.image);
     if (place) {
@@ -338,6 +347,32 @@ function containers(j: Judge, m: Machine, r: StoredReport, until: Date) {
 }
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+
+/**
+ * A container that was made while an outside address was at a port that takes orders from anyone:
+ * the door was used. Nobody learns that; somebody can say that it was them, from that network.
+ */
+function throughTheDoor(j: Judge, m: Machine, c: ReportedContainer): boolean {
+  const { addr, port } = c.from ?? {};
+  if (!addr || !isPublicAddress(addr)) return false;
+  return j.found(
+    'docker_api_open',
+    `${m.node} ${port ?? 0} ${c.name}`,
+    {
+      node: m.node,
+      port,
+      used: true,
+      kind: 'container',
+      name: c.name,
+      ...(c.project ? { project: c.project } : {}),
+      ...(c.image ? { image: c.image } : {}),
+      addr,
+      ...(c.since ? { since: iso(c.since) } : {}),
+      ...(c.paused ? { paused: true } : {}),
+    },
+    { level: 'break-in', about: [`door ${m.node} ${networkOf(addr)}`] },
+  );
+}
 
 function updates(j: Judge, m: Machine, r: StoredReport) {
   const { lists } = j.look;
@@ -413,11 +448,8 @@ function cluster(j: Judge, until: Date) {
   powers(j, r);
   doors(j, r, until);
   admins(j, r, until);
-  cronJobs(j, r, systemic);
+  cronJobs(j, r);
 }
-
-const systemic = (look: Look, namespace: string) =>
-  look.systemNamespaces.has(namespace) || machineryNamespace(namespace);
 
 type Root = { namespace: string; kind: string; name: string };
 
