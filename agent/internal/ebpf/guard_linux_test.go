@@ -62,6 +62,16 @@ func testGuard(t *testing.T, node bool) {
 			}
 		}
 	}
+	// allowed skips what a container that is set up like the agent may not do.
+	allowed := func(t *testing.T, err error, out []byte) {
+		t.Helper()
+		if errors.Is(err, os.ErrPermission) || strings.Contains(strings.ToLower(string(out)), "not permitted") {
+			t.Skipf("not allowed here: %v %s", err, out)
+		}
+		if err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
 	// about is what the kernel says of a running process, asked as a server's or a node's agent does.
 	about := func(t *testing.T, pid uint32) (Looked, bool) {
 		t.Helper()
@@ -455,9 +465,7 @@ t = threading.Thread(target=lambda: subprocess.run(["sh", "-c", "sleep 0.1; true
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
+		allowed(t, cmd.Start(), nil)
 		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 		line, err := bufio.NewReader(out).ReadString('\n')
 		n, err2 := strconv.ParseUint(strings.TrimSpace(line), 10, 32)
@@ -629,9 +637,8 @@ t = threading.Thread(target=lambda: subprocess.run(["sh", "-c", "sleep 0.1; true
 		if _, err := exec.LookPath("unshare"); err != nil {
 			return
 		}
-		if out, err := exec.Command("unshare", "-m", "sh", "-c", "mount -t tmpfs none /var/log && echo a line > /var/log/wl-guard.log && rm /var/log/wl-guard.log").CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
+		out, err := exec.Command("unshare", "-m", "sh", "-c", "mount -t tmpfs none /var/log && echo a line > /var/log/wl-guard.log && rm /var/log/wl-guard.log").CombinedOutput()
+		allowed(t, err, out)
 		if e := wait(t, "the log on its own disk", func(e GuardEvent) bool { return e.Kind == GuardDeleted }); e.File != "wl-guard.log" || e.A != 0 {
 			t.Errorf("deleted on its own disk: %+v", e)
 		}
@@ -653,9 +660,8 @@ t = threading.Thread(target=lambda: subprocess.run(["sh", "-c", "sleep 0.1; true
 		}
 		cmd := exec.Command(in, "-t", strconv.Itoa(os.Getpid()), "-m", "true") //nolint:gosec // our own process
 		cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNS}
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
+		out, err := cmd.CombinedOutput()
+		allowed(t, err, out)
 		if e := wait(t, "the step", func(e GuardEvent) bool { return e.Kind == GuardEntered }); !strings.HasPrefix(e.Comm, "nsenter") && e.Comm != "busybox" {
 			t.Errorf("entered: %+v", e)
 		}
@@ -683,9 +689,8 @@ t = threading.Thread(target=lambda: subprocess.run(["sh", "-c", "sleep 0.1; true
 		cmd := exec.Command("unshare", "-n", "sh", "-c", //nolint:gosec // this binary
 			`ip link set lo up && ip route add local 198.51.100.0/24 dev lo && exec "$0" -test.run='^TestGuardStandIn$'`, self)
 		cmd.Env = append(os.Environ(), "WATCHLOG_STAND_IN=scan "+strconv.Itoa(port))
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
+		out, err := cmd.CombinedOutput()
+		allowed(t, err, out)
 		e := wait(t, "the scan", func(e GuardEvent) bool { return e.Kind == GuardScan })
 		if e.Port != port || e.Names[0] != filepath.Base(self) {
 			t.Errorf("scans: %+v %s", e, e.Path())
