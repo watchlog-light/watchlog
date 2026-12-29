@@ -337,6 +337,7 @@ async function runRow(row) {
     if (row.level && f.level !== row.level)
       return { ...r, found: null, error: `found as ${f.level}, not ${row.level}` };
     r.found = seconds(from);
+    r.id = f.id;
     r.level = f.level;
     r.facts = f.facts;
     r.said = await said(f, row.side);
@@ -559,6 +560,7 @@ async function main() {
     // Everything was put back: once the next look is in, the page is as it was.
     await sleep(150_000);
     news = [];
+    for (const r of mine) before.add(r.id); // what somebody did stays told for a day
     for (const side of ['servers', 'kubernetes'])
       for (const f of (await ask(side)).findings)
         if (!before.has(f.id)) news.push({ side, code: f.code, facts: f.facts });
