@@ -55,21 +55,25 @@ under Alerts › Rules and set **Reminders** to _Every 4 hours_ (or `PATCH
 ### A sign of a break-in
 
 Since 1.33, one default rule speaks for the [Security page](security-checks.md): **Sign of a break-in**,
-on Kubernetes and on Server fleets, critical. It fires for five things only:
+on Kubernetes and on Server fleets, critical. It fires when [someone seems to be
+inside](security-checks.md#someone-is-inside), which needs a sign that hardly ever happens on its own:
 
 - a login that worked after 10 or more wrong passwords, from a network that account never used;
 - a second account with root's number;
 - a job that runs what it downloads, or runs a program from a temporary folder;
-- a library that loads itself into every program;
-- a system program that was replaced.
+- a library that loads itself into every program, or a system program that was replaced;
+- since 1.34: a mining program, a program only in memory, one that is hidden or calls itself a part of
+  Linux, a shell tied to an address on the internet, a program that steps out of its container, one that
+  attacks others, and one from a temporary folder that talks to the internet when more speaks against it.
 
-There is **one alert for the whole cluster or fleet**, whatever is found. You get a message for the
-first sign, one more when something new is found (at the earliest 15 minutes after the last message),
-and one when no sign is left. It has no reminders: the same thing is never told twice. The message says
+There is **one alert for the whole cluster or fleet**, whatever is found. You get a message when it
+begins, one more when something new is found (at the earliest 15 minutes after the last message), and one
+when it is over. It has no reminders: the same thing is never told twice. The message says
 what was found, where and when, and leads to the Security page, where the steps are. No cause is guessed
-beside it, and **Yes, it's ours** on the page ends it.
+beside it, and **It was us** on the page ends it.
 
-Password guessing, open ports and everything else on the Security page never send a message.
+Password guessing, open ports, things to check and everything else on the Security page never send a
+message.
 
 **At the upgrade to 1.33** every organisation gets this rule, and it sends to the channels of your
 other critical default rules that are on, because an alert about a break-in that nobody receives helps

@@ -24,7 +24,9 @@ note's "In short"), ADR-309 (the pinned base images) and ADR-351 (Security's lis
    `gh run list --workflow refresh-pinned-digests.yml --status success --limit 1` and
    `gh pr list --head ci/pinned-digests`. Otherwise run it
    (`gh workflow run refresh-pinned-digests.yml`) and merge its pull request first.
-4. **Security's lists built again** (ADR-351), for the installs that aren't WatchLog Cloud:
+4. **Security's lists built again** (ADR-351, ADR-356), for the installs that aren't WatchLog Cloud: the
+   holes attackers use, and where the Tor network is entered. A self-hosted WatchLog has them from its
+   release, and says "couldn't look" for Tor once its list is 30 days old.
    `pnpm --filter @watchlog/backend security:lists`, about a minute. Read what changed in
    `backend/assets/security/` and commit it. A list that doesn't look right beside the last one isn't
    written, and the command says why.

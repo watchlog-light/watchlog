@@ -51,7 +51,7 @@ The kernel programs read:
 - **HTTP requests and responses (plain HTTP/1.x only):** the first 16 bytes of each message, enough to see `GET /` or `HTTP/1.1 503`. The kernel keeps a count per method class and status code, and the response time; the bytes themselves never leave the kernel, so no path, header or body is read or sent. HTTPS is never decrypted and shows as connections only. Turn it off with `agent.networkFlows.http: false`.
 - **DNS names of external services:** for a successful DNS response, the agent reads the question and the A, AAAA and CNAME answers. That lets an external edge show `api.stripe.com:443` instead of `104.18.0.0/24:443`. The names stay in agent memory (at most 10,000, for the record's TTL), are never written to disk, and are sent only as that edge's destination name.
 
-Edges carry workload names, never pod IPs. An external destination is a DNS name or a `/24` network. [Egress watch](egress.md) keeps a record of those external destinations from these same counts, and reads nothing more.
+Edges carry workload names, never pod IPs. An external destination is a DNS name or a `/24` network. [Egress watch](egress.md) keeps a record of those external destinations from these same counts, and reads nothing more. Only [Security](#security-checks) sends an address in full, and only of a program that is out of place.
 
 ## Linux servers
 
@@ -60,7 +60,7 @@ systemd unit running as the user `watchlog`, not root, with exactly five capabil
 
 | Capability               | Why                                                                                          |
 | ------------------------ | -------------------------------------------------------------------------------------------- |
-| `CAP_BPF`, `CAP_PERFMON` | Its eBPF programs: network flows, HTTP and process exits                                     |
+| `CAP_BPF`, `CAP_PERFMON` | Its eBPF programs: network flows, HTTP, process exits, and program starts for Security       |
 | `CAP_SYS_PTRACE`         | Other users' `/proc/<pid>/exe`: a process's executable and its releases                      |
 | `CAP_DAC_READ_SEARCH`    | Other users' open sockets (listening ports), pm2's files, and the journal for logs on demand |
 | `CAP_SYS_RESOURCE`       | eBPF maps on kernels before 5.11 (`RLIMIT_MEMLOCK`)                                          |
@@ -73,7 +73,8 @@ For [Security](#security-checks) it also reads the settings of SSH, `ufw`, `fire
 database of installed packages, SSH's lines in the system's log, and which accounts and SSH keys
 there are.
 Command lines, arguments and process ids never leave the server; a process group
-is sent as its derived name, redacted. The name of an account leaves it only for
+is sent as its derived name, redacted, and the path of a program's file only for
+[Security](#security-checks), when the program is out of place. The name of an account leaves it only for
 [Security](#what-security-sends-about-people): when somebody logged in, or when an account, its key or
 its rights are new. Of a service that can't start, the one path in its unit
 file that is missing on the server is sent (its command, folder or mount), so
@@ -105,21 +106,29 @@ Health-check commands and probe output can contain credentials. The agent redact
 
 ## Security checks
 
-Since 1.32, the [Security page](security-checks.md) says what an attacker would use, and since 1.33
-who logged in and what changed. The agent needs no new capability or mount for it, and only reads:
+Since 1.32, the [Security page](security-checks.md) says what an attacker would use, since 1.33 who
+logged in and what changed, and since 1.34 what programs do that they shouldn't. The agent needs no new
+capability or mount for it, and only reads:
 
 - **Read on your server or node:** which TCP ports listen; the settings of SSH, `ufw`, `firewalld`
   and sudo; how containers are set up; the system's version and its installed packages; SSH's lines
   in the system's log; accounts, groups and `authorized_keys`; cron jobs, what starts with the
   machine, kernel modules, DNS servers, and the checksums of the system's core programs.
+- **Seen in the kernel (eBPF):** which programs start, from which file, and who started them; whom they connect
+  to; and whether they open a file with passwords or keys, empty a log or step out of a container. Almost
+  all of it is dropped in the kernel at once: only what is out of place goes on. Of a program's command line the
+  agent looks at the first word only, to see whether it calls itself a part of Linux, and sends nothing of
+  it. **What a program sends and what is in a file are never read, and its environment is never stored or sent.**
 - **Asked, on the machine itself only:** Redis, PostgreSQL, MongoDB, Elasticsearch, Kafka, Docker
   and the kubelet, whether they want a login. The agent never tries a password and never asks
   another machine.
 - **Sent:** the ports and what stands behind them, how many connections came from outside, whether
   SSH takes passwords, what a container may do, the packages that have a hole attackers use, what is
-  new on the machine, and from a cluster the names of its cluster admins.
-- **Never sent:** passwords, keys, tokens, the contents of files, who connected to your ports, or the
-  list of your packages.
+  new on the machine, and from a cluster the names of its cluster admins. Of a program that is out of place:
+  the path of its file without the home directory's name, the container, service or login it runs in, since
+  when, how much CPU it uses, and the addresses it talks to.
+- **Never sent:** passwords, keys, tokens, command lines, process numbers, the contents of files, which
+  other programs run, who connected to your ports, or the list of your packages.
 
 ### What Security sends about people
 
@@ -133,13 +142,15 @@ these do, because "who got in?" has no other answer:
 | The address of somebody who was turned away, and how often                              | wrong passwords; the 20 busiest addresses of an hour       | 1 day                                           |
 | The name they tried                                                                     | only if it is one of 64 that everybody tries, like `root`  | 1 day; any other is only "another name"         |
 | The words of a message: the account and the address                                     | a sign of a break-in was found                             | with its alert, 90 days after the alert is over |
+| The addresses a program talks to, the login it was started in                           | the program is out of place (since 1.34)                   | as long as the finding                          |
+| All of the above that belongs to an attack                                              | [Someone is inside](security-checks.md#someone-is-inside)  | while it is on, and 30 days after it is over    |
 
 A finding is kept as long as your plan keeps history, counted from its end. Everything goes with the
 cluster or the organisation when you delete it. In a public demo the last part of every address is left
 out.
 
 `WATCHLOG_SECURITY=false` turns it off on a server, `security.enabled: false` in a cluster.
-[docs/security.md](https://github.com/watchlog-light/watchlog/blob/main/docs/security.md#security-checks--1320-and-1330-adr-348-to-adr-354)
+[docs/security.md](https://github.com/watchlog-light/watchlog/blob/main/docs/security.md#security-checks--since-1320-adr-348-to-adr-358)
 lists every file and every question.
 
 ## Container logs on demand

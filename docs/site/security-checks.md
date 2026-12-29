@@ -1,25 +1,35 @@
 ---
 title: Security checks
-description: What WatchLog's Security page checks on Linux servers and Kubernetes (open ports, logins, system changes, containers, updates), what each check means, how sure it is, what it can't see and what it sends.
+description: What WatchLog's Security page checks on Linux servers and Kubernetes (open ports, logins, programs, system changes, network, containers, updates), what each check means, how sure it is, what it can't see and what it sends.
 ---
 
 # Security checks
 
 The **Security** page (since 1.32) answers two questions for each cluster and each server fleet:
 what would an attacker use here, and did somebody get in? It looks at **open ports**, **logins**,
-**system changes**, **containers** and **updates**, says what it found in plain words, and shows
-what to do. Nothing to configure, in every edition, on [Linux servers](servers.md) and on
-Kubernetes. Logins and system changes came with 1.33 and need its agents.
+**programs**, **system changes**, the **network**, **containers** and **updates**, says what it found
+in plain words, and shows what to do. Nothing to configure, in every edition, on
+[Linux servers](servers.md) and on Kubernetes. Logins and system changes came with 1.33, programs, the
+network and [Someone is inside](#someone-is-inside) with 1.34; each needs agents of that version.
 
 WatchLog only reads. It never closes a port, locks an account, stops a container or installs an
 update. The commands under **How to fix it** are for you to read, and to run if you agree.
 
 **This doesn't replace** a firewall, updates, backups or a security team. A page with nothing on
-it means that these checks found nothing. It doesn't mean that a server is safe. Running programs
-and their connections aren't looked at yet, so the page says **No sign of a break-in**, and beside
-it what it doesn't look at. It never says that nobody got in.
+it means that these checks found nothing. It doesn't mean that a server is safe: a careful intruder
+can stay unseen, and one who is root can stop the agent.
 
 ## What the page says
+
+At the top, one of these:
+
+- **Nobody got in:** logins, programs, system changes, the network and containers could be looked at
+  on every machine shown, nothing was found there, and nothing waits for your answer.
+- **No sign of a break-in:** nothing was found, but the page can't say more yet. Beside it stands
+  why: it is still learning, or it couldn't look somewhere.
+- **[Someone is inside](#someone-is-inside),** and **They are locked out** once they are.
+
+And for each thing it found:
 
 - **A sign of a break-in:** something that hardly ever happens on its own, such as a login after
   many wrong passwords. It is red, and it is the only thing here that [sends a message](#messages).
@@ -30,8 +40,9 @@ it what it doesn't look at. It never says that nobody got in.
 - **Fine:** we looked, and found nothing.
 - **Nothing here to check:** there is no SSH or no container on it.
 - **Learning:** for its first 7 days, WatchLog learns what is normal in a cluster or on a server:
-  its ports, images and admins, where each account logs in from, its keys, users and services.
-  After that it says when one is new. A new one that stays for 7 days counts as normal. A
+  its ports, images and admins, where each account logs in from, its keys, users and services, and
+  what its programs usually do. After that it says when one is new. A new container or workload has a
+  day for itself. A new one that stays for 7 days counts as normal. A
   Kubernetes node learns for its first hour, because nodes come and go. What is normal is
   remembered for 90 days after it was last seen, an account's name for 30.
   ([How to change the 7 days](configuration.md): `alerting.securityLearningDays` or
@@ -41,10 +52,41 @@ it what it doesn't look at. It never says that nobody got in.
 
 Agents look once a minute, and the page follows within another minute. A finding ends when a
 look doesn't find it any more. While its server can't be looked at, it stays. A login can't be
-undone, so its finding stays for 7 days, or until somebody answers it.
+undone, so its finding stays for 7 days, or until somebody answers it. A program that was a sign of a
+break-in is shown for a day after it ended.
 
 What was already there when we first looked is only ever something to check, even if it looks bad:
-nobody knows how long it had been there, or who put it there. The page says so.
+nobody knows how long it had been there, or who put it there. The page says so. What is a break-in
+by itself, such as a mining program, counts from the first look on.
+
+## Someone is inside
+
+When a sign of a break-in is found, the page puts everything that belongs to it together: how they
+came in, what they run, whom it talks to, and what they left behind. In every edition.
+
+- **The drawing** has a line only between things that share something WatchLog knows: a container, a
+  process that started the other, an address, an account. What only happened at about the same time is
+  asked about, apart: "Was it them?" When nobody knows how they came in, the first circle says so.
+- **Stop them** gives the steps in order: stop what runs, close the door they used, take away what they
+  left, change the passwords and keys they read, and move to a new server, or put the workload up again
+  from a clean image. **You run each command.** WatchLog stops, blocks and deletes nothing. A
+  container is paused instead of removed, and a pod's log is saved first, so that you can look at the
+  traces later.
+- **A step gets its tick when the agent sees the change,** usually within two minutes. After five the page
+  says that it doesn't see it yet. What an agent can't see, such as a password you changed somewhere
+  else, an Owner or Admin ticks by hand.
+- **They are locked out** means: nothing of theirs that we know of runs, and nothing that they left is in
+  place. It is a good moment to move to a new server, because somebody who was in can leave things
+  that nobody sees.
+- **It is over** when every step is done, when nothing of theirs was there for 24 hours, or when an
+  Owner or Admin says **It was us**. That can be taken back, as every answer can.
+- **A server that stops sending while somebody is inside** is said at the top. It may be them.
+
+One attack is shown at a time for a cluster or a fleet; what is found later joins it.
+
+**Replay** draws an attack again from its first minute, and lets you go back to any moment of it. That
+and the **past attacks** of the last 30 days are part of
+[Pro](https://watchlog.io/pricing). On WatchLog Cloud's free plan you see how many there were.
 
 ## Yes, it's ours
 
@@ -63,8 +105,8 @@ account from this network, this key, this service. The same thing doesn't come b
 ## Messages
 
 Security sends one kind of message: **Sign of a break-in**. There is one [alert](alerts.md) for a
-whole cluster or fleet. You get a message when the first sign is found, one more when something new
-is found, and one when no sign is left. It never reminds you of the same thing. It goes where the
+whole cluster or fleet. You get a message when somebody seems to be inside, one more when something new
+is found, and one when it is over. It never reminds you of the same thing. It goes where the
 other critical alerts go, and you can change or turn it off on the **Alerts** page.
 
 Things to fix or to check never send a message, and neither does password guessing: a port that has
@@ -298,6 +340,132 @@ can, under another name, and there is hardly ever a good reason for one.
 - **Can't see:** groups of your own with rights in sudo's rules. A change of those rules
   [is shown](#changes-of-the-admin-rules).
 
+## Programs
+
+What runs, and what it does. The kernel tells the agent about every program that starts (eBPF, Linux
+5.8 or newer); almost all of them are dropped at once, in the kernel, and only what is out of place is
+looked at. The agent reads **where a program's file is, who started it, how much CPU it uses and whom it
+connects to**. Of its command line it looks at the first word only, to see whether the program calls itself a
+part of Linux, and sends nothing of it. What a program sends or receives isn't looked at.
+
+What it can't see, for every check here:
+
+- **A program that does nothing out of place,** such as a stolen password used in your own app.
+- **What happened while the agent was off.** What still runs is found when it starts.
+- **Some things on ARM machines with a Linux older than 6.4,** such as Debian 12: who reads
+  password files, who empties logs, who steps out of a container and which names are looked up. The
+  page says so for each check. On such a Kubernetes node programs are seen only as they start.
+- **Machines without eBPF** are looked at once a minute through the process list. That finds programs
+  in temporary folders, deleted ones, ones in memory only, miners and false names. The other checks say
+  that they couldn't look.
+
+### Programs in temporary folders
+
+A program runs from `/tmp`, `/var/tmp`, `/dev/shm` or `/run/user` for longer than a minute. Installers
+and compilers do this for a moment; intruders do it because they can write there.
+
+**A sign of a break-in** when it also talks to the internet and one more thing speaks against it: its
+name or folder begins with a dot, it lies in `/dev/shm`, its file was deleted right after the start, a job,
+a new service or a web server's shell started it, or it talks to a mining pool or to Tor.
+
+- **How sure:** that it runs there, very. A build server's tools and some installers look the same
+  without the second sign, so that is only something to check.
+
+### Programs whose file is gone
+
+A program runs, and its file was deleted within ten minutes of its start. Intruders do this so that
+nobody finds the file. **A sign of a break-in** when it was in a temporary folder.
+
+- **How sure:** the kernel knows when a file was deleted, so an update, which replaces the files of
+  programs that have run for long, isn't a finding.
+
+### Programs that exist only in memory
+
+**A sign of a break-in.** The program was never a file: it was written into memory and started from
+there. Nobody's web server does that. Container runtimes start a copy of themselves this way for a moment;
+theirs are known by name and only something to check.
+
+### Mining programs
+
+**A sign of a break-in.** Somebody uses your CPU to earn money. The page says it when two of these three are
+true: the program talks to a [mining pool](#connections-to-mining-pools), it has the name of a known
+miner, or it has used a whole core ever since it started, for ten minutes or more.
+
+- **Can't see:** a miner that hides its name, uses little CPU and talks to a pool through somebody
+  else's address.
+
+### Shells started by web servers, databases and apps
+
+nginx, PHP, Node.js, a Java app, PostgreSQL or Redis started a shell. Some apps do this all day, to resize
+a picture for example; it is learned for each of them. Others never do, and then it may be somebody who
+found a hole in the app.
+
+- **Can't see:** what the shell was told to do. What it starts and whom it talks to is shown.
+
+### Programs that pretend to be part of Linux
+
+**A sign of a break-in.** A program calls itself `[kworker/0:1]` or another of the kernel's own names, so
+that you pass over it in the process list. The kernel's real threads have no program file; this one has.
+
+### Shells tied to another machine
+
+**A sign of a break-in** when that machine is on the internet: a shell takes its orders from a network
+connection and sends its answers back there. That is how somebody works on a server after getting in
+through a hole. It counts however short it was. With a machine on a private network it is only
+something to check.
+
+- **How sure:** very. The kernel shows what a shell's input and output are.
+- **Can't see:** a shell behind a program that passes everything on, unless it is seen by another check.
+
+### Programs their container's image never had
+
+A container runs a program for longer than a minute that wasn't in its image: it came later. What a
+package manager such as `apt` or `apk` installs there isn't shown. **A sign of a break-in** when a
+[server's shell](#shells-started-by-web-servers-databases-and-apps) started it and it talks to the
+internet.
+
+- After the agent starts anew, a program that somebody installed in a running container is shown once
+  more, as something to check.
+
+### Shells opened in containers
+
+Somebody opened a shell with a terminal in a container, as `docker exec -it` or `kubectl exec -it` does.
+Usually it is a colleague. **A sign of a break-in** when an address on the internet did it through a
+[Docker port that takes orders from anyone](#docker-open-to-other-machines).
+
+- **Can't see:** on Kubernetes, who it was. Your cluster's audit log knows.
+
+### Scanning tools
+
+`nmap`, `masscan`, `zmap`, `hydra` or another tool that looks for open doors was started here. Is somebody of
+yours testing?
+
+### Programs hidden from the process list
+
+Servers only. **A sign of a break-in.** The kernel runs a program that `/proc` doesn't show, so `ps` and `top`
+don't either. It has to be hidden in three looks in a row.
+
+- **How sure:** very. Don't trust such a server any more, not even what this page says about it.
+- On Kubernetes this isn't checked: the agent sees its node's process list from inside a container.
+- **Can't see:** a change of the kernel itself that also hides from eBPF.
+
+### Programs that read passwords or private keys
+
+A program opened a file with passwords or keys, and it never did so before: `/etc/shadow`, a private SSH
+key, the keys of AWS, Google Cloud or Azure, a cluster's `kubeconfig`, or a pod's own token. Programs whose
+work it is, such as `sshd` or `kubectl`, are known, and so is what an administrator does in a login that
+isn't news.
+
+- **The agent never opens these files.** It knows them by their number and sees that they were opened,
+  and by which program. What is in them is read by nobody here.
+- **Can't see:** passwords that an app keeps in files of its own.
+
+### Programs that empty logs
+
+A program cut or deleted one of the system's logs, and it isn't the daily clean-up. For the logs of who
+logged in it is always said. For others, such as `syslog`, an administrator who does it in a known login
+isn't news.
+
 ## System changes
 
 What somebody who got in would change to come back. The agent remembers its own machine in a small
@@ -382,6 +550,66 @@ The machine asks somebody else for names now. Whoever answers can send your prog
 addresses. Servers that your network hands out by itself (DHCP) don't count. The page names the
 well-known ones, such as Cloudflare or Google, and else the network, not the address.
 
+## Network
+
+Whom your machines and workloads talk to. [Egress](egress.md) has the whole list; here is what a
+break-in would show. Two lists are compared **on your own machine**, and what was looked up there is
+never sent.
+
+### Connections to mining pools
+
+**A sign of a break-in.** A program connects to a place where miners deliver their work. It is known by the
+pool's name when your machine asks for its address. The list is our own, made from what each pool says on
+its own pages; WatchLog never connects to a pool.
+
+- **How sure:** very, for the pools on the list.
+- **Can't see:** a pool that isn't on it, one behind somebody's own address, and names that a program asks
+  for in an encrypted way.
+
+### Connections to the Tor network
+
+A program connects to a relay where people enter the Tor network. Intruders use it so that nobody sees
+where they send things. Some people run Tor on purpose, so it is something to check.
+
+- **How sure:** the address and the port both have to be on the Tor Project's own list. A list older than 30
+  days isn't used, and then the page says that it couldn't look.
+
+### Connections to addresses without a name
+
+Something here talks to an address again and again without ever asking for a name. Most software uses names;
+intruders' tools often don't. This is [Egress's](egress.md) own finding, shown here too. It sends no
+second message.
+
+### A lot of data to somewhere new
+
+More than 100 MB went within an hour to a place that was first used less than a day ago. A new backup looks like this,
+and so does somebody who copies your data. This is Egress's own finding too.
+
+- Not on ARM machines with a Linux older than 6.4, where connections are counted but not their size.
+
+### Attacks on others from here
+
+**A sign of a break-in.** A program tried 60 or more different addresses on the internet within a minute, on a
+port that attackers try (SSH, Telnet, Windows sharing, remote desktop, databases and others), and most of
+them didn't answer. Your provider may switch the server off for it.
+
+- Mail (25) and websites (80, 443) don't count: mail servers and crawlers do that all day.
+
+### Databases that call the internet
+
+PostgreSQL, MySQL, MongoDB, Redis or Elasticsearch connects to somewhere on the internet where it never did
+before. Databases answer calls; they rarely make any. A backup to the cloud is the usual reason, and is
+learned.
+
+- **Can't see:** a database that runs under a name we don't know.
+
+### Containers that ask the cloud for keys
+
+A container asked the cloud's own address (169.254.169.254) for keys, and it never did so before. In a cloud,
+whoever gets in asks there first: the answer can open much more than this one container.
+
+- **Can't see:** whether it got an answer.
+
 ## Containers
 
 What a container may do to its machine. The cluster's own parts are left out, because it is
@@ -402,6 +630,16 @@ another container that owns the machine. Mounting it read-only doesn't help.
 
 The container can write in one of the system's folders, such as `/etc`, `/root`, `/usr` or
 `/var/lib/docker`. An app's own folder isn't a finding.
+
+### Programs that step out of their container
+
+**A sign of a break-in.** A program that runs in a container went into the machine's own space, outside the
+container's walls. A container with [full power](#containers-with-full-power) is allowed to, so there it is only
+something to check, and the cluster's own parts are left out.
+
+- **How sure:** very that it happened. The kernel shows it.
+- **Can't see:** somebody who uses the machine's disk through a folder that the container may write in. That is
+  [a finding of its own](#containers-that-can-change-their-machines-disk).
 
 ### Containers that run as root
 
@@ -477,7 +715,9 @@ On its own machine, an agent reads:
 - SSH's lines in the system's log, and whether the logs of logins got shorter;
 - `/etc/passwd`, `/etc/group`, sudo's rules and each account's `authorized_keys`;
 - crontabs, what starts with the machine, `/etc/ld.so.preload`, the kernel's modules, the DNS
-  servers, and the programs of about 55 system packages, to compare them with their checksums.
+  servers, and the programs of about 55 system packages, to compare them with their checksums;
+- from the kernel, which programs start, where their files are, who started them, whom they connect to,
+  and whether they open a file with passwords or keys, empty a log or step out of a container.
 
 It asks the programs named above, **only on its own machine**, whether they want a login. It
 never sends a password and never asks another machine.
@@ -497,9 +737,16 @@ cluster it also sends the names of the accounts that are cluster admins.
 rights; the name of a job, a service, a module or a file. Of everything that isn't new it sends no
 names, only codes that mean nothing elsewhere.
 
+**Of programs** it sends only those that are out of place, at most 60 for a machine: the path of the
+program's file (a home directory's name is left out: `/home/***/`), the container, service or login it runs
+in, since when, the names of the programs that started it, how much CPU it uses, and up to 10 addresses it
+talks to. For a mining pool it sends the list's own name of the pool. For a file with passwords or keys it
+sends which kind it was. It never sends a process number.
+
 **How long it is kept:** the addresses of guessers for one day. An account and the networks it uses
 for 30 days after it was last seen. A finding as long as your plan keeps history, counted from its end.
-The words of a message stay with its alert, for 90 days after the alert is over.
+An attack, with the accounts and addresses in it, as long as it is on and for 30 days after it is over, on
+every plan. The words of a message stay with its alert, for 90 days after the alert is over.
 
 **Never read:** `/etc/shadow` and private keys. **Never stored or sent:** passwords, keys, tokens,
 environment values, command lines, what a stranger typed as a user name, and the contents of files.
@@ -523,7 +770,10 @@ The page then says that Security is turned off there, not that all is fine.
 | Versions that fix them, Red Hat's family | [Red Hat Security Data](https://docs.redhat.com/en/documentation/red_hat_security_data_api), © Red Hat, Inc. | CC BY 4.0    |
 | Versions that fix them, Debian           | the [changelogs](https://metadata.ftp-master.debian.org/changelogs/) of Debian's packages                    | facts only   |
 | When a system's updates end              | [endoflife.date](https://endoflife.date)                                                                     | MIT          |
+| Where people enter the Tor network       | [Onionoo](https://metrics.torproject.org/onionoo.html), The Tor Project                                      | CC0 1.0      |
+| Mining pools                             | our own list, from each pool's own pages                                                                     | WatchLog's   |
 
 We changed them: only the holes in CISA's list, and only the version that fixed each. None of
 these sources endorses WatchLog. The lists come with each release; WatchLog Cloud builds them
-again every day. A server fetches only the part for its own system, and compares there.
+again every day, except the mining pools. A server fetches only the part for its own system, and compares
+there.

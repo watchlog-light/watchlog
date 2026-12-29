@@ -84,10 +84,13 @@ everything is current: running it again repairs an install.
   and Docker on this server whether they want a login, never with a password. Since 1.33 also
   SSH's lines in the system's log, the accounts, their groups and `authorized_keys`, sudo's rules,
   what starts with the server, its kernel modules and DNS servers, and the checksums of the
-  system's core programs.
+  system's core programs. Since 1.34 its eBPF programs also see which programs start, whom they
+  connect to, and whether they open a file with passwords, empty a log or step out of a container;
+  what isn't out of place is dropped in the kernel.
 - **What never leaves the server:** command lines, arguments, environment values, passwords, keys
   and process ids. A process group is sent as its derived name only, with secrets redacted,
-  and the base name of the executable it runs (`node`, never a path); a cron job the same way
+  and the base name of the executable it runs (`node`, never a path, except for a program that
+  [Security](security-checks.md#programs) finds out of place); a cron job the same way
   (`pg_dump`, `artisan schedule:run`), never its crontab line. Of a service that can't start, the
   one path in its unit file that is missing on the server is sent (its command, folder
   or mount), never what is in it. Of the installed packages only those with a hole that is
@@ -95,7 +98,8 @@ everything is current: running it again repairs an install.
   whom.
 - **What Security sends about people,** since 1.33: the name of an account and the address it came
   from when somebody logs in over SSH, the name of an account that is new or has a new key or new
-  admin rights, and the addresses of those who were turned away.
+  admin rights, and the addresses of those who were turned away. Since 1.34 also the addresses that a
+  program talks to when that program is out of place.
   [The whole list, and how long it is kept](security.md#what-security-sends-about-people).
 - The token is kept in `/etc/watchlog/agent.env`, mode 0640, owned by root and the `watchlog`
   group.

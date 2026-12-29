@@ -9141,3 +9141,128 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     suspended downloads nothing.
 - Not seen: the units of a user (`systemctl --user`), keys an `AuthorizedKeysCommand` brings, a home on a network disk (skipped and said).
 - Consequences: no new right for the agent on a server or a node. `WATCHLOG_SECURITY=false` turns all of it off.
+
+## ADR-355: Programs: every start is looked at in the kernel, and only what is out of place is told
+
+- Date: 2026-12-29 · Status: accepted (the owner, 2026-12-28). SPEC §4.20; Kubernetes and Servers alike (ADR-124, ADR-207). Amends ADR-349: a
+  program's path, its place and the address of a connection that is part of a finding may be sent
+- Context: whoever got in starts something. A process list read once a minute misses a shell that lives for two seconds, and a busy server
+  starts thousands of programs a second, none of which is anybody's business.
+- Decision:
+  - **One eBPF program looks at every start and lets almost all of them go.** It runs with the rights the agent has already (`CAP_BPF`,
+    `CAP_PERFMON`), decides in the kernel by the file's place, its name and who started it, and passes on some tens of starts a minute on a busy
+    machine (43,768 starts in ten seconds of builds gave 135). It costs about 0.55 µs a start and 0.25 µs for each file that is opened. It changes and
+    stops nothing.
+  - **What was running before is read from the kernel's own list,** so a miner from last week is found at the agent's first look. On servers this
+    list is also compared with `/proc`: a program that is in one and not in the other, three looks in a row, is hidden.
+  - **What is read of a program:** its file's path, whether the file is deleted, in a temporary folder, only in memory or not in its container's
+    image, who started it and the login it came from, how much CPU it uses, and the addresses it connects to. **Never its command line, its
+    environment, what it sends or what is in a file.** Of the first word a program was called by, only two things are taken: whether it is one of the
+    kernel's own names in brackets, and, for programs with many names like BusyBox, which one it is.
+  - **Where a program runs is decided once,** when it is seen first: what is above it may end before it does. In a service it is the service's own name,
+    or its application's where WatchLog has one (a script, a jar, pm2's or php-fpm's apps), as the service's first process says. A stranger's program in
+    a service, or a script it starts, gives neither the service nor its ports another name. In a container that is only seconds old it waits one look for
+    the container's name. A port carries its old name along, so that it isn't new after the agent's update.
+  - **Files with passwords and keys are known by their number,** never opened: `/etc/shadow`, private SSH keys, clouds' and clusters' credentials, and
+    a pod's token. What is told is which kind was read and by which program. Programs whose work it is are known by name.
+  - **What is sent** (report version 3): at most 60 programs for each machine, only those that are out of place, with the path without the home
+    directory's name (ADR-345), the container, service or login, since when, and the addresses they talk to. A program that ended is told for
+    a day more. Never a process number.
+- The 14 checks (13 on Kubernetes) and when each one is sure:
+  - **A break-in by itself:** a program only in memory for a minute (except a container runtime's copy of itself); a miner, by two of three signs (it
+    talks to a pool, a miner's name, a whole core since it began, ten minutes or more); one that calls itself one of the kernel's own threads; a shell tied to
+    an address of the internet; a program that is hidden; a container that wasn't given the machine's power and steps out of its walls.
+  - **To check, or a break-in with a second sign:** a program from a temporary folder that runs longer than a minute (a break-in when it talks to the
+    internet **and** is hidden by a dot, lies in `/dev/shm`, was deleted right after its start, comes from a job, a service or a server's shell, or talks to a
+    pool or Tor); one whose file was deleted within ten minutes of its start (an upgrade deletes files of programs that have run for long; a break-in
+    only from a temporary folder); one its container's image never had (a break-in only when a server's shell started it and it talks to the internet); a
+    shell opened in a container (a break-in when an address outside opened it through a port that takes orders from anyone).
+  - **What a package manager brought isn't a stranger:** the program's file has to have changed while one was at work in that container. That one ran there
+    is not enough: nginx's image asks `apk` about a file at every start.
+  - **Only ever to check:** a web server or database that starts a shell (not in its first two minutes: start scripts do), a scanning tool, somebody who reads passwords or keys, wiped logs. Each is
+    what some administrator does today. A login that is nobody's news excuses the last two, except when the login log itself is wiped.
+- **What is normal is learned** for 7 days for each server and cluster, by what runs and what it does, not by path alone: numbers and random letters
+  in a name don't make it new. A new workload's first day is learned too. Nothing that ran before the first look is a break-in by its file's
+  place alone; what is a break-in by itself counts from the first look on.
+- **Where the kernel can't help it is said.** ARM machines below Linux 6.4 have no hook for opened files, logs and containers' walls: those checks
+  say "couldn't look" with the reason. No second way with older hooks (kprobes): more code in the kernel for fewer machines each year. Without
+  eBPF at all the process list is read once a minute, which is enough for five of the checks, and the others say so.
+- `process_hidden` has no Kubernetes form: there the agent sees its node's `/proc` through a mount, and comparing the two would accuse the mount.
+- Consequences: a small new kernel object (`guard.bpf.c`), tested on Linux 5.14, 6.1 and 6.8. No new right on servers or in the chart.
+- Known and in the docs: a program that somebody installs in a running container and that is still there when the agent starts anew is told once as
+  one its image never had. It is true, and a question.
+
+## ADR-356: Network: a list of mining pools of our own, Tor's list, and Egress's own answers
+
+- Date: 2026-12-29 · Status: accepted (the owner, 2026-12-28). SPEC §4.20, §4.14; Kubernetes and Servers alike
+- Context: whom a machine talks to tells a break-in better than most files do. Egress already counts connections by name and says two of these things
+  as alerts. Public lists of bad addresses are old or not free, and an old address belongs to somebody else today.
+- Decision:
+  - **Mining pools: our own list of names,** each read where the pool itself says it: where miners connect, and no website answers under that name.
+    WatchLog never connects to a pool. The agent gets the list, compares it with the DNS answers its machine receives, and sends **the
+    list's own name** of a pool, never what was looked up. Talking to a pool is a break-in: nobody's web server does.
+  - **Tor: the Tor Project's own list (CC0),** only relays that clients enter by, and only with address **and** port: most relays are ordinary servers that do
+    other things too. `odd`, because some people run Tor on purpose. A list older than 30 days says nothing.
+  - Both come from the backend (`GET /ingest/v1/security-list?kind=network`), dated; Cloud builds Tor's anew each day, a self-hosted WatchLog gets them with each
+    release and says "couldn't look: update WatchLog" when Tor's is too old. What is compared with them stays on the machine.
+  - **A bare address, a large upload:** these are Egress's two alerts, shown beside the rest while they are firing. Nothing is measured twice, no second
+    message is sent, and with Egress's rule off the check says so.
+  - **A database that calls the internet:** from Egress's inventory, for what is known to be a database by its image or its package's name. New is what it
+    first called after the learning and after its own first day; its first call ever counts.
+  - **Attacking others:** counted in the kernel for each program: 60 different public addresses in a minute on one of 26 ports that attackers try (22, 23,
+    445, 3389, 6379 …; never 25, 80 or 443, where mail servers and crawlers do that all day), fewer than half of them answering.
+  - **A container that asks the cloud for its keys:** a connection to the metadata address by a workload that never did. `odd`; the cluster's own drivers get
+    their rights this way and are left out.
+  - **Which addresses are sent in full:** those a program that is itself a finding talks to, up to 10 for each. All others stay a name or a /24 (ADR-185).
+- Left out: known bad addresses (ADR-348). The only list that is free for any use had five addresses, none seen since March 2026.
+- Consequences: the agent keeps a list of about 9,600 relays in the kernel, below 1 MB. On ARM below Linux 6.4 DNS answers can't be read, so pools say
+  "couldn't look" there.
+
+## ADR-357: "Someone is inside": one incident, made of stored facts, with steps that are seen
+
+- Date: 2026-12-29 · Status: accepted (the owner, 2026-12-28). SPEC §4.20; Kubernetes and Servers alike. Builds on ADR-352, whose one message stays
+- Context: findings in a list don't tell a frightened person what to do first. The page has to say it in one look, and it must never say it when it isn't
+  so: a false "Someone is inside" is worse than a missed small finding.
+- Decision:
+  - **It opens with one break-in finding,** or with two unusual things in only two cases: a strange login that then empties the login log, or that leaves
+    a service running a download or a file from a temporary folder (same account, same network, within a day). An unusual login and an everyday
+    change (a key, a user, a service) don't open one: that is a colleague at a hotel.
+  - **What belongs to it shares something that is stored:** the container or pod, a process that started the other, an address, or an account that is new or
+    whose password was guessed. The drawing has a line only for that. What only happened at about the same time on the same server stands apart, as a
+    question. When nobody knows how they came in, the first circle says so.
+  - **One at a time for a cluster or fleet.** It keeps the facts of its findings in its own row (`security_incidents`), at most 60, so that it can be told after
+    they are gone. The drawing, the words and the steps are worked out from them (`@watchlog/security-words`), never stored as a conclusion.
+  - **"Stop them":** stop what runs, close the door they used, take away what they left, change what they read, then move to a new server or put the workload
+    up anew. A person runs each command; a step is ticked when the agent sees the change, and says "We don't see it yet" after five minutes. What the
+    agent can't see (a password that was changed elsewhere, a new server) is ticked by hand, by an Owner or Admin. A name goes into a command only when it matches a strict
+    pattern, quoted; otherwise the step stands without one. A container is frozen, not deleted, and a pod's log is saved first: they are the traces.
+  - **Three words at the top:** "Someone is inside", "They are locked out" (nothing of theirs runs, nothing they left is in place), "Nobody got in". The last one
+    only when Logins, System changes, Programs, Network and the check for containers' walls work on everything that is shown and nothing waits for an
+    answer; otherwise "No sign of a break-in" with what couldn't be looked at.
+  - **It ends** when every step is done and nothing of it is alive, when nothing of theirs was there for 24 hours, or when an Owner or Admin says "It was us", which
+    answers every finding it is made of and can be taken back. What they left (a key, a job, an admin right) keeps it open however long it takes.
+    "I did it" is refused for what WatchLog still sees running or in place.
+  - **A machine that goes silent during an incident is said at the top,** and in the message: it may be the attacker.
+  - **While somebody is inside, nothing new becomes normal** by staying.
+  - **The menu shows 1** while an incident is on. The free plan and the self-hosted Community edition see everything named here.
+  - **For assistants:** the MCP tool `get_security` gives the verdict, the attack, its steps and the findings. Every name from the machine stands in data fields with
+    placeholders in WatchLog's own sentences (ADR-129). `GET /security` and `/security/tries` become public API, read with a token; who said "ours" stays
+    with the session.
+- Not done: nothing is blocked, killed or deleted by WatchLog; no cause is guessed; no score.
+- Consequences: a new table (Row-Level Security, isolation and deletion tests). An incident keeps the names and addresses in it for as long as it is open and for
+  30 days after, on every plan; the privacy texts say so.
+
+## ADR-358: Replay and past attacks are Pro; the attack that is on is everybody's
+
+- Date: 2026-12-29 · Status: accepted (the owner, 2026-12-27, with the editions; built 2026-12-29)
+- Context: nobody should have to pay to see that somebody is on their server, or to get them out. Looking back at it calmly, for a report or to learn from it, is
+  what a team pays for.
+- Decision:
+  - **Every edition:** all checks, the message, the current attack with its drawing, times and steps, the last 24 hours of who was turned away.
+  - **Pro (and a self-hosted licence that lists `pro`):** replay an attack from its first minute, go back to any moment of it, and read the attacks of the last 30
+    days (`GET /security/past`, `ee/`, through the existing `requireFeature`). Cloud's free plan sees how many there were; the Community edition doesn't have the
+    route or the buttons.
+  - Attacks are kept for 30 days on every plan, so that somebody who upgrades finds theirs (as with causes, ADR-346).
+  - **No upsell in front of a break-in:** the free plan sees one line, after pressing "Replay the attack". Nothing covers or delays the steps.
+  - The MCP tool reads a past attack for those who have Pro; an API token can't read the Enterprise route by itself.
+- Consequences: what is free here stays free.
