@@ -9347,16 +9347,18 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     door that stands open; one nobody could look at is a dashed frame with "?", never a shut door. A test goes over every state.
   - **`GET /security/containers`** (session): each container or workload the checks looked at, with what it has beside its own, and the machines nobody
     could look at. It reads what the agents already report, so no new data leaves a machine. It exists so that the picture can tell "looked at and
-    ordinary" from "nobody looked": only the first is green. Which pod runs on which node, and who talks to whom, come from the pods, the fleet and
-    the service map that the dashboard already has. A risk that can't be matched to something running stays a row; there is no nameless hexagon.
+    ordinary" from "nobody looked": only the first is green. Which pod runs on which node, a container's image and its Compose service,
+    and who talks to whom, come from the pods, the fleet's containers and the service map that the dashboard already has. A risk that can't be matched to something running stays a row; there is no nameless hexagon.
   - **What isn't known is grey.** The rights of a pod's service account aren't read beyond cluster-admin, so an ordinary pod is grey, "We found no extra
     power", and never green. Reading every role would be a new right for the cluster agent, for one colour.
   - **Red is a break-in, nothing else.** A container with too much power is amber, however far it reaches.
   - **A login that wasn't yours is the headline.** ADR-359 kept the verdict as it was, so the most important thing somebody can tell the page changed
     almost nothing on it. Now the headline says it, and the browser remembers it. It is still that person's word and not a finding: nothing is
     stored on the server, no message is sent, and it can be taken back.
+  - **A container of a Compose file gets a command.** The page knows its service, so it says which line to change and then `sudo docker compose up -d '<service>'`,
+    to be run in the folder of that file, which WatchLog doesn't know. A container started by hand gets the words alone, as do messages and MCP.
   - **The command that locks an account out** ends its sessions and stops both its passwords and its keys. The page warns that this ends your own sessions too if you use
     that account. For root, or a name that isn't a plain one, there is no command: the page says to close the way they came in.
-- Consequences: the page asks for four answers when Containers is opened, none before. On a fleet of 300 nodes and 5,000 pods it draws seven machines and
-  counts the rest. Four sentences of the drawing can't be said and aren't: how many logins were right, how many strangers a single port had today,
-  which image a container runs, and that a pod's own rights are ordinary.
+- Consequences: the page asks for three answers when Containers is opened, none before. On a fleet of 300 nodes and 5,000 pods it draws seven machines and
+  counts the rest. Three sentences of the drawing can't be said and aren't: how many logins were right, how many strangers a single port had today,
+  and that a pod's own rights are ordinary.
