@@ -47,6 +47,19 @@
   ],
   "releases": [
     {
+      "version": "1.35.0",
+      "date": "2026-12-29",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "Security you can see",
+      "summary": "The quiet Security page becomes four scenes you switch between with tabs — a sphere of who is connecting, a door for each open port, a wall of login attempts, and your containers by how far an intruder would reach. Each one is drawn only from what WatchLog has checked, never more.",
+      "highlights": [
+        "**Right now:** a sphere of who is at your doors, where a light is a real connection",
+        "**Open ports & Logins:** a door for each port, and a wall of the day's wrong passwords",
+        "**Containers:** machines or risky workloads as hexagons, by how far someone inside gets"
+      ]
+    },
+    {
       "version": "1.34.0",
       "date": "2026-12-29",
       "kind": "feature",

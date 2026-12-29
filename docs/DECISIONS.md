@@ -9295,3 +9295,38 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **No upsell in front of a break-in:** without Pro there is one line, after pressing "Replay the attack". Nothing covers or delays the steps.
   - The MCP tool reads a past attack for those who have Pro; an API token can't read the Enterprise route by itself.
 - Consequences: what is free here stays free.
+
+## ADR-359: The quiet Security page is four scenes behind tabs, each drawn only from what was checked
+
+- Date: 2026-12-29 · Status: accepted (the owner, with the design; built 2026-12-29)
+- Context: the quiet Security page had grown a sphere, a row of port lanes, an hourly feed and a tile per area, all at once. It read as a wall of
+  parts. The approved design turns the tiles into tabs and gives the first four a scene of their own, so a person looks at one thing at a time. The
+  risk in any drawing is that it says more than the product actually knows; §4.20's "No false green" and "a picture never says more than the text"
+  hold here too.
+- Decision:
+  - **Tabs, "Right now" first.** The tiles become tabs under the headline: Right now, then the three scene areas (Open ports, Logins, Containers),
+    then the plain areas (Programs, System changes, Network, Updates). A plain tab lists its findings; a scene tab draws them and lists only what the
+    scene can't draw, plus its "couldn't look" lines. Every tab but "Right now" scopes the page to its own area, so one area's findings never show
+    under another. During an attack the attack card (ADR-357) stays on top and the tabs sit below it with no sphere.
+  - **Right now — the sphere.** A canvas sphere: holes are ports, the machines sit inside, and a light is drawn only for a real connection of the
+    last window (`/security/visits`), solid from outside and pale from your own network. No light is ever invented; with nothing to draw it says so.
+  - **Open ports — a door each.** A door per port, six then "Show all N"; how far it opens is how bad. A new port waits for "Is it yours?". After you
+    copy a fix the door only closes — green, not grey — once the agent's next report no longer carries the finding; never on the drawing's own tick.
+  - **Logins — the wall.** 24 hourly columns of wrong passwords, one dot standing for 1/5/10/50+ tries so the wall never passes the drawing, and the
+    page says which. A mark above the wall is drawn only for a login the agent flagged with a time. The page never writes "N right": it cannot see
+    ordinary successful logins, so it must not count them. A login marked "No, that wasn't us" reddens the sphere and offers "How to lock it out"; it
+    does not rewrite the page's top verdict, because a local "not me" is not a confirmed break-in.
+  - **Containers — the reach.** Machines (Servers) or risky workloads (Kubernetes) as hexagons, worst first, at most seven then "+N". Pressing one
+    says how far someone inside gets. "They would control the cluster/everything" is shown only from a cluster-admin binding or a privileged escape,
+    never for an ordinary pod. On Servers the rest of the fleet is counted clean; on Kubernetes there is no clean count, because the answer has no pod
+    inventory to back one. No "can also talk to" lines without a checked source (the service map).
+  - **No new backend route.** The `/security` answer already carries the machines and the container findings. The reach is built from them in the web
+    (`web/src/lib/securityScenes.ts`), not from a new `GET /security/containers`. This keeps the agent and backend unchanged for 1.35, and keeps the
+    drawing inside what was already checked. A fuller pods-and-nodes view (clean counts, talk-lines, "would control N pods") would need the pod
+    inventory and the service map joined on the server; it is left for a later slice, so that the drawing never claims what the product hasn't checked.
+  - **Light on the browser, and reachable without sight.** A scene loads only when its tab is opened and stops when the tab is hidden, off-screen,
+    paused or under `prefers-reduced-motion`. The sphere is a canvas, hidden from screen readers; every door, login, hour and hexagon is a button with
+    its own words, so the whole page is reachable by keyboard and reads aloud without the drawing. Colours come from the design tokens in both themes.
+- Consequences: the page shows one scene at a time and nothing a scene draws is quietly dropped, because each finding a scene can't draw is still
+  listed in words under its tab. Where the design asked for more than the product can prove — successful-login counts, per-hour names, whole-cluster
+  pod maps — the drawing stops at what was checked, and the gap is a known, deliberate one (see the report of 1.35.0), not a bug.
