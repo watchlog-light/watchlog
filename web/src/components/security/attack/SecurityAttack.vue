@@ -52,13 +52,12 @@ const ctx = computed<StoryContext>(() => ({
   told: props.answer.incident.openedAt,
 }));
 /** Where they are, as far as an agent still says it. */
-const story = computed(() => {
-  const first = storyOf(items.value, ctx.value);
-  const silent = props.answer.machines
-    .filter((m) => m.blind === 'silent' && first.nodes.includes(m.node))
-    .map((m) => m.node);
-  return silent.length ? storyOf(items.value, { ...ctx.value, silent }) : first;
-});
+const story = computed(() =>
+  storyOf(items.value, {
+    ...ctx.value,
+    silent: props.answer.machines.filter((m) => m.blind === 'silent').map((m) => m.node),
+  }),
+);
 
 // ---- the moment that is shown ----
 

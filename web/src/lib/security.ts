@@ -17,9 +17,12 @@ import {
   AREAS,
   canBeDone,
   checkName,
+  hunts,
   kindKey,
   listOf,
+  quietOf,
   rowsOf,
+  sawNothing,
   sayLine,
   sayPhrase,
   storyOf,
@@ -136,16 +139,6 @@ export interface Headline {
   row?: string;
 }
 
-/** The areas whose checks look for somebody who got in, and for what they do and leave behind. */
-const HUNTS = new Set<string>([
-  'logins',
-  'programs',
-  'network',
-  'changes',
-] satisfies SecurityArea[]);
-/** Getting out of a container is one of them, though it stands with the containers. */
-const hunts = (c: SecurityCheckState) => HUNTS.has(c.area) || c.code === 'container_escape';
-
 /** Why `n` machines couldn't be looked at, and what helps. */
 function reason(s: Speaker, why: string, n: number, side: SecuritySide): string {
   const values = { n, machine: { key: `machine.${side}` } };
@@ -153,25 +146,6 @@ function reason(s: Speaker, why: string, n: number, side: SecuritySide): string 
     { key: templateOf(`blind.${why}`) ? `blind.${why}` : 'state.blind', values },
     ...(templateOf(`blind.${why}_fix`) ? [{ key: `blind.${why}_fix`, values }] : []),
   ]);
-}
-
-/** A check that saw nothing anywhere: a reason for the whole cluster, or one for each machine. */
-function sawNothing(c: SecurityCheckState, a: SecurityAnswer): boolean {
-  const blind = c.blind ?? [];
-  if (c.state !== 'blind') return false;
-  return (
-    blind.some((b) => !b.nodes.length) ||
-    new Set(blind.flatMap((b) => b.nodes)).size >= a.machines.length
-  );
-}
-
-/** Whether anything at all could be looked at. */
-export const couldLook = (a: SecurityAnswer): boolean =>
-  a.checks.some((c) => !sawNothing(c, a)) || a.findings.length > 0;
-
-/** Whether a sign of a break-in could be seen anywhere: by an agent that looks for them. */
-export function canHunt(a: SecurityAnswer): boolean {
-  return a.checks.some((c) => hunts(c) && c.state !== 'none' && !sawNothing(c, a));
 }
 
 /** Every machine's agent is too old to see what programs do: an update is the first thing to do. */
@@ -195,8 +169,9 @@ export function headline(
   tries: SecurityTries | null = null,
 ): Headline {
   const n = counted(rows);
+  const quiet = quietOf(a);
   const some = (state: SecurityCheckState['state']) => a.checks.some((c) => c.state === state);
-  if (!couldLook(a)) {
+  if (quiet === 'blind') {
     const why = a.machines.find((m) => m.blind)?.blind ?? a.checks[0]?.blind?.[0]?.why ?? 'waiting';
     const blind = a.machines.filter((m) => m.blind === why).length || 1;
     const line = reason(s, why, blind, a.side);
@@ -221,7 +196,7 @@ export function headline(
     };
   }
   // Nobody looks for a break-in here: then the page can only say what is open.
-  if (!canHunt(a)) {
+  if (quiet === 'unseen') {
     const why = hunting.flatMap((c) => c.blind ?? [])[0];
     const line = [
       s.page('top.blind'),
@@ -241,11 +216,7 @@ export function headline(
   const blind = hunting.filter((c) => c.blind?.length);
   const names = [...new Set(blind.flatMap((c) => c.blind!.flatMap((b) => b.nodes)))].sort();
   const areas = AREAS.filter((x) => blind.some((c) => c.area === x));
-  const how = blind.length
-    ? 'quietPartly'
-    : hunting.some((c) => c.state === 'learning')
-      ? 'quietLearning'
-      : 'quiet';
+  const how = { partly: 'quietPartly', learning: 'quietLearning', nobody: 'quiet' }[quiet];
   return {
     // "Nobody got in" is only said where every check that would see it looked everywhere, and
     // nothing waits for an answer: a login, a change or a program nobody has answered for may be

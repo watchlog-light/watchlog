@@ -5,6 +5,7 @@
 export * from './catalog.js';
 export { circleFacts } from './facts.js';
 export * from './names.js';
+export * from './quiet.js';
 export * from './render.js';
 export * from './rows.js';
 export { isLogin, isOutside, linkedWith, ORDERS, placeKey, whenOf } from './links.js';

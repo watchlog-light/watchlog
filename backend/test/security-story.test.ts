@@ -368,7 +368,7 @@ describe('what the story does not know', () => {
   });
 
   it('names the servers that say nothing any more', () => {
-    const s = storyOf(serverAttack(), { ...SERVERS, silent: ['web-2'] });
+    const s = storyOf(serverAttack(), { ...SERVERS, silent: ['web-2', 'elsewhere'] });
     expect(say(s.silent)).toMatchInlineSnapshot(
       `"web-2 stopped sending. We can't see whether they are still there."`,
     );

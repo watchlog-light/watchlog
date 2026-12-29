@@ -6,7 +6,7 @@ import type {
   SecurityTries,
   SecurityVisits,
 } from '@watchlog/api-types';
-import type { SecurityArea } from '@watchlog/security-words';
+import { couldLook, type SecurityArea } from '@watchlog/security-words';
 import { ChevronDown, Hourglass, Shield } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -30,7 +30,6 @@ import { usePro } from '@/composables/usePro';
 import { LINKS } from '@/lib/links';
 import {
   answersOf,
-  couldLook,
   dotsOf,
   headline,
   laneView,

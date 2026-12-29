@@ -193,6 +193,32 @@ export declare function sayPhrase(
 /** Phrases as sentences on one line, each with its full stop. */
 export declare function sayLine(phrases: Phrase[], render: Render, dates: PhraseDates): string;
 
+// -------------------------------------------------------------- when nothing was found (quiet.js)
+
+/** One check of the answer of GET /security, and the answer as far as the rule needs it. */
+export interface LookedCheck {
+  code: string;
+  area: string;
+  state: string;
+  blind?: { why: string; nodes: string[] }[];
+}
+export interface Looked {
+  checks: LookedCheck[];
+  machines: unknown[];
+  findings: unknown[];
+}
+/** Whether a check would see a break-in. */
+export declare function hunts(check: { code: string; area: string }): boolean;
+/** A check that saw nothing anywhere. */
+export declare function sawNothing(check: LookedCheck, answer: Pick<Looked, 'machines'>): boolean;
+/** Whether anything at all could be looked at. */
+export declare function couldLook(answer: Looked): boolean;
+/** Whether a sign of a break-in could be seen anywhere. */
+export declare function canHunt(answer: Looked): boolean;
+/** What may be said about somebody having got in when no sign of it is there. */
+export type Quiet = 'nobody' | 'learning' | 'partly' | 'unseen' | 'blind';
+export declare function quietOf(answer: Looked): Quiet;
+
 // ------------------------------------------------------------------ an attack (links.js, story.js)
 
 /** Where something runs, as a finding's facts hold it. */
@@ -250,7 +276,7 @@ export interface StoryContext {
   /** When WatchLog said it, and when it ended. */
   told?: string;
   ended?: string;
-  /** Machines that stopped sending. */
+  /** The machines that stopped sending; the story says it of its own. */
   silent?: string[];
   /** The story as it was at this moment. */
   now?: string;

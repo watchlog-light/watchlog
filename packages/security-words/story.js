@@ -729,10 +729,11 @@ const rank = (c) =>
 /**
  * The story of `all`, an incident's findings. `ctx`: `side`; `name`, the cluster's or fleet's;
  * `marks`, the steps somebody said are done; `told`, when WatchLog said it; `ended`; `silent`,
- * the machines that stopped sending; and `now` for the story at a moment of its past.
+ * the machines that stopped sending (the story says it of its own); and `now` for the story at a
+ * moment of its past.
  */
 export function storyOf(all, ctx) {
-  const { side, now, silent = [] } = ctx;
+  const { side, now } = ctx;
   const seen = all.filter((i) => !now || i.at <= now).map((i) => asOf(i, now));
   const items = seen.filter((i) => i.link !== 'time');
   const around = seen.filter((i) => i.link === 'time');
@@ -767,6 +768,7 @@ export function storyOf(all, ctx) {
         : 'stopped';
 
   const { nodes, where, on } = whereOf(signs, ctx);
+  const silent = (ctx.silent ?? []).filter((n) => nodes.includes(n));
   const last = steps.findLast((s) => s.kind === 'move');
   const machine = p(`machine.${side}`);
 
