@@ -9362,3 +9362,23 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the page asks for three answers when Containers is opened, none before. On a fleet of 300 nodes and 5,000 pods it draws seven machines and
   counts the rest. Three sentences of the drawing can't be said and aren't: how many logins were right, how many strangers a single port had today,
   and that a pod's own rights are ordinary.
+
+## ADR-361: The marketing site has Security pages of its own, measured against their drawing
+
+- Date: 2026-12-29 · Status: accepted (the owner). About the marketing site (ADR-114) only: the product and its API don't change
+- Context: the checks of 1.32 to 1.36 (ADR-352 to ADR-360) had a docs page and rows on the price page, but no page for somebody who asks "is my server
+  hacked?" or "which ports are open?". The owner approved a drawing of five pages.
+- Decision:
+  - **Five pages, five questions.** `/features/security/` (a break-in from the first minute to its end), and under it `open-ports/`, `ssh-logins/`,
+    `crypto-miners/` and `kubernetes/`. Each has its own title and answers its own search. "Security" stands beside "Product" in the menu.
+  - **`/security/` keeps its address and its text:** what the agent reads and sends. In the menus it is now called "What the agent sees", so that two
+    things aren't both named Security, and each of the two links to the other.
+  - **The drawing is the specification of the look,** as in ADR-360: each page is measured against it part by part at 1,440, 1,190 and 390 px. The words
+    are ours to correct: a sentence that the product can't keep is changed, and the look stays.
+  - **What the pages may say.** WatchLog finds and explains; it doesn't block. The number of checks is counted from the docs when the site is built. A scene is
+    called an example. The product pictures are taken from the live demo by a script that stops when the page doesn't say what the picture is for.
+  - **Every command on the pages was run** on Ubuntu, Debian, Rocky Linux and Kubernetes against planted faults. Two of the drawn ones missed what they were to find.
+  - **Plain HTML first.** Without JavaScript every word and a still picture are there. The scenes' script loads on these five pages only, has no library,
+    needs no exception in the content policy, and stops off screen, in a hidden tab and under `prefers-reduced-motion`.
+- Consequences: when a check is added or its docs page changes, the number on the site follows with the next build, but the sentences don't: read the five pages
+  again when a check changes what it can see. The demo's break-in is part of the site's pictures and of its "live demo" links, so taking it out of the demo changes these pages too.
