@@ -672,4 +672,25 @@ describe('on a cluster', () => {
     const done = story(off).steps.find((s) => s.id.startsWith('offline '))!;
     expect(done).toMatchObject({ done: true, how: 'seen', at: at(10).toISOString() });
   });
+
+  it('knows a program that came back in another pod: that one comes with the workload', () => {
+    const miner = (pod: string, from: number) =>
+      program({
+        path: '/tmp/.x',
+        is: ['temp', 'dot'],
+        by: 'sh',
+        since: unix(from),
+        where: { ...app, pod },
+        to: [{ addr: '198.51.100.7', port: 3333, what: 'pool', open: true, at: unix(from) }],
+      } as never);
+    const w = new Worker((min) =>
+      kube({}, {}, { programs: min < 0 ? [] : [min < 5 ? miner('api-1', 0) : miner('api-2', 5)] }),
+    );
+    run(w, -1, 4);
+    expect(story(w).steps[0]).toMatchObject({ id: 'pod shop/api-1', done: false });
+    run(w, 5, 8);
+    const { steps } = story(w);
+    expect(steps[0]!.cmd).toMatch(/scale deployment 'api' --replicas=0$/);
+    expect(steps.filter((s) => s.kind === 'stop')).toHaveLength(1);
+  });
 });

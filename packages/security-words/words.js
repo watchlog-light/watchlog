@@ -924,6 +924,10 @@ export const SECURITY_WORDS = {
     end_memory: 'It has no file, so nothing of it stays.',
     end_shell: 'This stops what talks to {addr}.',
     end_pod: 'This saves its log, then deletes the pod. A new one starts from the image.',
+    again:
+      'It came back in another pod, so it is in the image or the settings of {name}. This saves its log, then stops it. Look at both before you start it again.',
+    again_words:
+      'It came back in another pod, so it is in the image or the settings of {name}. Stop {name}, and look at both before you start it again.',
     drop: 'It was made at that time. This saves its log, then deletes it.',
     drop_words: 'It was made at that time. Save its log, then delete it.',
     port: "This keeps strangers out at once, until the next restart. Then take the port out of Docker's settings.",

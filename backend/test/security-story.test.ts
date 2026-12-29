@@ -248,6 +248,43 @@ describe('the attack on a cluster', () => {
     `);
     expect(say(pastTitle(clusterAttack(), KUBERNETES))).toBe('Someone mined coins in production');
   });
+
+  it('stops the whole workload when their program came back in another pod', () => {
+    /** The miner runs in an app of yours, that was there long before. */
+    const first = (...facts: object[]) => {
+      const items = clusterAttack();
+      const miner = items.find((i) => i.code === 'mining')!;
+      const its = facts.map((f, n) => ({
+        ...miner,
+        id: `${miner.id} ${n}`,
+        facts: { ...miner.facts, made: undefined, ...f },
+      }));
+      const { steps } = storyOf([...items.filter((i) => i !== miner), ...its], KUBERNETES);
+      return {
+        says: `${say(steps[0]!.title)}. ${say(steps[0]!.text[0])}`,
+        cmd: steps[0]!.cmd,
+        steps,
+      };
+    };
+    expect(first({}).says).toMatch(/^Replace the pod of node-helper\. This saves its log/);
+    const pod = 'node-helper-7c4d9f8b5-k4m7n';
+    const again = first({ again: true, pod });
+    expect(again.says).toMatch(
+      /^Take node-helper offline\. It came back in another pod, so it is in the image or the settings of node-helper\. This saves its log, then stops it\./,
+    );
+    expect(again.cmd).toBe(
+      `kubectl -n 'shop' logs '${pod}' --all-containers > '${pod}.log' && kubectl -n 'shop' scale deployment 'node-helper' --replicas=0`,
+    );
+    // The same program in the pods of two nodes: one step, for both of them.
+    const both = first({}, { node: 'worker-1', pod });
+    expect(both.says).toMatch(/^Take node-helper offline/);
+    expect(both.steps.filter((s) => s.kind === 'stop')).toHaveLength(1);
+    expect(both.steps[0]!.items).toHaveLength(2);
+    // What can't be scaled to nothing: words.
+    const daemon = first({ again: true, pod, kind: 'DaemonSet' });
+    expect(daemon.cmd).toBeUndefined();
+    expect(daemon.says).toContain('Stop node-helper, and look at both before you start it again.');
+  });
 });
 
 describe('a circle that is pressed', () => {

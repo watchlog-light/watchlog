@@ -9251,7 +9251,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **"Stop them":** stop what runs, close the door they used, take away what they left, change what they read, then move to a new server or put the workload
     up anew. A person runs each command; a step is ticked when the agent sees the change, and says "We don't see it yet" after five minutes. What the
     agent can't see (a password that was changed elsewhere, a new server) is ticked by hand, by an Owner or Admin. A name goes into a command only when it matches a strict
-    pattern, quoted; otherwise the step stands without one. A container is frozen, not deleted, and a pod's log is saved first: they are the traces.
+    pattern, quoted; otherwise the step stands without one. A container is frozen, not deleted, and a pod's log is saved first: they are the traces. A program that is
+    back in another pod comes with the workload: then its step scales the whole of it to nothing.
   - **What may be yours is asked, step by step.** What isn't known to be theirs (an unusual program in the same container, a key or a job from about the same
     time) has a step that says so, with "Yes, it's ours" on it.
   - **The top never says more than is known.** "Someone is inside" while something of theirs runs; "Someone was inside" when nothing does but they can come back;

@@ -160,7 +160,14 @@ function merged(before: SecurityFacts, now: SecurityFacts): SecurityFacts {
     const last = (t: Destination) => (t.open ? 0 : t.what ? 1 : 2);
     to = to.sort((a, b) => last(a) - last(b) || ms(b.at) - ms(a.at)).slice(0, MAX_TO);
   }
-  return { ...without(before, PASSING), ...now, ...(to.length > 0 ? { to } : {}) };
+  // It ran in one pod and runs in another: it comes with the workload, not with the pod.
+  const again = before.again || (before.pod && now.pod && before.pod !== now.pod);
+  return {
+    ...without(before, PASSING),
+    ...now,
+    ...(again ? { again: true } : {}),
+    ...(to.length > 0 ? { to } : {}),
+  };
 }
 
 /** A finding as a part of the incident. One from before the last attack ended has come back now. */

@@ -397,10 +397,15 @@ function stepsOf(items, around, circles, ctx) {
     if (ACTS.offline(c.target).cmd) for (const x of inside(c)) covered.add(x);
   const programs = running.filter((c) => !covered.has(c));
   programs.sort((a, b) => unsure(a) - unsure(b) || worst(a) - worst(b));
+  // The pods of a workload that ran one of these: more than one, and it comes with the workload.
+  const pods = new Map();
+  for (const { target: f } of programs)
+    if (f.namespace !== undefined) pods.set(at('', f), new Set(pods.get(at('', f))).add(f.pod));
   for (const c of programs) {
     if (!worthStopping(c.items)) continue;
     const f = c.target;
-    const { id, text, ...step } = stopOf(c, f);
+    const whole = !!f.again || pods.get(at('', f))?.size > 1;
+    const { id, text, ...step } = whole ? stopAll(f) : stopOf(c, f);
     add(
       id,
       {
@@ -570,6 +575,18 @@ const worst = (c) =>
 const unsure = (c) => !c.items.some(isTheirs);
 /** Not what had ended by itself before anybody could stop it. */
 const worthStopping = (its) => its.some((i) => !i.over || i.over > i.found);
+
+/** A program that a workload brings with each of its pods: only the whole of it can be stopped. */
+function stopAll(f) {
+  const act = ACTS.offline(f);
+  const name = nameOf(f);
+  return {
+    id: `offline ${at('', f)}`,
+    title: p('do.offline', { name }),
+    text: [p(act.cmd ? 'how.again' : 'how.again_words', { name })],
+    ...act,
+  };
+}
 
 /** How one program is ended, and what the step is called. */
 function stopOf(c, f) {

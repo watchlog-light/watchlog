@@ -72,7 +72,8 @@ came in, what they run, whom it talks to, and what they left behind. In every ed
   left, change the passwords and keys they read, and move to a new server, or put the workload up again
   from a clean image. **You run each command.** WatchLog stops, blocks and deletes nothing. A
   container is paused instead of removed, and a pod's log is saved first, so that you can look at the
-  traces later.
+  traces later. When a program is back in the next pod, it comes with the workload itself: then the step
+  is to take the whole workload offline.
 - **A step gets its tick when the agent sees the change,** usually within two minutes. After five the page
   says that it doesn't see it yet. What an agent can't see, such as a password you changed somewhere
   else or a firewall in front of the server, an Owner or Admin ticks by hand. What it still sees running
