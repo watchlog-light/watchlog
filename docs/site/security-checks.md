@@ -28,7 +28,8 @@ At the top, one of these:
 - **No sign of a break-in:** nothing was found, but the page can't say more yet. Beside it stands
   why: it is still learning, or it couldn't look somewhere.
 - **Nobody is inside now:** the same as "Nobody got in", but there was an attack in the last 30 days.
-- **[Someone is inside](#someone-is-inside),** and **They are locked out** once they are.
+- **Someone is inside,** and **They are locked out** once they are
+  ([what the page shows then](#someone-is-inside)).
 
 And for each thing it found:
 
