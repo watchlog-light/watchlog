@@ -8,7 +8,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { attackText } from '../src/modules/security/alerts.js';
 import { shortFacts } from '../src/modules/security/address.js';
 import { attackOf } from '../src/modules/security/routes.js';
-import { forget, judgeCluster, openIncident } from '../src/modules/security/task.js';
+import {
+  forget,
+  judgeCluster,
+  openIncident,
+  runSecurity,
+  SEEN_MAX,
+} from '../src/modules/security/task.js';
 import { createUserSession, type TestContext } from './helpers.js';
 import { attackAt, STRANGER, type Times } from './security-attack.js';
 import { DAY, fixture, MIN, setup as newCluster } from './security-setup.js';
@@ -88,6 +94,7 @@ async function setup() {
   return {
     ...t,
     node,
+    clock,
     look,
     count,
     view: page,
@@ -139,6 +146,10 @@ describe('the attack of the drawing', () => {
     expect((await t.view()).story).toMatchObject({ done: 1 });
     expect((await mark(step('close'), false)).status).toBe(204);
     expect((await t.view()).story).toMatchObject({ done: 0 });
+    // Said of this server, not of one they may get into later.
+    expect((await mark(step('move'))).status).toBe(204);
+    expect((await t.view()).incident!.marks).toMatchObject({ [step('move')]: { nodes: [t.node] } });
+    expect((await mark(step('move'), false)).status).toBe(204);
 
     const times = { frozen: 10, closed: 11, key: 12, job: 13 };
     for (const min of [10, 11, 12, 13]) await t.look(min, times);
@@ -171,6 +182,8 @@ describe('the attack of the drawing', () => {
     expect(told).toEqual([
       { action: 'security_step_marked', details: { cluster: t.id, step: 'close' } },
       { action: 'security_step_unmarked', details: { cluster: t.id, step: 'close' } },
+      { action: 'security_step_marked', details: { cluster: t.id, step: 'move' } },
+      { action: 'security_step_unmarked', details: { cluster: t.id, step: 'move' } },
       { action: 'security_step_marked', details: { cluster: t.id, step: 'move' } },
     ]);
   });
@@ -212,6 +225,63 @@ describe('the attack of the drawing', () => {
     expect(await t.incidents()).toHaveLength(1);
     await forget(ctx.db, t.cluster.org_id, new Date(ended + 30 * DAY + MIN));
     expect(await t.incidents()).toHaveLength(0);
+  });
+
+  it('isn’t over because nobody hears from the server any more', async () => {
+    const t = await setup();
+    for (const min of [0, 2, 4, 5]) await t.look(min);
+    // Nothing comes now: the rounds are the worker's own, and it looks only where it has to.
+    const round = async (min: number) => {
+      t.clock.now = t.at(min).getTime();
+      const run = await runSecurity(t.deps, t.clock.now);
+      expect(run.errors).toBe(0);
+      return run.clusters;
+    };
+    const mark = (step: string) =>
+      t.send('/security/incident/steps', { cluster: t.id, step, done: true });
+    const stop = (await t.view()).story!.steps.find((s) => s.kind === 'stop')!.id;
+    expect((await mark(stop)).status).toBe(409);
+    for (const min of [30, 24 * 60, 6 * 24 * 60]) {
+      expect(await round(min)).toBe(1);
+      const { incident, story } = await t.view();
+      expect(incident!.quietSince).toBeNull();
+      expect(incident!.items.filter((i) => i.link !== 'time').every((i) => i.unseen)).toBe(true);
+      expect(story!.state).toBe('inside');
+      expect(await t.count()).toBe(1);
+    }
+    // Nobody can see it, so whoever did it may say so.
+    expect((await mark(stop)).status).toBe(204);
+    expect((await t.view()).story).toMatchObject({ state: 'was', done: 1 });
+
+    // Seven days without a word: the server is given up, and a day later the attack is over.
+    const gone = 7 * 24 * 60 + 60;
+    expect(await round(gone)).toBe(1);
+    expect((await t.view()).story).toMatchObject({ state: 'was' });
+    expect(await t.count()).toBe(1);
+    expect(await round(gone + 12 * 60)).toBe(1);
+    expect(await t.incidents()).toMatchObject([{ how: null }]);
+    expect(await round(gone + 24 * 60 + 10)).toBe(1);
+    expect(await t.incidents()).toMatchObject([{ how: 'quiet' }]);
+    expect((await t.view()).body.findings).toEqual([]);
+    expect(await round(gone + 3 * 24 * 60)).toBe(0);
+  });
+
+  it('what they left standing still is no new attack, however long it stands there', async () => {
+    const t = await setup();
+    const times = { frozen: 10, closed: 11, key: 12, job: 13 };
+    for (const min of [0, 2, 4, 5, 10, 11, 12, 13]) await t.look(min, times);
+    await t.look(13 + 24 * 60, times);
+    expect(await t.incidents()).toMatchObject([{ how: 'quiet' }]);
+    for (const day of [10, 20, 30, 40]) {
+      await t.look(day * 24 * 60, times);
+      await forget(ctx.db, t.cluster.org_id, t.at(day * 24 * 60));
+    }
+    await t.look(40 * 24 * 60 + 5, times);
+    expect((await t.view()).body).toMatchObject({ incident: null, past: 0 });
+    expect(await t.incidents()).toEqual([]);
+    // It runs again: that is one.
+    await t.look(40 * 24 * 60 + 10, { ...times, unfrozen: 40 * 24 * 60 + 10 });
+    expect(await t.incidents()).toMatchObject([{ how: null }]);
   });
 
   it('is told once, by what they do', async () => {
@@ -258,6 +328,63 @@ describe('the attack of the drawing', () => {
     await sql`UPDATE agent_instances SET last_seen_at = ${now}`.execute(ctx.db);
     await Promise.all([1, 2, 3].map(() => judgeCluster(t.deps, t.cluster, now)));
     expect(await t.incidents()).toHaveLength(1);
+  });
+});
+
+describe('names that somebody chose', () => {
+  /** A look at the same server with these programs in its temporary folder. */
+  const withPaths = async (t: Awaited<ReturnType<typeof setup>>, min: number, paths: string[]) => {
+    const base = fixture('debian');
+    const report = {
+      ...base,
+      v: 3,
+      looked: { ...(base.looked as object), ...PARTS },
+      programs: paths.map((path) => ({
+        path,
+        is: ['temp'],
+        where: { kind: 'container', name: 'c'.repeat(253) },
+        since: Math.floor(t.at(min - 1).getTime() / 1000),
+      })),
+    };
+    expect(await t.post(report, t.node)).toBe(204);
+    return t.round(t.at(min).getTime() - Date.now());
+  };
+
+  it('are told apart where they are longer than a key may be', async () => {
+    const t = await setup();
+    const long = `/tmp/${'ü'.repeat(480)}`;
+    expect(await withPaths(t, 1, [`${long}/a`, `${long}/b`])).toMatchObject({ opened: 2 });
+    expect(await withPaths(t, 2, [`${long}/a`, `${long}/b`])).toEqual({ opened: 0, ended: 0 });
+    expect(await withPaths(t, 3, [`${long}/b`])).toEqual({ opened: 0, ended: 1 });
+    const kept = await ctx.db
+      .selectFrom('security_findings')
+      .select(['key', 'facts'])
+      .where('code', '=', 'run_from_tmp')
+      .orderBy('ended_at', (o) => o.asc().nullsLast())
+      .execute();
+    expect(kept.map((f) => (f.facts as { path: string }).path)).toEqual([`${long}/a`, `${long}/b`]);
+    for (const f of kept) expect(Buffer.byteLength(f.key)).toBeLessThanOrEqual(1000);
+  });
+
+  it('don’t fill the memory of what is normal', async () => {
+    const t = await setup();
+    await sql`INSERT INTO security_seen (org_id, cluster_id, kind, key, first_seen, last_seen)
+              SELECT ${t.cluster.org_id}, ${t.id}, 'program', 'made up ' || n, now(), now()
+                FROM generate_series(1, ${SEEN_MAX}) n`.execute(ctx.db);
+    const size = async () =>
+      Number(
+        (
+          await ctx.db
+            .selectFrom('security_seen')
+            .select((eb) => eb.fn.countAll().as('n'))
+            .executeTakeFirstOrThrow()
+        ).n,
+      );
+    const full = await size();
+    expect(await withPaths(t, 1, ['/tmp/one', '/tmp/two'])).toMatchObject({ opened: 2 });
+    expect(await withPaths(t, 2, ['/tmp/one', '/tmp/two'])).toEqual({ opened: 0, ended: 0 });
+    expect(await size()).toBe(full);
+    expect((await t.page()).status).toBe(200);
   });
 });
 

@@ -35,7 +35,8 @@ export async function markStep(
       return [];
     }
     const next = { ...marks };
-    if (ask.done) next[step.id] = { at: now.toISOString() };
+    if (ask.done)
+      next[step.id] = { at: now.toISOString(), ...(step.nodes ? { nodes: step.nodes } : {}) };
     else delete next[step.id];
     await trx
       .updateTable('security_incidents')

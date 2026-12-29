@@ -916,6 +916,7 @@ export const SECURITY_WORDS = {
     freeze: 'What runs in it stops at once, and the traces stay.',
     freeze_mining: 'Mining stops at once, and the traces stay.',
     unsure: 'It is linked to them, but it may be yours.',
+    unseen: "We can't see right now whether it is done, so tell us.",
     end: 'This stops {path}. Its file stays, so you can look at it later.',
     end_words: 'Stop {path}. Other programs may use the same file, so look at each one first.',
     end_box:
@@ -1028,6 +1029,9 @@ export const SECURITY_WORDS = {
     kernel_fix: 'On ARM it needs Linux 6.4 or newer.',
     started: 'It sees programs only from their start on.',
     started_fix: 'On ARM nodes, Linux 6.4 or newer shows those that ran before too.',
+    busy: 'So much started there at once that the agent missed some of it.',
+    busy_fix:
+      'This passes by itself ten minutes after it gets quieter. Whatever keeps running is seen all the same.',
     'no-names': "The agent can't read the answers of the name server there.",
     'no-names_fix': "On ARM it needs Linux 6.4 or newer. The pool's address alone doesn't tell.",
     'rule-off': 'The alert rule for this is turned off.',

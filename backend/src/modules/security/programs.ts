@@ -12,17 +12,25 @@ import {
 } from '@watchlog/security-words';
 import { isPublicAddress, networkOf } from './address.js';
 import {
+  DAY_MS,
   FIRST_LOOK_MS,
+  hasStayed,
   iso,
   isYoung,
+  keyed,
+  KNOWN_AFTER_DAYS,
   machineLearnsUntil,
   newerPart,
   partial,
   partOf,
+  runsNow,
   systemic,
   WITH_PROGRAMS,
+  type Found,
   type Judge,
+  type Look,
   type Machine,
+  type OpenFinding,
   type SeenKind,
   type StoredReport,
 } from './judge.js';
@@ -32,7 +40,7 @@ interface Need {
   code: SecurityCode;
   /** The part of the agent's look it is made of. */
   part: string;
-  /** Without the kernel's help the agent reads the process list once a minute; that will do. */
+  /** The process list shows it, which the agent reads once a minute also without the kernel's help. */
   sweep?: true;
   /** It looks for what is new. */
   learns?: true;
@@ -75,8 +83,11 @@ const LOGIN_LOGS = new Set([
 /** Why a check couldn't look at a machine; "ok" when it could. */
 function whyNot(r: StoredReport, need: Need): string {
   const programs = newerPart(r, 'programs', WITH_PROGRAMS);
-  if (need.part === 'programs')
-    return programs === 'swept' ? (need.sweep ? 'ok' : 'no-ebpf') : programs;
+  if (need.part === 'programs') {
+    // What the kernel was too busy to tell, the process list shows all the same.
+    if (need.sweep && (programs === 'swept' || programs === 'busy')) return 'ok';
+    return programs === 'swept' ? 'no-ebpf' : programs;
+  }
   // The kernel's own list can be read with its help only, and then the agent says so.
   if (need.part === 'hidden' && !r.looked?.hidden)
     return programs === 'swept' ? 'no-ebpf' : programs === 'ok' ? 'waiting' : programs;
@@ -86,7 +97,8 @@ function whyNot(r: StoredReport, need: Need): string {
 
 export function programs(j: Judge) {
   const { look } = j;
-  const strangers = strangeLogins(j);
+  const logins = strangeLogins(j);
+  const ended = new Set<string>();
   for (const m of look.machines) {
     const r = m.report;
     if (m.blind || !r || r.off) continue;
@@ -100,30 +112,112 @@ export function programs(j: Judge) {
       if (need.learns) j.learns(need.code, until);
       else j.looked(need.code);
     }
-    const w = new Weighed(j, m, r, look.now < until, strangers);
+    const w = new Weighed(j, m, r, look.now < until, logins);
     // The one that runs first, then the oldest: of equal ones it is always the same that is told.
     const all = [...(r.programs ?? [])].sort(
       (a, b) =>
         Number(!!a.ended) - Number(!!b.ended) || a.since - b.since || a.path.localeCompare(b.path),
     );
     for (const p of all) w.one(p, all);
+    const running = new Set(all.filter((p) => !p.ended).map(w.keyOf));
+    for (const p of all) if (!running.has(w.keyOf(p))) ended.add(w.keyOf(p));
   }
-  const told = new Set(
-    look.machines
-      .filter((m) => !m.blind && m.report && !m.report.off)
-      .filter((m) => newerPart(m.report!, 'programs', WITH_PROGRAMS) === 'ok')
-      .map((m) => m.node),
-  );
-  j.keepEvents(DEEDS, (node) => told.has(node));
+  // What is told no more has ended, unless its agent may only have forgotten it.
+  for (const f of [...j.missing(STATES)])
+    if (!f.facts.ended && !ended.has(f.key) && goesOn(look, f)) {
+      const { facts, unseen } = asNow(look, f);
+      j.found(f.code, f.key, facts, { level: f.level, about: f.about, unseen });
+    }
+  j.keepEvents(DEEDS, (f) => asNow(look, f));
 }
 
-/** Logins that are findings: what is started in one of them isn't an administrator's work. */
-function strangeLogins(j: Judge): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const f of j.findings)
-    if (f.code.startsWith('login_') && typeof f.facts.addr === 'string')
-      out.add(`${String(f.facts.user)} ${networkOf(f.facts.addr)}`);
-  return out;
+// ------------------------------------------------------------------ what an agent may have forgotten
+
+/** The checks of what a program is: they hold while it runs. */
+const STATES = NEEDS.map((n) => n.code).filter((code) => !DEEDS.includes(code));
+/** Of those, what the process list shows: an agent that started again tells it at once. */
+const TOLD_AGAIN = new Set<SecurityCode>(['run_from_tmp', 'run_memory_only', 'fake_kernel_name']);
+/** An agent tells so many programs at most: then one that is missing may go on. */
+const TOLD_MAX = 60;
+/** The agent looked at the programs, with the kernel's help or once a minute without. */
+export const SEES_PROGRAMS: ReadonlySet<string> = new Set(['ok', 'busy', 'swept', 'started']);
+
+/** What the agent says of a machine's programs; undefined where it couldn't look at them. */
+function toldOf(look: Look, node: string) {
+  const m = look.machines.find((x) => x.node === node);
+  if (!m?.report || m.blind || m.report.off) return undefined;
+  const how = newerPart(m.report, 'programs', WITH_PROGRAMS);
+  return SEES_PROGRAMS.has(how) ? { report: m.report, how } : undefined;
+}
+
+/**
+ * When a program ended that its agent tells no more; undefined where nobody can say. An agent
+ * that started again itself has forgotten who started a program, what it did and the names it
+ * asked for, so it may go on; but not past the start of the machine, or the end of its container.
+ */
+function endOf(look: Look, f: OpenFinding): Date | undefined {
+  const node = String(f.facts.node);
+  const told = toldOf(look, node);
+  if (!told || (told.report.programs?.length ?? 0) >= TOLD_MAX) return undefined;
+  const { since = 0, boot = 0 } = told.report.watch ?? {};
+  if (since * 1000 <= f.firstSeen.getTime()) return look.now;
+  // A minute more: the agent works both out from its clock, which may have been put right.
+  const later = Date.parse(String(f.facts.since)) / 1000 + 60;
+  if (boot > later) return new Date(boot * 1000);
+  const box = boxOf(told.report, f);
+  if (box?.since && box.since > later) return new Date(box.since * 1000);
+  return runsNow(look, node, f.facts) === false ? look.now : undefined;
+}
+
+/** The container of a server that a finding's program ran in, when it is there. */
+const boxOf = (r: StoredReport, { facts: { kind, name } }: OpenFinding) =>
+  kind === 'container' ? r.containers?.find((c) => c.name === name) : undefined;
+
+/** A finding whose program is told no more, as far as anybody can say how it is now. */
+function asNow(look: Look, f: OpenFinding): { facts: SecurityFacts; unseen?: boolean } {
+  if (f.facts.ended) return { facts: f.facts };
+  const end = endOf(look, f);
+  if (end) return { facts: { ...f.facts, ended: end.toISOString() } };
+  const told = toldOf(look, String(f.facts.node));
+  const box = told && boxOf(told.report, f);
+  if (!box) return { facts: f.facts, unseen: true };
+  const facts = { ...f.facts };
+  if (box.paused) facts.paused = true;
+  else delete facts.paused;
+  return { facts, unseen: true };
+}
+
+/**
+ * Whether something a program is may still hold, though its agent tells it no more. That is asked
+ * for 7 days after the agent's start, or until somebody answers it.
+ */
+function goesOn(look: Look, f: OpenFinding): boolean {
+  const told = toldOf(look, String(f.facts.node));
+  if (!told || endOf(look, f)) return false;
+  if ((told.report.programs?.length ?? 0) >= TOLD_MAX) return true;
+  if (TOLD_AGAIN.has(f.code) && told.how !== 'started') return false;
+  const since = (told.report.watch?.since ?? 0) * 1000;
+  if (look.now.getTime() - since >= KNOWN_AFTER_DAYS * DAY_MS) return false;
+  return f.level === 'break-in' || !hasStayed(look, f.firstSeen.getTime());
+}
+
+// ------------------------------------------------------------------ what it is weighed with
+
+/**
+ * Logins that are findings, by account and network. What is started in one of them isn't an
+ * administrator's work; in one that is a break-in itself it is a stranger's.
+ */
+interface Logins {
+  odd: ReadonlySet<string>;
+  bad: ReadonlySet<string>;
+}
+function strangeLogins(j: Judge): Logins {
+  const its = j.findings.filter(
+    (f) => f.code.startsWith('login_') && typeof f.facts.addr === 'string',
+  );
+  const names = (all: Found[]) =>
+    new Set(all.map((f) => `${String(f.facts.user)} ${networkOf(String(f.facts.addr))}`));
+  return { odd: names(its), bad: names(its.filter((f) => f.level === 'break-in')) };
 }
 
 const has = (p: Program, is: string) => (p.is ?? []).includes(is);
@@ -145,7 +239,7 @@ class Weighed {
     readonly m: Machine,
     private readonly r: StoredReport,
     private readonly learning: boolean,
-    private readonly strangers: ReadonlySet<string>,
+    private readonly logins: Logins,
   ) {
     // A node that joins brings nothing of its own: a cluster is looked at as one.
     const start = j.look.side === 'servers' ? m.programsAt : j.look.programsAt;
@@ -180,7 +274,7 @@ class Weighed {
     for (const code of codes) {
       const strong =
         code === 'run_deleted'
-          ? temp && !this.ordinary(p)
+          ? temp && !this.byHand(p)
           : outside(p) && (temp ? signs : signs.filter((s) => s === 'shell')).length > 0;
       const about = [`program ${name}`];
       if (this.stays(code, p) || (strong && !before)) {
@@ -205,12 +299,13 @@ class Weighed {
     return all([
       has(p, 'dot') && 'dot',
       p.path.startsWith('/dev/shm/') && 'shm',
-      has(p, 'gone') && 'gone',
+      // Somebody you know may run an installer that tidies up after itself.
+      has(p, 'gone') && !this.ordinary(p) && 'gone',
       (from?.job || from?.unit) && 'job',
       talksTo(p, 'pool') && 'pool',
       talksTo(p, 'tor') && 'tor',
       this.byServersShell(p, others) && 'shell',
-      !!from?.user && !this.ordinary(p) && 'login',
+      !!from?.user && !this.byHand(p) && 'login',
     ]);
   }
 
@@ -225,7 +320,9 @@ class Weighed {
           s.path.endsWith(`/${p.by}`) &&
           s.since <= p.since &&
           (!s.ended || s.ended >= p.since) &&
-          this.j.findings.some((f) => f.code === 'server_shell' && f.key === this.shellKey(s)),
+          this.j.findings.some(
+            (f) => f.code === 'server_shell' && f.key === keyed(this.shellKey(s)),
+          ),
       )
     );
   }
@@ -233,9 +330,9 @@ class Weighed {
   /** It ran before anybody looked, or did then: a new start of it isn't news. */
   private before(p: Program, name: string): boolean {
     const key = this.j.look.side === 'servers' ? `${this.m.node} ${name}` : name;
-    const was = p.since * 1000 < this.firstLook;
-    if (was || this.j.look.seen.has(`before ${key}`)) this.j.isNew('before', key, true);
-    return was || this.j.look.seen.has(`before ${key}`);
+    const was = p.since * 1000 < this.firstLook || !!this.j.saw('before', key);
+    if (was) this.j.isNew('before', key, true);
+    return was;
   }
 
   // ------------------------------------------------------------------ what it pretends to be
@@ -334,9 +431,11 @@ class Weighed {
     const what = `${thing} ${shape || 'memory'}`;
     const key = `${this.at(p)} ${shape}`.trimEnd();
     switch (d.what) {
-      // 34. An administrator reads what they like; one who isn't known doesn't.
+      // 34. An administrator reads what they like; one who isn't known doesn't. A job has its
+      // token to use it, and no door that somebody could come in by.
       case 'read': {
         if (this.machinery(p.where) || this.ordinary(p)) return;
+        if (d.file === 'token' && /^(Cron)?Job$/.test(p.where.kind)) return;
         const about = `read ${what} ${d.file ?? ''}`;
         const young = d.file === 'token' && this.young(p.where);
         if (this.isNew('does', about, this.learning || young))
@@ -412,9 +511,10 @@ class Weighed {
     about: string,
     level?: SecurityLevel,
   ) {
-    // "It wasn't us, and it's dealt with": this one is over, whatever comes later is new.
+    // "It wasn't us, and it's dealt with": this one is over, whatever comes later is new. "It was
+    // us" holds for the next time too.
     const past = `past ${code} ${key} ${at}`;
-    if (this.j.answered(code, key, [past])) return;
+    if (this.j.answered(code, key, [past]) || this.j.answered(code, key, [about])) return;
     const first = this.j.open(code, key)?.facts.at as string | undefined;
     this.j.found(
       code,
@@ -460,7 +560,7 @@ class Weighed {
 
   /** The place as a finding names it, and the program there. */
   private at = (p: Program) => `${this.m.node} ${whereOf(p.where)}`;
-  private keyOf = (p: Program) => `${this.at(p)} ${shapeOf(p.path) || 'memory'}`;
+  keyOf = (p: Program) => keyed(`${this.at(p)} ${shapeOf(p.path) || 'memory'}`);
 
   // ------------------------------------------------------------------ where it runs
 
@@ -515,9 +615,12 @@ class Weighed {
   }
 
   /** Whether somebody did it in a login that is nobody's news. */
-  private ordinary(p: Program): boolean {
+  private ordinary = (p: Program) => this.inLogin(p, this.logins.odd);
+  /** Whether it was somebody of yours, who may be on the road: in no login that is a break-in. */
+  private byHand = (p: Program) => this.inLogin(p, this.logins.bad);
+  private inLogin(p: Program, but: ReadonlySet<string>): boolean {
     const { user, addr } = p.from ?? {};
-    if (user && addr) return !this.strangers.has(`${user} ${networkOf(addr)}`);
+    if (user && addr) return !but.has(`${user} ${networkOf(addr)}`);
     return p.where.kind === 'login';
   }
 }

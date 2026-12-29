@@ -251,11 +251,13 @@ export interface AttackItem {
   /** It can't be looked at now: nobody knows whether it is still there. */
   unseen?: boolean;
 }
-/** The steps somebody said are done, by their ids. */
-export type AttackMarks = Record<string, { at: string }>;
+/** The steps somebody said are done, by their ids; of the last one also which machines they left. */
+export type AttackMarks = Record<string, { at: string; nodes?: string[] }>;
 
 /** Whether a check is about a login that worked. */
 export declare function isLogin(code: string): boolean;
+/** Whether a finding is about a program: what it is, or what it did. */
+export declare function isProgram(item: { facts: SecurityFacts }): boolean;
 /** Whether an address is one of the internet. */
 export declare function isOutside(address: unknown): boolean;
 /** The checks of the ports that take orders from anyone. */
@@ -332,6 +334,8 @@ export interface StoryStep {
   cmd?: string;
   where?: Phrase;
   node?: string;
+  /** The machines a last step leaves. */
+  nodes?: string[];
   circle?: string;
   items: string[];
   /** Whether the agent can see that it is done, and whether somebody may say so. */

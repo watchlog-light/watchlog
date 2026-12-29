@@ -4,10 +4,13 @@
 // seen. The checks themselves are in evaluate.ts (what is open), logins.ts (who gets in),
 // changes.ts (what changed), programs.ts (what runs) and network.ts (what it talks to). All of it
 // is pure: the time and everything known are its input.
+import { createHash } from 'node:crypto';
 import {
   CHECKS,
   checksOf,
+  isLogin,
   rowId,
+  type PlaceFacts,
   type SecurityCode,
   type SecurityFacts,
   type SecurityLevel,
@@ -19,8 +22,19 @@ import type { Lists } from './lists/types.js';
 import type { ClusterReport, MachineReport, Tries } from './report.js';
 
 export const DAY_MS = 86_400_000;
-/** A key is built from names that are bounded themselves; this only makes sure. */
+/** What a key has at most, in bytes: the database's index holds no more than about 2,700. */
 export const KEY_MAX = 1000;
+const hashOf = (text: string) => createHash('sha256').update(text).digest('hex');
+/**
+ * A key as it is stored. It is made of names that whoever runs something chooses: of a longer one
+ * its beginning and a hash, so that two stay two and the same one stays itself.
+ */
+export function keyed(key: string): string {
+  if (key.length * 3 <= KEY_MAX || Buffer.byteLength(key) <= KEY_MAX) return key;
+  return `${Buffer.from(key)
+    .subarray(0, KEY_MAX - 80)
+    .toString()}… ${hashOf(key)}`;
+}
 /** Something new counts as known after this long. */
 export const KNOWN_AFTER_DAYS = 7;
 /** The agent sends its report again every 10 minutes; one older than this is no look. */
@@ -78,6 +92,8 @@ export interface OpenFinding {
   facts: Record<string, unknown>;
   about: string[];
   firstSeen: Date;
+  /** Nobody can say now whether it is still there. */
+  unseen?: boolean;
 }
 
 /** Something that talks to the outside, as Egress names it. */
@@ -153,12 +169,14 @@ export interface Found {
   facts: SecurityFacts;
   /** What "Yes, it's ours" on it covers from then on; empty: it can't be said of this one. */
   about: string[];
+  /** It goes on because nobody can say now that it is over. */
+  unseen?: boolean;
 }
 
 /** What is remembered: ports, places of images, admins, CronJobs that download; of logins the
  * account with its network, how it logs in, and the machines root was on; of programs where one
  * runs that doesn't belong there and what it does (programs.ts), and who talks to a bare address
- * or uploads much (network.ts). */
+ * or uploads much (network.ts); and what still stands there of an attack that is over, as a hash. */
 export type SeenKind =
   | 'port'
   | 'image'
@@ -171,7 +189,8 @@ export type SeenKind =
   | 'does'
   | 'before'
   | 'wiped'
-  | 'talks';
+  | 'talks'
+  | 'settled';
 export interface SeenNow {
   kind: SeenKind;
   key: string;
@@ -273,22 +292,50 @@ export class Judge {
     code: SecurityCode,
     key: string,
     facts: SecurityFacts,
-    { level = CHECKS[code].level, about = [] }: { level?: SecurityLevel; about?: string[] } = {},
+    {
+      level = CHECKS[code].level,
+      about = [],
+      unseen = false,
+    }: { level?: SecurityLevel; about?: string[]; unseen?: boolean } = {},
   ): boolean {
     if (!this.here.has(code)) return false;
     const covers = (
       level !== 'fix' ? about : CHECKS[code].area === 'updates' ? [] : [purpose(code, key, facts)]
-    ).map((a) => a.slice(0, KEY_MAX));
+    ).map(keyed);
     if (this.answered(code, key, covers)) return false;
-    const until = this.look.over.get(`${code} ${key}`);
-    if (until && settled({ code, level, facts }, until)) return false;
-    this.findings.push({ code, level, key: key.slice(0, KEY_MAX), facts, about: covers });
+    if (this.leftover(code, keyed(key), level, facts)) return false;
+    this.findings.push({
+      code,
+      level,
+      key: keyed(key),
+      facts,
+      about: covers,
+      ...(unseen ? { unseen } : {}),
+    });
+    return true;
+  }
+
+  /**
+   * Whether it is what an attack that is over has left standing: a frozen container, say. That is
+   * remembered for as long as it stands there, which can be longer than the attack is.
+   */
+  private leftover(
+    code: SecurityCode,
+    key: string,
+    level: SecurityLevel,
+    facts: SecurityFacts,
+  ): boolean {
+    const id = `${code} ${key}`;
+    const hash = hashOf(id);
+    const until = this.look.over.get(id) ?? this.look.seen.get(`settled ${hash}`)?.firstSeen;
+    if (!until || !settled({ code, level, facts }, until)) return false;
+    if (!isLogin(code)) this.seen.push({ kind: 'settled', key: hash, known: true });
     return true;
   }
 
   /** Whether somebody has said of all this that it is theirs: it is left out, and counted. */
   answered(code: SecurityCode, key: string, about: string[]): boolean {
-    if (about.length === 0 || !about.every((a) => this.look.expected.has(a))) return false;
+    if (about.length === 0 || !about.every((a) => this.look.expected.has(keyed(a)))) return false;
     this.ours.set(code, (this.ours.get(code) ?? new Set()).add(key));
     return true;
   }
@@ -321,7 +368,8 @@ export class Judge {
    * Something that is only a finding while it is new: true when it is new and no longer
    * learning. A first look, the learning days and a deploy that explains it make it known.
    */
-  isNew(kind: SeenKind, key: string, learning: boolean, explained = false): Date | null {
+  isNew(kind: SeenKind, name: string, learning: boolean, explained = false): Date | null {
+    const key = keyed(name);
     const known =
       learning ||
       explained ||
@@ -333,30 +381,42 @@ export class Judge {
 
   /** Was it known before this look, or has it been there for long enough? */
   knows(kind: SeenKind, key: string): boolean {
-    const before = this.look.seen.get(`${kind} ${key}`);
+    const before = this.saw(kind, key);
     return !!before && (before.known || hasStayed(this.look, before.firstSeen.getTime()));
+  }
+
+  /** What is remembered of something, from the looks before. */
+  saw(kind: SeenKind, key: string) {
+    return this.look.seen.get(`${kind} ${keyed(key)}`);
   }
 
   /** The open finding of a check about one thing. */
   open(code: SecurityCode, key: string): OpenFinding | undefined {
-    return this.look.open.get(`${code} ${key}`);
+    return this.look.open.get(`${code} ${keyed(key)}`);
+  }
+
+  /** The open findings of these checks that this look didn't find again. */
+  *missing(codes: readonly SecurityCode[]): Generator<OpenFinding> {
+    const now = new Set(this.findings.map((f) => `${f.code} ${f.key}`));
+    for (const [id, f] of this.look.open) if (codes.includes(f.code) && !now.has(id)) yield f;
   }
 
   /**
    * What happened once stays on the page for 7 days, or until somebody answers it, though the
-   * agents tell it for a day only: the open findings of these checks, where this look didn't
-   * find them again. `told` says whether a machine's programs are told: one that isn't among them
-   * any more has ended.
+   * agents tell it for a day only. `asNow` says how one is that this look didn't find again.
    */
-  keepEvents(codes: readonly SecurityCode[], told: (node: string) => boolean = () => false) {
-    const now = new Set(this.findings.map((f) => `${f.code} ${f.key}`));
+  keepEvents(
+    codes: readonly SecurityCode[],
+    asNow: (f: OpenFinding) => { facts: SecurityFacts; unseen?: boolean } = ({ facts }) => ({
+      facts,
+    }),
+  ) {
     const nodes = new Set(this.look.machines.map((m) => m.node));
-    for (const [id, f] of this.look.open) {
-      if (!codes.includes(f.code) || now.has(id) || !nodes.has(String(f.facts.node))) continue;
+    for (const f of [...this.missing(codes)]) {
+      if (!nodes.has(String(f.facts.node))) continue;
       if (this.look.now.getTime() - f.firstSeen.getTime() >= KNOWN_AFTER_DAYS * DAY_MS) continue;
-      const over = !f.facts.ended && told(String(f.facts.node));
-      const facts = over ? { ...f.facts, ended: this.look.now.toISOString() } : f.facts;
-      this.found(f.code, f.key, facts, { level: f.level, about: f.about });
+      const { facts, unseen } = asNow(f);
+      this.found(f.code, f.key, facts, { level: f.level, about: f.about, unseen });
     }
   }
 
@@ -414,7 +474,24 @@ export const newerPart = (
   return r.looked?.[part] ?? 'waiting';
 };
 /** Reasons that keep a check from a part of its answer only. */
-export const partial = (why: string) => why === 'partly' || why === 'started';
+export const partial = (why: string) => why === 'partly' || why === 'started' || why === 'busy';
+
+/** Whether anything of a workload or container runs; undefined where that isn't known. */
+export function runsNow(look: Look, node: string, where: PlaceFacts): boolean | undefined {
+  if (where.namespace !== undefined)
+    // Nobody says what runs, or it is the list that is missing.
+    return look.workloads.length === 0 ||
+      look.clusterBlind === 'silent' ||
+      look.clusterBlind === 'no-cluster-agent'
+      ? undefined
+      : look.workloads.some(
+          (w) => w.namespace === where.namespace && w.kind === where.kind && w.name === where.name,
+        );
+  const r = look.machines.find((m) => m.node === node)?.report;
+  if (where.kind !== 'container' || !r || r.off || !usable(partOf(r, 'containers')))
+    return undefined;
+  return (r.containers ?? []).some((c) => c.name === where.name);
+}
 
 /** Whether a namespace is the cluster's own machinery. */
 export const systemic = (look: Look, namespace: string) =>

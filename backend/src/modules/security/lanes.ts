@@ -4,7 +4,7 @@
 // ("SSH 22, on all servers"), or a door of a cluster (a Service, a port of a node). Pure, like
 // the evaluation it follows: what a lane says comes from the reports and the open findings.
 import { rowId } from '@watchlog/security-words';
-import { doorGrade, gradeOf, type Found, type Look, type Machine } from './evaluate.js';
+import { doorGrade, gradeOf, remembered, type Found, type Look, type Machine } from './evaluate.js';
 import type { ReportedDoor, ReportedPort } from './report.js';
 
 /**
@@ -41,7 +41,8 @@ export const MAX_LANES = 100;
 
 const ORDER: LaneState[] = ['fix', 'new', 'web', 'open', 'key', 'login', 'closed'];
 
-export function lanesOf(look: Look, findings: Found[]): Lane[] {
+export function lanesOf(given: Look, findings: Found[]): Lane[] {
+  const look = remembered(given);
   const lanes = new Map<string, Lane>();
   const add = (lane: Omit<Lane, 'id'>) => {
     const { kind, name, port, state, why, namespace, type } = lane;

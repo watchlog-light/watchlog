@@ -7,6 +7,7 @@
 // an Owner or Admin says that it was them. All of it is pure, the time included.
 import {
   isLogin,
+  isProgram,
   linkedWith,
   ORDERS,
   placeKey,
@@ -41,6 +42,10 @@ const AWAY_MS = 2 * MINUTE_MS;
 /** What an incident holds at most, and of those the other doors that stand open there. */
 export const MAX_ITEMS = 60;
 const MAX_DOORS = 8;
+/** Of what is over it always keeps the first ones: how it began. */
+const FIRST = 10;
+/** The addresses a program talked to that are kept. */
+export const MAX_TO = 20;
 
 /** A finding of it as it is stored: with what an answer to it would cover. */
 export type Item = AttackItem & { about: string[] };
@@ -71,6 +76,10 @@ export interface Around {
   expected: { has(about: string): boolean };
   /** Whether nobody hears from a machine, or it is gone. */
   silent: (node: string) => boolean;
+  /** Whether it is no part of the fleet or cluster any more. */
+  gone: (node: string) => boolean;
+  /** Whether the check of a finding couldn't look where it was. */
+  unseen: (f: { code: string; facts: SecurityFacts }) => boolean;
   /** Whether anything of a workload or container runs; undefined where that isn't known. */
   runs: (node: string, where: PlaceFacts) => boolean | undefined;
 }
@@ -134,7 +143,9 @@ const without = (o: object, keys: string[]) =>
 interface Destination {
   addr: string;
   port: number;
+  what?: string;
   open?: boolean;
+  at: string;
 }
 
 /** A finding's facts as they are now, with what was known of it before. */
@@ -142,8 +153,13 @@ function merged(before: SecurityFacts, now: SecurityFacts): SecurityFacts {
   const its = (now.to ?? []) as Destination[];
   const closed = ((before.to ?? []) as Destination[])
     .filter((t) => !its.some((x) => x.addr === t.addr && x.port === t.port))
-    .map((t) => without(t, ['open']));
-  const to = [...its, ...closed];
+    .map((t) => without(t, ['open']) as Destination);
+  let to = [...its, ...closed];
+  if (to.length > MAX_TO) {
+    // Those that are open now, then those that say something by themselves, then the newest.
+    const last = (t: Destination) => (t.open ? 0 : t.what ? 1 : 2);
+    to = to.sort((a, b) => last(a) - last(b) || ms(b.at) - ms(a.at)).slice(0, MAX_TO);
+  }
   return { ...without(before, PASSING), ...now, ...(to.length > 0 ? { to } : {}) };
 }
 
@@ -177,14 +193,19 @@ function seen(i: Item, f: OpenFinding | undefined, look: Around): Item {
         about: f.about,
       }
     : { ...i };
+  delete next.unseen;
   if (f) {
     delete next.over;
     delete next.frozen;
     if (f.facts.ended) next.over = f.facts.ended as string;
+    else if (f.unseen) next.unseen = true;
     if (f.facts.paused) next.frozen = i.frozen ?? at;
-  } else if (!i.over && (!isLogin(i.code) || said(i.about, 'done', look.expected)))
+  } else if (!i.over) {
+    // What couldn't be looked at isn't over.
+    if (look.unseen(i)) next.unseen = true;
     // A login isn't undone by its age: only somebody can say that it is dealt with.
-    next.over = at;
+    else if (!isLogin(i.code) || said(i.about, 'done', look.expected)) next.over = at;
+  }
 
   // Whether the app it was done in is offline. One that is back at once was only made anew.
   const runs = placeKey('', next.facts as PlaceFacts)
@@ -238,14 +259,42 @@ function partsOf(before: Item[], others: Item[]): Item[] {
     return near(i) ? 'time' : null;
   };
   let doors = 0;
-  return all
-    .flatMap((i) => {
+  return fit(
+    all.flatMap((i) => {
       const link = linkOf(i);
       if (!link || (link === 'door' && !linked.has(i.id) && ++doors > MAX_DOORS)) return [];
       return [{ ...i, link }];
-    })
-    .sort((a, b) => rank(a) - rank(b) || ms(a.at) - ms(b.at))
-    .slice(0, MAX_ITEMS);
+    }),
+  ).sort((a, b) => rank(a) - rank(b) || oldest(a, b));
+}
+
+const oldest = (a: Item, b: Item) => ms(a.at) - ms(b.at) || (a.id < b.id ? -1 : 1);
+
+/**
+ * What is kept when there is more than an incident holds: how it began, what they left in place,
+ * what runs, how they may have come in, the first that are over, the questions, and of what else
+ * is over the newest. Whoever starts a hundred programs must not push the one that runs out of it.
+ */
+function fit(items: Item[]): Item[] {
+  if (items.length <= MAX_ITEMS) return items;
+  const theirs = items.filter((i) => i.link === 'sign' || i.link === 'linked').sort(oldest);
+  const over = theirs.filter((i) => i.over);
+  const still = theirs.filter((i) => !i.over);
+  const running = still.filter((i) => isProgram(i) && !i.frozen);
+  const kept = new Set<Item>();
+  for (const some of [
+    theirs.slice(0, 1),
+    still.filter((i) => !isProgram(i)),
+    running.filter((i) => i.link === 'sign'),
+    running,
+    still,
+    items.filter((i) => i.link === 'door'),
+    over.slice(0, FIRST),
+    items.filter((i) => i.link === 'time').sort(oldest),
+    over.reverse(),
+  ])
+    for (const i of some) if (kept.size < MAX_ITEMS) kept.add(i);
+  return [...kept];
 }
 
 // ------------------------------------------------------------------ how it goes on
@@ -258,13 +307,16 @@ const thingOf = (i: Item) => {
 };
 
 /** Whether a sign of it still holds. */
-function alive(i: Item, story: Story, now: Date): boolean {
-  if (i.link !== 'sign' || i.over || i.frozen) return false;
-  if (!isLogin(i.code)) return true;
-  // Nothing says that a stranger who had the password is gone, but the step that locks them out.
-  if (now.getTime() - ms(i.at) >= GUESSED_MS) return false;
+function alive(i: Item, story: Story, look: Around): boolean {
+  if (i.link !== 'sign' || i.over || i.frozen || lost(i, look)) return false;
+  if (!isLogin(i.code) && !i.unseen) return true;
+  // Nothing says that a stranger who had the password is gone, or what nobody can see, but the
+  // step that ends it.
+  if (isLogin(i.code) && look.now.getTime() - ms(i.at) >= GUESSED_MS) return false;
   return !story.steps.some((s) => s.done && s.items.includes(i.id));
 }
+/** Nobody will ever look at it again: its machine is gone. */
+const lost = (i: Item, look: Around) => !!i.unseen && look.gone(nodeOf(i) ?? '');
 
 /**
  * The incident after a look: `before` is the open one, `open` are the findings that are open
@@ -280,14 +332,18 @@ export function follow(
   const here = new Map(open.map((f) => [idOf(f), f]));
   const marks = before?.marks ?? {};
   // Whoever left a server for good never sees its findings end.
-  const left = Object.keys(marks).some((id) => id.startsWith('move '));
+  const left = new Set(Object.values(marks).flatMap((m) => m.nodes ?? []));
   const kept = (before?.items ?? [])
     // What is theirs is no part of an attack.
     .filter((i) => !said(i.about, 'ours', expected))
     .map((i) => seen(i, here.get(i.id), look))
-    .map((i) =>
-      left && !i.over && look.silent(nodeOf(i) ?? '') ? { ...i, over: now.toISOString() } : i,
-    );
+    .map((i) => {
+      const node = nodeOf(i) ?? '';
+      if (i.over || !left.has(node) || !look.silent(node)) return i;
+      const gone = { ...i, over: now.toISOString() };
+      delete gone.unseen;
+      return gone;
+    });
   const ids = new Set(kept.map((i) => i.id));
   const others = open.filter((f) => !ids.has(idOf(f))).map((f) => seen(itemOf(f, look), f, look));
   const items = partsOf(kept, others);
@@ -301,7 +357,7 @@ export function follow(
     );
 
   const story = storyOf(items, { side: look.side, name: '', marks });
-  const live = items.some((i) => alive(i, story, now));
+  const live = items.some((i) => alive(i, story, look));
   const quiet = before?.quietSince ?? null;
 
   // What is news: a new thing of theirs, or that they are back.
@@ -312,8 +368,15 @@ export function follow(
     before?.openedAt ??
     new Date(Math.min(...items.filter((i) => i.link === 'sign').map((i) => ms(i.found))));
 
-  // It is over with the last step, or a day after the last of theirs was there.
-  const lets = story.steps.some((s) => s.kind === 'undo' && !s.done);
+  // It is over with the last step, or a day after the last of theirs was there: also a program
+  // that only hangs together with it, and what they left.
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const lets = story.steps.some(
+    (s) =>
+      !s.done &&
+      (s.kind === 'stop' || s.kind === 'undo') &&
+      s.items.some((id) => !lost(byId.get(id)!, look)),
+  );
   const quietSince = live || lets ? null : (quiet ?? now);
   const end =
     quietSince === null

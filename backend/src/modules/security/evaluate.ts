@@ -75,7 +75,35 @@ export function gradeOf(m: Machine, p: ReportedPort): Grade {
   return 'private';
 }
 
-export function judge(look: Look): Judged {
+/**
+ * Who made a container through an open port: its finding knows it, also when the agent has
+ * started again since and knows it no more.
+ */
+export function remembered(look: Look): Look {
+  const made = [...look.open.values()].filter((f) => f.code === 'docker_api_open' && f.facts.used);
+  if (made.length === 0) return look;
+  const from = (node: string, c: ReportedContainer): ReportedContainer => {
+    const by = made.find(
+      ({ facts: f }) =>
+        f.node === node && f.name === c.name && f.since === (c.since ? iso(c.since) : undefined),
+    )?.facts;
+    return c.from || !by ? c : { ...c, from: { addr: String(by.addr), port: Number(by.port) } };
+  };
+  return {
+    ...look,
+    machines: look.machines.map((m) =>
+      m.report?.containers
+        ? {
+            ...m,
+            report: { ...m.report, containers: m.report.containers.map((c) => from(m.node, c)) },
+          }
+        : m,
+    ),
+  };
+}
+
+export function judge(given: Look): Judged {
+  const look = remembered(given);
   const j = new Judge(look);
   const untilCluster = learnsUntil(look, look.startedAt);
   // Nobody was there to ask: no node is known yet, or no server has sent anything for a week.

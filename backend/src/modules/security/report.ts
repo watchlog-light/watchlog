@@ -79,7 +79,8 @@ const ContainerS = Type.Object({
   root: Type.Optional(Type.Boolean()),
   socket: Type.Optional(Word),
   writes: list(Folder, 64),
-  // The outside address that was at an open port that takes orders from anyone when it was made.
+  // The outside address that was at an open port that takes orders from anyone when it was made
+  // (`since`); an agent that started again doesn't know it any more.
   from: Type.Optional(FromS),
   since: Type.Optional(Unix),
   paused: Type.Optional(Type.Boolean()),
@@ -260,7 +261,8 @@ export const MachineReportBody = Type.Object({
   ),
   os: Type.Optional(
     Type.Object({
-      id: Word,
+      // What the system calls itself: whoever builds one writes anything there.
+      id: Str(64),
       version: Str(64),
       name: Type.Optional(Str(128)),
       extended: Type.Optional(Type.Boolean()),
@@ -275,6 +277,8 @@ export const MachineReportBody = Type.Object({
   logins: list(LoginS, 200),
   changes: Type.Optional(ChangesS),
   programs: list(ProgramS, 200),
+  // Since when this agent has watched programs without a break, and when the machine started.
+  watch: Type.Optional(Type.Object({ since: Unix, boot: Type.Optional(Unix) })),
 });
 export type MachineReport = Static<typeof MachineReportBody>;
 export type Program = Static<typeof ProgramS>;

@@ -3,6 +3,7 @@
 // like from the kernel's side, on servers and on a cluster's nodes, over several rounds.
 import { describe, expect, it } from 'vitest';
 import { judge, type Look, type StoredReport } from '../src/modules/security/evaluate.js';
+import { covers } from '../src/modules/security/covers.js';
 import { shapeOf } from '../src/modules/security/programs.js';
 import type { Program } from '../src/modules/security/report.js';
 import { ago, aMinuteLater, DAY, kube, NOW, servers, web1 } from './security-looks.js';
@@ -176,7 +177,32 @@ describe('a program whose file is gone', () => {
     );
   });
 
-  it('is a break-in in a login that is a finding itself', () => {
+  it('is odd for a colleague at a hotel, who runs an installer there', () => {
+    const from = { user: 'ana', addr: '203.0.113.7' };
+    const at = { first: min(9), last: min(9), way: 'key' };
+    const installer = program({
+      path: '/tmp/k',
+      is: ['temp', 'gone'],
+      where: { kind: 'login' },
+      from,
+      to: [{ addr: OUT, port: 443, open: true, at: min(2) }],
+    });
+    // Its file is gone right after the start, and it talks to the outside: an installer does both.
+    expect(said(on([installer], {}, { logins: [{ ...from, ...at }] }))).toEqual([
+      'login_new_network odd',
+      'run_deleted odd',
+      'run_from_tmp break-in',
+    ]);
+    const plain = { ...installer, is: ['temp'] };
+    expect(said(on([plain], {}, { logins: [{ ...from, ...at }] }))).toEqual([
+      'login_new_network odd',
+      'run_from_tmp odd',
+    ]);
+    // From where they always come, neither is held against them.
+    expect(said(on([installer]))).toEqual(['run_deleted odd', 'run_from_tmp odd']);
+  });
+
+  it('is a break-in in a login that is a break-in itself', () => {
     const login = { user: 'ana', addr: '203.0.113.7', way: 'password', wrong: 400 };
     const at = { first: min(9), last: min(9) };
     const p = program({
@@ -361,6 +387,97 @@ describe('a workload’s first day', () => {
   });
 });
 
+describe('an agent that started again', () => {
+  const began = min(90);
+  /** The same machine once its agent has started again: it tells no more what it had seen. */
+  const after = (p: Program[], minutes: number, r: Partial<StoredReport> = {}): Look => {
+    const look = aMinuteLater(on(p, {}, { watch: { since: unix(ago(3)) }, ...r }));
+    const now = new Date(NOW.getTime() + minutes * 60_000);
+    const [m] = look.machines;
+    const watch = { since: unix(NOW) + 120, boot: unix(ago(3)) };
+    return { ...look, now, machines: [{ ...m!, report: { ...m!.report!, watch, programs: [] } }] };
+  };
+  const pool = [{ addr: OUT, port: 3333, what: 'pool', name: 'pool.example', at: began }];
+  const paid = program({ path: '/opt/a', to: pool, since: began });
+  const escaped = program({
+    path: '/usr/bin/nsenter',
+    where: { kind: 'container', name: 'web' },
+    since: began,
+    did: [{ what: 'leave', at: began }],
+  });
+  const box = { containers: [{ name: 'web', image: 'nginx', since: began - 60 }] };
+  const how = (look: Look) =>
+    found(look).map((f) => `${f.code}${f.unseen ? ' unseen' : ''}${f.facts.ended ? ' over' : ''}`);
+
+  it('doesn’t end what only it had seen: nobody can say now', () => {
+    expect(how(after([paid], 5))).toEqual(['mining_pool unseen']);
+    expect(how(after([escaped], 5, box))).toEqual(['container_escape unseen']);
+    // For a week from its start, or until somebody answers.
+    expect(how(after([paid], 6 * 24 * 60))).toEqual(['mining_pool unseen']);
+    expect(how(after([paid], 8 * 24 * 60))).toEqual([]);
+    const [f] = found(after([paid], 5));
+    expect(how({ ...after([paid], 5), expected: new Map([[f!.about[0]!, NOW]]) })).toEqual([]);
+  });
+
+  it('ends what the process list shows, and what one that went on had seen', () => {
+    // It would have told that one again at once.
+    const temp = program({ path: '/tmp/a', is: ['temp'], since: began });
+    expect(how(after([temp], 5))).toEqual([]);
+    const same = after([paid], 5);
+    same.machines[0]!.report!.watch = { since: unix(ago(3)) };
+    expect(how(same)).toEqual([]);
+    const deed = after([escaped], 5, box);
+    deed.machines[0]!.report!.watch = { since: unix(ago(3)) };
+    expect(how(deed)).toEqual(['container_escape over']);
+  });
+
+  it('sees nothing again where only starts are seen', () => {
+    const temp = program({ path: '/tmp/a', is: ['temp'], since: began });
+    const look = after([temp], 5, { looked: { ...web1.looked, programs: 'started' } });
+    expect(how(look)).toEqual(['run_from_tmp unseen']);
+  });
+
+  it('ends what the start of the machine ended, or the end of its container', () => {
+    const later = (change: (r: StoredReport) => void, p = escaped) => {
+      const look = after([p], 5, box);
+      change(look.machines[0]!.report!);
+      return found(look).map((f) => f.facts.ended ?? 'open');
+    };
+    const boot = unix(NOW) + 60;
+    expect(later((r) => (r.watch = { since: boot + 60, boot }))).toEqual([
+      new Date(boot * 1000).toISOString(),
+    ]);
+    expect(later((r) => (r.containers = []))).toEqual([
+      ago(0).toISOString().replace('12:00', '12:05'),
+    ]);
+    expect(later((r) => (r.containers = [{ name: 'web', since: boot }]))).toEqual([
+      new Date(boot * 1000).toISOString(),
+    ]);
+    expect(later(() => {})).toEqual(['open']);
+    expect(later((r) => (r.watch = { since: boot + 60, boot }), paid)).toEqual([]);
+  });
+
+  it('says that a container stands still, also of what it no longer knows in it', () => {
+    const look = after([escaped], 5, box);
+    look.machines[0]!.report!.containers![0]!.paused = true;
+    expect(found(look)).toMatchObject([{ unseen: true, facts: { paused: true } }]);
+  });
+
+  it('doesn’t call over what had no room in a full list', () => {
+    const many = Array.from({ length: 60 }, (_, i) =>
+      program({
+        path: `/opt/${'abcdefghij'[i % 10]}${'klmnop'[Math.floor(i / 10)]}`,
+        since: began,
+      }),
+    );
+    const full = after([paid], 5);
+    full.machines[0]!.report = { ...full.machines[0]!.report!, watch: { since: unix(ago(3)) } };
+    expect(how(full)).toEqual([]);
+    full.machines[0]!.report.programs = many;
+    expect(how(full)).toEqual(['mining_pool unseen']);
+  });
+});
+
 describe('what a program did', () => {
   const did = (what: string, file?: string) => ({
     did: [{ what, ...(file ? { file } : {}), at: min(3) }],
@@ -374,6 +491,30 @@ describe('what a program did', () => {
       on([program({ path: '/usr/bin/cat', ...did('read', 'shadow'), where: { kind: 'login' } })]),
       [],
     );
+  });
+
+  it('a job that reads its own token does what it has one for', () => {
+    const p = program({ path: '/bin/busybox', ...did('read', 'token') });
+    stays(inPod([{ ...p, where: pod }]), ['secrets_read odd']);
+    for (const kind of ['Job', 'CronJob'])
+      stays(inPod([{ ...p, where: { ...pod, kind, name: 'nightly' } }]), []);
+    // Not what else it may read.
+    const key = program({ path: '/bin/busybox', ...did('read', 'ssh-key') });
+    stays(inPod([{ ...key, where: { ...pod, kind: 'CronJob', name: 'nightly' } }]), [
+      'secrets_read odd',
+    ]);
+  });
+
+  it('"Yes, it’s ours" holds for the next time too, "it’s dealt with" doesn’t', () => {
+    const read = (at: number) =>
+      on([program({ path: '/opt/k', did: [{ what: 'read', file: 'shadow', at }] })]);
+    const [f] = found(read(min(3)));
+    const ours = new Map(covers(f!.about, 'ours').map((a) => [a, NOW]));
+    const done = new Map(covers(f!.about, 'done').map((a) => [a, NOW]));
+    expect(said({ ...read(min(3)), expected: ours })).toEqual([]);
+    expect(said({ ...read(min(1)), expected: ours })).toEqual([]);
+    expect(said({ ...read(min(3)), expected: done })).toEqual([]);
+    expect(said({ ...read(min(1)), expected: done })).toEqual(['secrets_read odd']);
   });
 
   it('wiping the login logs is always told, others not in an ordinary login', () => {
@@ -497,6 +638,20 @@ describe('what an agent couldn’t look at', () => {
       'secrets_read',
     ])
       expect(got[code], code).toMatchObject(at('no-ebpf'));
+  });
+
+  it('says so when more happened at once than the kernel tells', () => {
+    const got = state({ programs: 'busy', reads: 'busy' });
+    const busy = { state: 'blind', blind: [{ why: 'busy', nodes: ['web-1'] }] };
+    expect(got.reverse_shell).toMatchObject(busy);
+    expect(got.secrets_read).toMatchObject(busy);
+    // What goes on is in the process list all the same, and a finding stays one.
+    expect(got.run_from_tmp).toEqual({ state: 'fine' });
+    const look = on([
+      program({ path: '/usr/bin/dash', is: ['tied'], tied: { addr: OUT, port: 1 } }),
+    ]);
+    look.machines[0]!.report!.looked!.programs = 'busy';
+    expect(judge(look).checks.reverse_shell).toMatchObject({ ...busy, state: 'found' });
   });
 
   it('says so of an old kernel, an old agent and an older backend', () => {

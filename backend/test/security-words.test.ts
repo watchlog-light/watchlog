@@ -2,6 +2,7 @@
 // What the Security page says and tells people to run (packages/security-words): every sentence
 // has its template and its values, and a name the attacker chose never gets into a command
 // unless it is a plain one, in quotes.
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderTemplate } from '@watchlog/cause-words';
 import {
@@ -152,4 +153,21 @@ it('every check belongs to an area, and no template is left without a use of its
     expect(t).not.toContain('@');
     expect(t).not.toMatch(/unhackable|complete protection|100 ?%|guarantee/i);
   }
+});
+
+it('there are words for every reason an agent gives for what it couldn’t look at', () => {
+  const root = new URL('../../agent/internal/security/', import.meta.url);
+  const code = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
+    .map((f) => readFileSync(new URL(f, root), 'utf8'))
+    .join('\n');
+  const reasons = new Set(
+    [...code.matchAll(/^\s*(?:[Ww]hy|state)[A-Z]\w*\s*=\s*"([a-z-]+)"/gm)].map((m) => m[1]!),
+  );
+  // Nothing is there to look at, or the agent looks and counts another way: the page never says it.
+  for (const quiet of ['ok', 'absent', 'swept', 'sampled']) reasons.delete(quiet);
+  expect(reasons.size).toBeGreaterThan(14);
+  for (const why of reasons)
+    for (const key of [`blind.${why}`, `blind.${why}_fix`])
+      expect(templateOf(key), key).toBeTypeOf('string');
 });

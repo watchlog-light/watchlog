@@ -10,6 +10,7 @@ import type { Database } from '../../db/index.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { agentList } from './holes.js';
 import type { ListsSource } from './lists/current.js';
+import { SEES_PROGRAMS } from './programs.js';
 import { kept, keptTries, type ClusterReport, type MachineReport, type Tries } from './report.js';
 
 /** How long a visit from the internet counts (a port is "reached"). */
@@ -118,8 +119,6 @@ export async function storeTries(
 
 /** Turned on again: what was learned before starts anew with this report. */
 const wasOff = sql`security_reports.report->>'off' = 'true'`;
-/** The agent saw what runs, with the kernel's help or once a minute without. */
-const SAW_PROGRAMS = new Set(['ok', 'swept', 'started']);
 /** When a part was looked at first. */
 const firstTime = (column: 'logins_at' | 'changes_at' | 'programs_at') =>
   sql<Date | null>`CASE WHEN ${wasOff} THEN excluded.${sql.ref(column)}
@@ -147,7 +146,7 @@ async function store(
       received_at: now,
       logins_at: looked.logins === 'ok' ? now : null,
       changes_at: looked.users || looked.cronjobs ? now : null,
-      programs_at: SAW_PROGRAMS.has(looked.programs ?? '') ? now : null,
+      programs_at: SEES_PROGRAMS.has(looked.programs ?? '') ? now : null,
     })
     .onConflict((oc) =>
       oc.columns(['cluster_id', 'node']).doUpdateSet((eb) => ({

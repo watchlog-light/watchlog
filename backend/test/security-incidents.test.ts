@@ -13,7 +13,7 @@ import {
 } from '../src/modules/security/incidents.js';
 import type { OpenFinding } from '../src/modules/security/judge.js';
 import type { Program } from '../src/modules/security/report.js';
-import { aroundOf } from '../src/modules/security/task.js';
+import { aroundOf, mayEnd } from '../src/modules/security/task.js';
 import { attackAt, STRANGER, theirs, type Times } from './security-attack.js';
 import { kube, NOW, servers, web1 } from './security-looks.js';
 
@@ -67,17 +67,23 @@ class Worker {
       const was = this.seen.get(id);
       this.seen.set(id, { firstSeen: was?.firstSeen ?? now, known: !!was?.known || s.known });
     }
-    const its = judged.findings.map((f) => {
-      const id = `${f.code} ${f.key}`;
-      return [id, { ...f, firstSeen: this.open.get(id)?.firstSeen ?? now }] as const;
-    });
-    this.open = new Map(its);
-    this.last = follow(this.incident, [...this.open.values()], aroundOf(l));
+    const its = new Map<string, OpenFinding>(
+      judged.findings.map((f) => {
+        const id = `${f.code} ${f.key}`;
+        return [id, { ...f, firstSeen: this.open.get(id)?.firstSeen ?? now }];
+      }),
+    );
+    // What couldn't be looked at stays open, as in the database (task.ts).
+    for (const [id, f] of this.open)
+      if (!its.has(id) && !mayEnd(f.facts, judged.checks[f.code]))
+        its.set(id, { ...f, unseen: true });
+    this.open = its;
+    this.last = follow(this.incident, [...its.values()], aroundOf(l, judged.checks));
     if (this.last?.end) {
       this.past.push({ ...this.last, quietSince: now });
       for (const i of this.last.items) {
-        const f = this.open.get(i.id);
-        if (f && settled(f, now)) this.open.delete(i.id);
+        const f = its.get(i.id);
+        if (f && (i.over || settled(f, now))) its.delete(i.id);
       }
     }
     this.incident = this.last?.end ? null : this.last;
@@ -92,7 +98,9 @@ class Worker {
     return this.last!.items.filter((i) => !link || i.link === link).map((i) => i.code);
   }
   mark(id: string, min: number) {
-    this.incident!.marks = { ...this.incident!.marks, [id]: { at: at(min).toISOString() } };
+    const { nodes } = this.story().steps.find((s) => s.id === id)!;
+    const mark = { at: at(min).toISOString(), ...(nodes ? { nodes } : {}) };
+    this.incident!.marks = { ...this.incident!.marks, [id]: mark };
   }
   answer(code: string) {
     for (const f of this.open.values())
@@ -231,16 +239,235 @@ describe('an attack through an open port of Docker', () => {
     expect(w.look(31)).toBeNull();
   });
 
-  it('goes on while nobody hears from the server', () => {
+  it('goes on while nobody hears from the server, and what is done there can be said', () => {
     const w = new Worker(attack({ silent: 10 }));
     run(w, -1, 9);
-    // The rows of a server that went silent stay open (task.ts, mayEnd); here they are gone.
-    const before = w.incident!;
-    const open = before.items.map((i) => ({ ...i, firstSeen: new Date(i.found) })) as never;
-    const l = attack({ silent: 10 })(20);
-    const after = follow(before, open, { ...aroundOf({ ...l, now: at(20) }) })!;
-    expect(after.end).toBeNull();
-    expect(storyOf(after.items, { side: 'servers', name: '' }).state).toBe('inside');
+    expect(w.story().steps[0]).toMatchObject({ mark: false, text: [{ key: 'how.freeze_mining' }] });
+    run(w, 10, 20);
+    expect(w.last).toMatchObject({ end: null, quietSince: null });
+    expect(w.story()).toMatchObject({ state: 'inside', done: 0 });
+    // Nobody can see whether it still runs, so somebody has to say so.
+    const [freeze] = w.story().steps;
+    expect(freeze!.text.map((t) => t.key)).toEqual(['how.freeze_mining', 'how.unseen']);
+    expect(freeze!.mark).toBe(true);
+    w.mark(freeze!.id, 21);
+    w.look(21);
+    expect(w.story()).toMatchObject({ state: 'was', done: 1 });
+  });
+
+  it('takes back what somebody said when the server is heard of again and it still runs', () => {
+    let silent = true;
+    const w = new Worker((min) => attack(silent && min >= 10 ? { silent: 10 } : {})(min));
+    run(w, -1, 12);
+    w.mark(w.story().steps[0]!.id, 12);
+    w.look(13);
+    expect(w.story().done).toBe(1);
+    silent = false;
+    w.look(14);
+    expect(w.story()).toMatchObject({ state: 'inside', done: 0 });
+    expect(w.story().steps[0]!.mark).toBe(false);
+  });
+
+  it('is over a day after its server was given up, and only then', () => {
+    const w = new Worker((min) => {
+      const l = attack({ silent: 10 })(min);
+      return min >= 7 * 24 * 60 ? { ...l, machines: [] } : l;
+    });
+    run(w, -1, 12);
+    expect(w.look(7 * 24 * 60 - 1)).toMatchObject({ quietSince: null, end: null });
+    // Nothing says that it stopped: it is red to the end.
+    expect(w.look(7 * 24 * 60)).toMatchObject({ quietSince: at(7 * 24 * 60), end: null });
+    expect(w.story()).toMatchObject({ state: 'inside', done: 0 });
+    expect(w.look(8 * 24 * 60)!.end).toBe('quiet');
+    expect(w.look(8 * 24 * 60 + 1)).toBeNull();
+  });
+
+  it('isn’t over because Security was turned off there, or an old agent is back', () => {
+    for (const change of [
+      { report: { v: 3, off: true, looked: {}, ports: [] } },
+      { blind: 'old-agent', report: null },
+      { report: { ...web1, v: 2 } },
+    ]) {
+      const w = new Worker((min) => {
+        const l = attack()(min);
+        const [m] = l.machines;
+        return min >= 10 ? { ...l, machines: [{ ...m!, ...(change as object) }] } : l;
+      });
+      run(w, -1, 30);
+      expect(w.last, JSON.stringify(change)).toMatchObject({ quietSince: null, end: null });
+      expect(w.story()).toMatchObject({ state: 'inside' });
+      expect(w.story().steps.find((s) => s.title.key === 'do.ssh_key_new')!.done).toBe(
+        // That one is seen by an agent of the version before too.
+        'v' in (change.report ?? {}) && (change.report as { v: number }).v === 2,
+      );
+    }
+  });
+});
+
+describe('an agent that starts again', () => {
+  /** From `restart` on it knows no more who made the container, nor the pool's name. */
+  const forgetful =
+    (restart: number, t: Times & { boot?: number } = {}) =>
+    (min: number): Look => {
+      const l = attack(t)(min);
+      const m = l.machines[0]!;
+      const r = m.report!;
+      const watch = { since: unix(min >= restart ? restart : -9000), boot: unix(t.boot ?? -9000) };
+      if (min < restart) return { ...l, machines: [{ ...m, report: { ...r, watch } }] };
+      const report = {
+        ...r,
+        watch,
+        containers: r.containers!.map((c) => ({ ...c, from: undefined })),
+        programs:
+          min >= (t.boot ?? Infinity)
+            ? []
+            : r.programs!.map((p) => ({
+                ...p,
+                to: p.to!.map((d) => ({ ...d, what: undefined, name: undefined })),
+              })),
+      };
+      return { ...l, machines: [{ ...m, report }] };
+    };
+
+  it('ends nothing of theirs: the container is still theirs, and the pool still paid', () => {
+    const w = new Worker(forgetful(10));
+    run(w, -1, 9);
+    const steps = w.story().steps.map((s) => s.id);
+    const signs = w.parts('sign').sort();
+    expect(signs).toContain('mining_pool');
+    run(w, 10, 200);
+    expect(w.parts('sign').sort()).toEqual(signs);
+    expect(w.story()).toMatchObject({ state: 'inside', done: 0 });
+    expect(w.story().steps.map((s) => s.id)).toEqual(steps);
+    expect(w.last!.changedAt).toEqual(at(5));
+  });
+
+  it('sees the frozen container as before', () => {
+    const w = new Worker(forgetful(10, { frozen: 20 }));
+    run(w, -1, 20);
+    expect(w.story()).toMatchObject({ state: 'was', done: 1 });
+  });
+
+  it('knows that a program ended with the machine it ran on', () => {
+    const w = new Worker(forgetful(10, { boot: 10 }));
+    run(w, -1, 11);
+    const over = w.last!.items.filter((i) => i.over).map((i) => i.code);
+    expect(over.sort()).toEqual(['mining', 'mining_pool', 'run_from_tmp']);
+  });
+});
+
+describe('what somebody says about the last step', () => {
+  const both = (t: { a?: Times; b?: Times }) => (min: number) => {
+    const l = attack(t.a)(min);
+    const [b] = attack(t.b)(min).machines;
+    return { ...l, machines: [...l.machines, { ...b!, node: 'web-3' }] };
+  };
+
+  it('counts for the servers it named, not for one that went silent since', () => {
+    const w = new Worker((min) =>
+      min < 40 ? attack({ silent: 30 })(min) : both({ a: { silent: 30 }, b: { silent: 50 } })(min),
+    );
+    run(w, -1, 29);
+    const move = w.story().steps.at(-1)!;
+    expect(move).toMatchObject({ id: 'move web-2', nodes: ['web-2'] });
+    // The first is left, but a second one is attacked before it goes silent.
+    w.incident!.marks = { [move.id]: { at: at(39).toISOString(), nodes: ['web-2'] } };
+    run(w, 40, 60);
+    expect(w.last!.end).toBeNull();
+    expect(w.story()).toMatchObject({ state: 'inside' });
+    expect(w.last!.items.filter((i) => !i.over).map((i) => i.facts.node)).toContain('web-3');
+    expect(w.last!.items.filter((i) => i.facts.node === 'web-2' && !i.over)).toEqual([]);
+  });
+
+  it('ends what is open only because that server is off, so that it doesn’t begin anew', () => {
+    const w = new Worker(attack({ silent: 30 }));
+    run(w, -1, 30);
+    w.mark(w.story().steps.at(-1)!.id, 31);
+    expect(w.look(31)!.end).toBe('done');
+    run(w, 32, 90);
+    expect(w.last).toBeNull();
+    expect(w.past).toHaveLength(1);
+  });
+});
+
+describe('more than an incident holds', () => {
+  const many = (min: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...x,
+      path: `/tmp/.${'abcdefghij'[i % 10]}${'klmnopqrst'[Math.floor(i / 10)]}`,
+      since: unix(6),
+      to: undefined,
+      hot: undefined,
+      ...(min >= 8 ? { ended: unix(8) } : {}),
+    })) as Program[];
+
+  it('keeps how it began, what runs, and what they left', () => {
+    const w = new Worker((min) => {
+      const l = attack()(min);
+      const m = l.machines[0]!;
+      const programs = [...m.report!.programs!, ...(min >= 6 ? many(min, 90) : [])];
+      const later = min >= 8 ? { ...x, path: '/tmp/.late', since: unix(8) } : null;
+      const report = { ...m.report!, programs: [...programs, ...(later ? [later] : [])] };
+      return { ...l, machines: [{ ...m, report }] };
+    });
+    run(w, -1, 5);
+    const steps = w.story().steps.map((s) => s.id);
+    run(w, 6, 20);
+    expect(w.last!.items.length).toBe(60);
+    expect(w.last!.beganAt).toEqual(at(0));
+    const paths = w.last!.items.filter((i) => !i.over).map((i) => i.facts.path);
+    expect(paths).toContain('/tmp/.x');
+    expect(paths).toContain('/tmp/.late');
+    expect(w.story().steps.map((s) => s.id)).toEqual(expect.arrayContaining(steps));
+    // The same ones from look to look.
+    const ids = w.last!.items.map((i) => i.id);
+    w.look(21);
+    expect(w.last!.items.map((i) => i.id)).toEqual(ids);
+  });
+
+  it('keeps at most twenty addresses of a program, the open ones and the pool first', () => {
+    const w = new Worker((min) => {
+      const l = attack()(min);
+      const m = l.machines[0]!;
+      const to = [
+        ...(min === 2 ? x.to! : []),
+        { addr: `198.18.0.${min + 1}`, port: 443, open: true, at: unix(min) },
+      ];
+      const programs = m.report!.programs!.map((p) => ({ ...p, to }));
+      return { ...l, machines: [{ ...m, report: { ...m.report!, programs } }] };
+    });
+    run(w, -1, 60);
+    const { to } = w.last!.items.find((i) => i.code === 'run_from_tmp')!.facts as {
+      to: { addr: string; open?: boolean }[];
+    };
+    expect(to).toHaveLength(20);
+    expect(to[0]).toMatchObject({ addr: '198.18.0.61', open: true });
+    expect(to[1]).toMatchObject({ what: 'pool' });
+    expect(to.at(-1)).toMatchObject({ addr: '198.18.0.43' });
+  });
+});
+
+describe('long after it', () => {
+  it('a container that still stands there frozen is no new attack, and one that runs is', () => {
+    let gone = false;
+    const w = new Worker((min) => {
+      const l = attack({ frozen: 10, closed: 12, key: 14, job: 16, unfrozen: 40 * 24 * 60 })(min);
+      return l;
+    });
+    run(w, -1, 16);
+    w.mark(w.story().steps.at(-1)!.id, 17);
+    run(w, 17, 18);
+    expect(w.past).toHaveLength(1);
+    // The attack is forgotten after 30 days; what still stands there isn't.
+    for (let day = 1; day < 40; day++) {
+      if (day > 30 && !gone) {
+        w.past.length = 0;
+        gone = true;
+      }
+      expect(w.look(day * 24 * 60), `day ${day}`).toBeNull();
+    }
+    expect(w.look(40 * 24 * 60)).toMatchObject({ end: null });
+    expect(w.parts('sign')).toContain('docker_api_open');
   });
 });
 

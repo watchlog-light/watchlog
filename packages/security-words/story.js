@@ -547,8 +547,11 @@ function stepsOf(items, around, circles, ctx) {
     const mark = marks[s.id];
     const marked = mark && !still && (!now || mark.at <= now) ? mark.at : undefined;
     const done = seen ?? marked;
+    // What the agent would see, if it could: then somebody has to say so.
+    const hidden = s.sees && done === undefined && !still && its.some((i) => i.unseen && runs(i));
     return {
       ...s,
+      text: hidden ? [...s.text, p('how.unseen')] : s.text,
       ...(s.where === 'here' ? { where: p('where.here', { names: s.node ?? '' }) } : {}),
       ...(s.where === 'kubectl' ? { where: p('where.kubectl') } : {}),
       items: unique(its.map((i) => i.id)),
@@ -650,10 +653,17 @@ function undoOf(i, undo) {
 function lastSteps(items, circles, side) {
   const root = unique(items.filter(wasRoot).map((i) => i.facts.node)).filter(Boolean);
   const on = root.length > 0 ? root : unique(items.map((i) => i.facts.node).filter(Boolean));
-  const step = (id, title, text) => ({ id, kind: 'move', title, text: [text], items: [] });
+  const step = (id, title, text, nodes) => ({
+    id,
+    kind: 'move',
+    title,
+    text: [text],
+    items: [],
+    ...(nodes ? { nodes } : {}),
+  });
   if (side === 'kubernetes' && root.length > 0)
     return root.map((node) =>
-      step(`replace ${node}`, p('do.replace', { node }), p('how.replace', { node })),
+      step(`replace ${node}`, p('do.replace', { node }), p('how.replace', { node }), [node]),
     );
   const boxes = circles.filter((c) => c.kind === 'box' && !c.made);
   const outside = items.some((i) => isBreakIn(i) && i.facts.node && !boxed(i.facts));
@@ -663,7 +673,7 @@ function lastSteps(items, circles, side) {
     );
   if (side === 'kubernetes')
     return on.map((node) =>
-      step(`replace ${node}`, p('do.replace', { node }), p('how.move_unsure', { node })),
+      step(`replace ${node}`, p('do.replace', { node }), p('how.move_unsure', { node }), [node]),
     );
   const node = listOf(on);
   return [
@@ -671,6 +681,7 @@ function lastSteps(items, circles, side) {
       `move ${on.join(' ')}`,
       p('do.move'),
       p(root.length > 0 ? 'how.move' : 'how.move_unsure', { node }),
+      on,
     ),
   ];
 }

@@ -35,6 +35,7 @@ import {
 import { dockerMarkers } from './docker-markers.js';
 import { recordHeartbeat } from './heartbeat.js';
 import { PrivacySettings } from '../settings/privacy.js';
+import { fit, withoutZeros } from './fit.js';
 import { EventsBody, storeKubernetesEvents } from './kubernetes-events.js';
 import { InventoryBody, storeInventory } from './inventory.js';
 import { KubernetesObjectsBody, storeKubernetesObjects } from './kubernetes-objects.js';
@@ -228,6 +229,12 @@ const ObjectsBody = Type.Union([
   ClusterReportBody,
 ]);
 
+/** The bodies with names that somebody on the machine chose, of any length; Kubernetes checks its own. */
+const CHOSEN_NAMES: Record<string, Parameters<typeof fit>[0]> = {
+  docker: DockerObjectsBody,
+  security: MachineReportBody,
+};
+
 /** The heartbeat's answer (ADR-251): the org's settings the agents apply on the machine. */
 const HeartbeatAnswer = Type.Object({
   settings: Type.Object({
@@ -379,6 +386,11 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       request.log.warn({ err }, 'recording an ingest error failed');
     }
     return payload;
+  });
+  // A name on the monitored side may hold a zero character, which PostgreSQL refuses.
+  const json = app.getDefaultJsonParser('error', 'error');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    void json(request, withoutZeros(body as string), done);
   });
   // Raw protobuf bodies only on the ingest routes (encapsulated to this plugin).
   app.addContentTypeParser(
@@ -652,6 +664,10 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
         delete request.headers['content-length'];
         return payload.pipe(createGunzip());
       },
+      preValidation: async (request) => {
+        const schema = CHOSEN_NAMES[(request.body as { source?: string } | null)?.source ?? ''];
+        if (schema) fit(schema, request.body);
+      },
       schema: {
         summary:
           'Docker inventory, Kubernetes objects, certificates and scheduled jobs, or a Security report (gzipped JSON)',
@@ -880,6 +896,9 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
         delete request.headers['content-encoding'];
         delete request.headers['content-length'];
         return payload.pipe(createGunzip());
+      },
+      preValidation: async (request) => {
+        fit(EventsBody, request.body);
       },
       schema: {
         summary:

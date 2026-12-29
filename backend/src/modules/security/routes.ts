@@ -111,11 +111,23 @@ const AttackS = {
       away: Type.Optional(
         Type.String({ description: 'Since when nothing of the app it was done in runs' }),
       ),
+      unseen: Type.Optional(
+        Type.Boolean({
+          description: 'It can’t be looked at now: nobody knows whether it is still there',
+        }),
+      ),
     }),
   ),
-  marks: Type.Record(Type.String(), Type.Object({ at: When }), {
-    description: 'Steps an Owner or Admin said are done',
-  }),
+  marks: Type.Record(
+    Type.String(),
+    Type.Object({
+      at: When,
+      nodes: Type.Optional(
+        Type.Array(Type.String(), { description: 'The servers it was said of; none: all' }),
+      ),
+    }),
+    { description: 'Steps an Owner or Admin said are done' },
+  ),
 };
 const IncidentS = Type.Object({
   id: Type.String({ format: 'uuid' }),

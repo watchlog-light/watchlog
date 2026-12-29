@@ -19,7 +19,7 @@ import {
 import { gather, given, GONE_MS, type ClusterRow, type GatherDeps } from './gather.js';
 import type { PlaceFacts } from '@watchlog/security-words';
 import { follow, settled, type Around, type Incident, type Item } from './incidents.js';
-import { DAY_MS, partOf, usable, type OpenFinding } from './judge.js';
+import { DAY_MS, partial, runsNow, type OpenFinding } from './judge.js';
 import { lanesOf } from './lanes.js';
 
 export const SECURITY_EVERY_MS = 60_000;
@@ -34,10 +34,13 @@ export const ENDED_DAYS = 30;
 /** An attack that is over is kept this long, for every plan. */
 export const ATTACK_DAYS = 30;
 /** Something known that wasn't seen for this long is new again: a port or an image of a job that
- * runs once a month isn't. The names of people go sooner. */
+ * runs once a month isn't. The names of people go sooner, and what an attack left. */
 const FORGET_DAYS = 90;
-const FORGET_PEOPLE_DAYS = 30;
-const PEOPLE: SeenKind[] = ['admin', 'login', 'way', 'root'];
+const FORGET_SHORT_DAYS = 30;
+/** What is remembered of a cluster or fleet at most: whoever starts programs chooses their names. */
+export const SEEN_MAX = 20_000;
+const SEEN_PER_MACHINE = 500;
+const SHORT: SeenKind[] = ['admin', 'login', 'way', 'root', 'settled'];
 /** Who was turned away on a machine is kept this long after it last said so: addresses of people
  * who are nobody's customers. */
 const FORGET_TRIES_MS = DAY_MS;
@@ -112,14 +115,17 @@ export async function runSecurity(deps: SecurityDeps, nowMs: number): Promise<Se
   return run;
 }
 
-/** The clusters of an organisation whose turn it is. */
+/**
+ * The clusters of an organisation whose turn it is. One whose agents are gone is looked at for two
+ * days more: an attack there is over a day after its last machine was given up.
+ */
 async function due(db: Database, orgId: string, now: Date): Promise<ClusterRow[]> {
   const { rows } = await sql<ClusterRow>`
     SELECT c.id, c.org_id, c.kind
       FROM clusters c
       LEFT JOIN security_state s ON s.cluster_id = c.id
      WHERE c.org_id = ${orgId}
-       AND c.last_seen_at > ${new Date(now.getTime() - GONE_MS - DAY_MS)}
+       AND c.last_seen_at > ${new Date(now.getTime() - GONE_MS - 2 * DAY_MS)}
        AND (s.looked_at IS NULL OR s.looked_at <= ${new Date(now.getTime() - AGAIN_MS)}
             OR EXISTS (SELECT 1 FROM security_reports r
                         WHERE r.cluster_id = c.id AND r.received_at > s.looked_at))
@@ -150,7 +156,7 @@ export async function judgeCluster(
     const look: Look = { ...stored, open: new Map([...again, ...stored.open]) };
     const judged = judge(look);
     const { open, ...done } = await writeFindings(trx, cluster, look, judged, now);
-    await writeIncident(trx, cluster, look, open);
+    await writeIncident(trx, cluster, look, judged, open);
     await writeSeen(trx, cluster, look, judged, now);
     await writeState(trx, cluster, look, judged, now);
     return done;
@@ -274,6 +280,7 @@ async function writeFindings(
         facts: r.facts as Record<string, unknown>,
         about: r.about,
         firstSeen: r.first_seen,
+        unseen: true,
       })),
   ];
   return { opened: fresh.length, ended: over.length, open };
@@ -308,10 +315,11 @@ async function writeIncident(
   trx: Transaction<DB>,
   cluster: ClusterRow,
   look: Look,
+  judged: Judged,
   open: (OpenFinding & { id?: string })[],
 ): Promise<void> {
   const before = await openIncident(trx, cluster.id);
-  const after = follow(before, open, aroundOf(look));
+  const after = follow(before, open, aroundOf(look, judged.checks));
   if (!after) return;
   const row = {
     began_at: after.beganAt,
@@ -330,9 +338,13 @@ async function writeIncident(
   else if (after.end || !same(before, after))
     await trx.updateTable('security_incidents').set(row).where('id', '=', before.id).execute();
   if (!after.end || after.end === 'ours') return;
-  // What has passed goes with it; what is still there stays on the page.
-  const its = new Set(after.items.filter((i) => PARTS.has(i.link)).map((i) => i.id));
-  const past = open.filter((f) => its.has(`${f.code} ${f.key}`) && settled(f, look.now));
+  // What has passed goes with it, also with a server that somebody has left; what is still there
+  // stays on the page.
+  const its = new Map(after.items.filter((i) => PARTS.has(i.link)).map((i) => [i.id, i]));
+  const past = open.filter((f) => {
+    const i = its.get(`${f.code} ${f.key}`);
+    return i && (i.over || settled(f, look.now));
+  });
   if (past.length > 0)
     await trx
       .updateTable('security_findings')
@@ -353,9 +365,10 @@ const same = (a: Incident, b: Incident) =>
   a.quietSince?.getTime() === b.quietSince?.getTime();
 
 /** What an incident has to know of the look besides the findings. */
-export function aroundOf(look: Look): Around {
+export function aroundOf(look: Look, checks: Record<string, CheckState>): Around {
   const machines = new Map(look.machines.map((m) => [m.node, m]));
   const ends = [...look.over.values()].map((d) => d.getTime());
+  const gone = (node: string) => !machines.has(node);
   return {
     side: look.side,
     now: look.now,
@@ -365,22 +378,15 @@ export function aroundOf(look: Look): Around {
       const m = machines.get(node);
       return !m || m.blind === 'silent';
     },
-    runs: (node, where: PlaceFacts) => {
-      if (where.namespace !== undefined)
-        // Nobody says what runs, or it is the list that is missing.
-        return look.workloads.length === 0 ||
-          look.clusterBlind === 'silent' ||
-          look.clusterBlind === 'no-cluster-agent'
-          ? undefined
-          : look.workloads.some(
-              (w) =>
-                w.namespace === where.namespace && w.kind === where.kind && w.name === where.name,
-            );
-      const r = machines.get(node)?.report;
-      if (where.kind !== 'container' || !r || r.off || !usable(partOf(r, 'containers')))
-        return undefined;
-      return (r.containers ?? []).some((c) => c.name === where.name);
+    gone,
+    unseen: ({ code, facts: { node } }) => {
+      const blind = (checks[code]?.blind ?? []).filter((b) => !partial(b.why));
+      if (typeof node !== 'string') return blind.length > 0;
+      // A cluster says when a node was deleted; a server is only never heard of again.
+      const nobody = look.side === 'servers' ? gone(node) : machines.size === 0;
+      return nobody || blind.some((b) => b.nodes.includes(node));
     },
+    runs: (node, where: PlaceFacts) => runsNow(look, node, where),
   };
 }
 
@@ -393,10 +399,14 @@ async function writeSeen(
   now: Date,
 ): Promise<void> {
   const seen = new Map(judged.seen.map((s) => [`${s.kind} ${s.key}`, s]));
-  const rows = [...seen.values()].filter((s) => {
+  const changed = [...seen.values()].filter((s) => {
     const before = look.seen.get(`${s.kind} ${s.key}`);
     return !before || (s.known && !before.known);
   });
+  // What doesn't fit stays new until the old goes.
+  const most = Math.max(SEEN_MAX, look.machines.length * SEEN_PER_MACHINE);
+  let room = Math.max(0, most - look.seen.size);
+  const rows = changed.filter((s) => look.seen.has(`${s.kind} ${s.key}`) || room-- > 0);
   for (let i = 0; i < rows.length; i += 200)
     await trx
       .insertInto('security_seen')
@@ -405,7 +415,7 @@ async function writeSeen(
           org_id: cluster.org_id,
           cluster_id: cluster.id,
           kind: s.kind,
-          key: s.key.slice(0, 1000),
+          key: s.key,
           first_seen: now,
           last_seen: now,
           known_at: s.known ? now : null,
@@ -419,7 +429,7 @@ async function writeSeen(
       )
       .execute();
   // When they were last there, a few times a day: only what is gone for months is forgotten.
-  const keys = [...seen.values()].map((s) => `${s.kind} ${s.key.slice(0, 1000)}`);
+  const keys = [...seen.keys()];
   if (keys.length > 0)
     await sql`UPDATE security_seen SET last_seen = ${now}
                WHERE cluster_id = ${cluster.id} AND last_seen < ${new Date(now.getTime() - DAY_MS / 4)}
@@ -475,7 +485,7 @@ export async function forget(db: Database, orgId: string, now: Date): Promise<vo
     .where((eb) =>
       eb.or([
         eb('last_seen', '<', before(FORGET_DAYS)),
-        eb.and([eb('kind', 'in', PEOPLE), eb('last_seen', '<', before(FORGET_PEOPLE_DAYS))]),
+        eb.and([eb('kind', 'in', SHORT), eb('last_seen', '<', before(FORGET_SHORT_DAYS))]),
       ]),
     )
     .execute();
