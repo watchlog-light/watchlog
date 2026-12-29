@@ -16,6 +16,7 @@ import {
   type SecurityArea,
   type SecurityFinding,
 } from '@watchlog/security-words';
+import type { SceneShape } from '@/composables/useCardSize';
 import { clock } from './problem-words';
 import {
   guessedAt,
@@ -60,8 +61,8 @@ export interface SceneDetail {
   good?: boolean;
   /** The finding behind it: how it is fixed, and what may be answered. */
   row?: Row;
-  /** The finding is about others too: what is said of it isn't said here. */
-  shared?: boolean;
+  /** The finding is about this many: what is said of it is said of all of them. */
+  shared?: number;
   /** The label of the button that shows the commands. */
   ask?: string;
   /** Commands that stand there at once, without a press. */
@@ -417,6 +418,8 @@ export function remembered(before: Door[], doors: Door[]): Door[] {
 export function doorHead(s: Speaker, doors: Door[]): string {
   const n = (kind: DoorKind) => doors.filter((d) => d.kind === kind).length;
   if (!doors.length) return s.page('scene.ports.none');
+  if (n('fix') && n('new'))
+    return `${s.page('scene.ports.toCloseN', { n: n('fix') })}. ${s.page('scene.ports.newN', { n: n('new') })}.`;
   if (n('fix')) return s.page('scene.ports.toCloseN', { n: n('fix') });
   if (n('new')) return s.page('scene.ports.newN', { n: n('new') });
   return s.page(
@@ -495,6 +498,7 @@ export function doorDetail(
         // Where it is stands below, as a fact.
         say:
           known?.say ??
+          (door.kind === 'new' && opened.length ? side('new.say') : null) ??
           s.line(
             mine.line.length > 1 && s.say(mine.line[0]!) === s.say(mine.fixes[0]!.place)
               ? mine.line.slice(1)
@@ -787,8 +791,10 @@ export function orbDetail(
 
 /** The wall as drawn: a column for each hour, dots from the ground up. */
 export const WALL = { width: 800, height: 264, foot: 258 };
-/** The same on a narrow card: the last twelve hours. */
+/** The same on a phone: the last twelve hours. */
 export const TALL = { width: 360, hours: 12 };
+/** Beside the side box on a tablet: all of them, two dots side by side. */
+export const MID = { width: 440 };
 const PER_DOT = [
   1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300, 400,
   500, 600, 800, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 10_000, 25_000, 50_000, 100_000,
@@ -831,14 +837,15 @@ const hourAt = (now: number, back: number) => now - (now % 3_600_000) - back * 3
  * Dots as large as the wall allows: the tallest hour reaches near its top, whether that is six
  * tries or six thousand.
  */
-function dotsFor(most: number, scale: number) {
+function dotsFor(most: number, scale: number, widest: number) {
   const room = WALL.foot - 5;
   const fits = (perRow: number, step: number) => (Math.floor(room / step) + 1) * perRow;
-  const step3 = STEPS[3]! * scale;
-  const perDot = PER_DOT.find((p) => Math.round(most / p) <= fits(3, step3)) ?? PER_DOT.at(-1)!;
+  const least = STEPS[3]! * scale;
+  const perDot =
+    PER_DOT.find((p) => Math.round(most / p) <= fits(widest, least)) ?? PER_DOT.at(-1)!;
   const dots = Math.max(1, Math.round(most / perDot));
   if (perDot === 1)
-    for (const perRow of [1, 2]) {
+    for (const perRow of [1, 2].slice(0, widest - 1)) {
       const step = STEPS[perRow]! * scale;
       const rows = Math.ceil(dots / perRow);
       if (dots <= fits(perRow, step)) return { perDot, perRow, step };
@@ -846,22 +853,23 @@ function dotsFor(most: number, scale: number) {
       const tight = room / Math.max(1, rows - 1);
       if (tight >= step * 0.8) return { perDot, perRow, step: tight };
     }
-  return { perDot, perRow: 3, step: step3 };
+  return { perDot, perRow: widest, step: least };
 }
 
 export function wallOf(
   s: Speaker,
   all: (number | null)[],
   now: number,
-  { tall = false, total }: { tall?: boolean; total?: number } = {},
+  { shape = 'wide', total }: { shape?: SceneShape; total?: number } = {},
 ): Wall {
-  const from = tall ? Math.max(0, all.length - TALL.hours) : 0;
+  const from = shape === 'tall' ? Math.max(0, all.length - TALL.hours) : 0;
   const hours = all.slice(from);
-  const width = tall ? TALL.width : WALL.width;
+  const width = { wide: WALL, mid: MID, tall: TALL }[shape].width;
   const box = width / Math.max(1, hours.length);
   const { perDot, perRow, step } = dotsFor(
     Math.max(0, ...hours.map((h) => h ?? 0)),
-    tall ? 0.93 : 1,
+    shape === 'wide' ? 1 : 0.93,
+    shape === 'mid' ? 2 : 3,
   );
   const columns = hours.map((n, k) => {
     const i = k + from;
@@ -897,14 +905,31 @@ export function wallOf(
   };
 }
 
-/** "4,813 wrong. All turned away.": the second only when it is known. */
-export const wallHead = (s: Speaker, wall: Wall, tries: SecurityTries | null): string =>
-  wall.total
-    ? [
-        s.page('scene.logins.wrong', { n: big(wall.total) }, wall.total),
-        ...(tries?.sure ? [s.page('scene.logins.turned')] : []),
-      ].join(' ')
+/**
+ * "4,813 wrong. One to check.", and "All turned away." only when that is known and no login stands
+ * above the wall that may not be yours.
+ */
+export function wallHead(
+  s: Speaker,
+  wall: Wall,
+  tries: SecurityTries | null,
+  marks: LoginMark[] = [],
+): string {
+  const n = (kind: LoginMark['kind']) => marks.filter((m) => m.kind === kind).length;
+  const second = n('bad')
+    ? s.page('scene.logins.gotIn', { n: n('bad') })
+    : n('no')
+      ? s.page('scene.logins.notYours')
+      : n('ask')
+        ? s.page('scene.logins.toCheck', { n: n('ask') })
+        : wall.total && tries?.sure
+          ? s.page('scene.logins.turned')
+          : '';
+  const first = wall.total
+    ? s.page('scene.logins.wrong', { n: big(wall.total) }, wall.total)
     : s.page('scene.logins.none');
+  return [first, second].filter(Boolean).join(' ');
+}
 
 export interface LoginMark {
   /** The finding's own id. */
@@ -977,7 +1002,7 @@ export function placed(marks: LoginMark[], wall: Wall): Placed[] {
     const c = wall.columns.find((x) => x.i === mark.hour);
     return c ? [{ mark, c, over: c.x + wall.box / 2 }] : [];
   });
-  const apart = wall.width === TALL.width ? 52 : 56;
+  const apart = wall.width === WALL.width ? 56 : 52;
   const at = its.map((x) => x.over);
   for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i]!, at[i - 1]! + apart);
   const end = wall.width - 24;

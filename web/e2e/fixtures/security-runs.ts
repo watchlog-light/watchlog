@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What runs where on the Security page's Containers tab (ADR-360): the answers of
-// /security/containers, /clusters/:id/pods, /clusters/:id/servers and /clusters/:id/service-map, made
-// from a page's findings with ordinary ones beside them.
+// /security/containers, /clusters/:id/pods, /clusters/:id/docker/containers and
+// /clusters/:id/service-map, made from a page's findings with ordinary ones beside them.
 
 type Any = Record<string, unknown>;
 interface Answer {
@@ -17,7 +17,7 @@ export interface Runs {
     items: (Any & { name: string; powers: Power[] })[];
   };
   pods: Any[];
-  workloads: Any[];
+  docker: Any[];
   map: { mode: string; agents: Any[]; nodes: Any[]; edges: Any[]; dns: Any[]; proxies: Any[] };
 }
 export const POWER: Record<string, Power> = {
@@ -38,7 +38,18 @@ export const NAMES = (
 /** One machine and what runs on it, by name, with what each may do. */
 export interface Machine {
   node: string;
-  runs: (string | { name: string; powers: Power[]; namespace?: string; kind?: string })[];
+  runs: (
+    | string
+    | {
+        name: string;
+        powers: Power[];
+        namespace?: string;
+        kind?: string;
+        /** Servers: what it was started from, and its service in a Compose file. */
+        image?: string;
+        service?: string;
+      }
+  )[];
   controls?: true;
   blind?: string;
 }
@@ -55,6 +66,8 @@ export function runsOn(
       kind: 'Deployment',
       namespace: 'shop',
       powers: [] as Power[],
+      image: undefined as string | undefined,
+      service: undefined as string | undefined,
       ...(typeof r === 'string' ? { name: r } : r),
     })),
   );
@@ -96,13 +109,15 @@ export function runsOn(
           workload: x.name,
         }))
       : [],
-    workloads: kube
+    docker: kube
       ? []
       : its.map((x) => ({
-          id: `container:${x.name}`,
-          source: 'container',
           name: x.name,
-          server: x.node,
+          host: x.node,
+          state: 'running',
+          image: x.image ?? `registry.example.com/shop/${x.name}:1.4`,
+          composeProject: x.service ? 'shop' : null,
+          composeService: x.service ?? null,
         })),
     map: {
       mode: 'flows',

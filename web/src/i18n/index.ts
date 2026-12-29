@@ -50,6 +50,17 @@ export const appMessageFiles: Record<string, Tree> = Object.fromEntries(
     ([path, m]) => [path, m.default],
   ),
 );
+/**
+ * "It's" with the apostrophe of a printed page, as the Security page was drawn. Only between
+ * letters (or after a value, "{machine}'s"), so a quote around a word or in a command stays what it is.
+ */
+export const typeset = <T>(words: T): T =>
+  (typeof words === 'string'
+    ? words.replace(/(?<=[\p{L}}])'(?=\p{L})/gu, '’')
+    : Object.fromEntries(
+        Object.entries(words as Record<string, unknown>).map(([k, v]) => [k, typeset(v)]),
+      )) as T;
+
 /** Words two files both define: a test keeps this empty. */
 export const messageClashes: string[] = [];
 
@@ -60,7 +71,7 @@ const base = {
   // The Problems page's own words (ADR-334).
   problems: problemsFile,
   // The Security page's own words, and what its checks say (the messages and MCP say it too).
-  security: { ...securityFile, words: SECURITY_WORDS },
+  security: typeset({ ...securityFile, words: SECURITY_WORDS }),
 } as unknown as Tree;
 
 export const en = Object.values(appMessageFiles).reduce<Tree>(

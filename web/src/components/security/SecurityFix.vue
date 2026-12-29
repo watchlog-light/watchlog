@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useCopy } from '@/composables/useCopy';
 import type { Speaker } from '@/lib/security';
+import WholeWords from './WholeWords.vue';
 
 // One step of "How to fix it": a sentence, where to run its command, the command and Copy. The
 // command is text and nothing else: a person copies it and runs it. `small`: in a scene's side box.
@@ -45,8 +46,8 @@ const label = computed(() =>
       <code
         class="block rounded-[12px] bg-sec-code px-3.5 py-3 font-mono text-14 leading-normal font-medium [overflow-wrap:anywhere] whitespace-pre-wrap text-page-text"
         data-testid="security-command"
-        >{{ step.cmd }}</code
-      >
+        ><WholeWords :text="step.cmd" :most="24"
+      /></code>
       <button
         type="button"
         :class="[

@@ -16,6 +16,8 @@ import {
   reachDetail,
   reachHead,
   reachOf,
+  shortened,
+  standsFor,
   type Runs,
 } from '@/lib/securityReach';
 import {
@@ -121,13 +123,13 @@ describe('the doors', () => {
       'ghost-local 2368 open: visited from outside',
       'Website 80 web: 2 visits now',
       'SSH 28475 key: asks for a key',
-      "db-1  blind: couldn't look",
+      'db-1  blind: couldn’t look',
     ]);
     expect(doorHead(s, doors)).toBe('One new door');
     expect(firstDoor(doors)!.name).toBe('app');
     expect(side(OTHER_DOORS, at(doors, 2368))).toMatchObject({
       head: 'ghost-local is open, and visited from outside',
-      say: "WatchLog doesn't know this program, so it can't say whether it asks for a login.",
+      say: 'WatchLog doesn’t know this program, so it can’t say whether it asks for a login.',
     });
   });
 
@@ -168,7 +170,7 @@ describe('the doors', () => {
       head: 'Your database is on the internet',
       say: 'The service postgres has a node port, so strangers reach it on every node.',
     });
-    // Nobody saw a stranger there, and its address isn't known to be a public one.
+    // Nobody saw a stranger there, and its address isn’t known to be a public one.
     const unseen = structuredClone(DRAWN_KUBE);
     unseen.answer.lanes.find((l) => l.port === 5432)!.reached = false;
     unseen.visits = {};
@@ -189,7 +191,7 @@ describe('the doors', () => {
     expect(side(next, at(doors, 6379))).toMatchObject({ head: 'Redis is closed now', good: true });
     // The next visit knows nothing of it.
     expect(at(doorsAt(next), 6379).kind).toBe('closed');
-    // A machine nobody can look at now hasn't closed anything.
+    // A machine nobody can look at now hasn’t closed anything.
     const gone = structuredClone(DRAWN);
     gone.answer.lanes = gone.answer.lanes.filter((l) => l.port !== 6379);
     const machines = gone.answer.machines as { node: string; blind?: string }[];
@@ -260,9 +262,15 @@ describe('the wall of logins', () => {
   });
 
   it('the last twelve hours where there is room for no more', () => {
-    const wall = wallOf(s, new Array(24).fill(5), NOW, { tall: true });
+    const wall = wallOf(s, new Array(24).fill(5), NOW, { shape: 'tall' });
     expect(wall.columns).toHaveLength(12);
     expect(wall.total).toBe(120);
+    // Beside its side box on a tablet: every hour, two dots side by side.
+    const mid = wallOf(s, triesOf(DRAWN).hours, NOW, { shape: 'mid' });
+    expect(mid.columns).toHaveLength(24);
+    expect(mid.perRow).toBe(2);
+    expect(Math.min(...mid.columns.map((c) => c.top))).toBeGreaterThanOrEqual(-12);
+    expect(mid.perRow * mid.step).toBeLessThan(mid.box);
   });
 
   it('"All turned away" only when everybody who got in is known', () => {
@@ -270,6 +278,13 @@ describe('the wall of logins', () => {
     const wall = wallOf(s, tries.hours, NOW, { total: tries.total });
     expect(wallHead(s, wall, tries)).toBe('4,813 wrong. All turned away.');
     expect(wallHead(s, wall, { ...tries, sure: false })).toBe('4,813 wrong.');
+    // A login that waits for an answer stands above it: nothing is said of all of them then.
+    const marks = marksOf(s, answerOf(DRAWN), NOW);
+    expect(wallHead(s, wall, tries, marks)).toBe('4,813 wrong. One to check.');
+    const no = marks.map((m) => ({ ...m, kind: 'no' as const }));
+    expect(wallHead(s, wall, tries, no)).toBe('4,813 wrong. One wasn’t yours.');
+    const bad = marks.map((m) => ({ ...m, kind: 'bad' as const }));
+    expect(wallHead(s, wall, tries, bad)).toBe('4,813 wrong. One got in.');
   });
 
   it('a mark only for a login with a time, on its hour, its line down to the dots', () => {
@@ -303,7 +318,12 @@ describe('the containers', () => {
     return {
       looked: r.containers,
       pods: r.pods,
-      containers: r.workloads,
+      containers: r.docker.map((c) => ({
+        server: c.host,
+        name: c.name,
+        image: c.image,
+        ...(c.composeService ? { service: c.composeService } : {}),
+      })),
       map: r.map,
     } as unknown as Runs;
   };
@@ -318,8 +338,13 @@ describe('the containers', () => {
         answerOf(x).side === 'kubernetes' ? runs(x).pods!.length : runs(x).containers!.length;
       expect(scene.cells.size).toBe(count);
       expect(count).toBeGreaterThan(0);
-      for (const tall of [false, true]) {
-        const pic = pictureOf(scene, tall);
+      for (const shape of ['wide', 'mid', 'tall'] as const) {
+        const pic = pictureOf(scene, shape);
+        for (const h of pic.homes) {
+          const xs = h.ring.split(' ').map((p) => Number(p.split(',')[0]));
+          expect(Math.min(...xs)).toBeGreaterThanOrEqual(pic.left);
+          expect(Math.max(...xs)).toBeLessThanOrEqual(pic.left + pic.width);
+        }
         const drawn = pic.homes.reduce((n, h) => n + h.cells.length + (h.more?.n ?? 0), 0);
         const rest = pic.rest.reduce((n, h) => n + h.cells.length, 0);
         expect(drawn + rest).toBe(count);
@@ -336,7 +361,7 @@ describe('the containers', () => {
 
   it('three hundred nodes with five thousand pods: seven are drawn, those with a risk first', () => {
     const scene = reach(HUGE);
-    const pic = pictureOf(scene, false);
+    const pic = pictureOf(scene, 'wide');
     expect(scene.homes).toHaveLength(300);
     expect(pic.homes).toHaveLength(7);
     const risky = new Set(scene.risky.map((c) => c.home));
@@ -383,6 +408,48 @@ describe('the containers', () => {
     expect(cell).toMatchObject({ reach: 'one', lost: true });
     expect(reachDetail(s, answerOf(next), scene, cell).head).toBe('backup lost its extra power');
     expect(reach(next).cells.get(before.id)!.lost).toBeUndefined();
+  });
+
+  it('its image without registry and digest, and the command for its Compose service', () => {
+    const x = runs(DRAWN);
+    const own = x.containers!.find((c) => c.name === 'backup')!;
+    Object.assign(own, {
+      image: `registry.example.com:5000/team/backup:2.4@sha256:${'a'.repeat(64)}`,
+      service: 'nightly',
+    });
+    const detail = (r: Runs) => {
+      const scene = reachOf(answerOf(DRAWN), r);
+      const cell = [...scene.cells.values()].find((c) => c.name === 'backup')!;
+      return reachDetail(s, answerOf(DRAWN), scene, cell);
+    };
+    const d = detail(x);
+    expect(d.rows.find((r) => r.k === 'Image')!.x).toBe('backup:2.4');
+    expect(d.row!.fixes[0]!.steps.map((step) => step.cmd)).toEqual([
+      "sudo docker compose up -d 'nightly'",
+    ]);
+    // Who it talks to: one by name, more by their number.
+    expect(d.rows.at(-1)).toEqual({ k: 'Can also talk to', x: '2 containers' });
+    // Started by hand: what to do in words, and no command that would do nothing.
+    delete own.service;
+    expect(detail(x).row!.fixes[0]!.steps.every((step) => !step.cmd)).toBe(true);
+  });
+
+  it('a finding about several is no row as well when each of them is drawn', () => {
+    const several = structuredClone(DRAWN);
+    const f = several.answer.findings.find((y) => y.code === 'container_privileged')!;
+    const rowOf = (x: Scene) =>
+      rowsFor(answerOf(x)).find((r) => r.findings.some((y) => y.code === 'container_privileged'))!;
+    expect(standsFor(reach(several), rowOf(several))).toBe(true);
+    // It names fewer than it is about: the rest are only said by the row.
+    (f.facts as Record<string, unknown>).n = 40;
+    expect(standsFor(reach(several), rowOf(several))).toBe(false);
+  });
+
+  it('a very long name keeps both its ends', () => {
+    expect(shortened('web-1', 17)).toBe('web-1');
+    const cut = shortened('customer-facing-production-services-worker-1', 17);
+    expect(cut.length).toBeLessThanOrEqual(17);
+    expect(cut).toMatch(/^customer.*….*worker-1$/);
   });
 
   it('no map, no lines', () => {

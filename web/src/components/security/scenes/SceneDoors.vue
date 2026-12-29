@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { CardSize } from '@/composables/useCardSize';
+import type { CardSize, SceneShape } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
 import { sameDoor, STANDS_OPEN, type Door, type DoorKind } from '@/lib/securityScenes';
 
@@ -17,7 +17,7 @@ const props = defineProps<{
   open: Door | null;
   motion: Motion;
   size: CardSize;
-  tight: boolean;
+  shape: SceneShape;
   /** All of them, not only the first six. */
   all: boolean;
 }>();
@@ -60,6 +60,10 @@ const LIGHT: Partial<Record<DoorKind, string>> = {
 /** How much of the light falls on the floor: less from a door that is only ajar. */
 const spill = (d: Door) =>
   !STANDS_OPEN.has(d.kind) ? 0 : d.kind === 'web' || d.kind === 'open' || d.turn > 40 ? 1 : 0.6;
+/** A few doors have room for longer names: each stands in a wider place, itself as wide as ever. */
+const roomy = computed(() =>
+  props.shape === 'tall' ? 1 : ([1, 1.6, 1.6, 1.6, 1.25, 1.1][shown.value.length] ?? 1),
+);
 const isOpen = (d: Door) => !!props.open && sameDoor(d, props.open) && d.kind === props.open.kind;
 const ring = (d: Door) =>
   isOpen(d)
@@ -79,14 +83,14 @@ const walkers = (d: Door, i: number) =>
 </script>
 
 <template>
-  <div class="scene" :data-size="size" :data-tight="tight || undefined" data-testid="scene-doors">
+  <div class="scene" :data-size="size" :data-shape="shape" data-testid="scene-doors">
     <h2 class="shead"><slot name="head" /></h2>
     <div
       role="group"
       :aria-label="$t('security.scene.ports.group')"
       class="doors"
-      :class="{ few: shown.length < (tight ? 3 : 6) }"
-      :style="{ '--n': shown.length }"
+      :class="{ few: shown.length < (shape === 'tall' ? 3 : 6) }"
+      :style="{ '--n': shown.length, '--f': roomy }"
     >
       <button
         v-for="(d, i) in shown"
@@ -164,7 +168,7 @@ const walkers = (d: Door, i: number) =>
 }
 /* Fewer than a row: as wide as in a full one, and in the middle. */
 .doors.few {
-  grid-template-columns: repeat(var(--n), calc((100% - 5 * var(--gap, 20px)) / 6));
+  grid-template-columns: repeat(var(--n), calc((100% - 5 * var(--gap, 20px)) / 6 * var(--f)));
   justify-content: center;
 }
 .door {
@@ -219,7 +223,7 @@ const walkers = (d: Door, i: number) =>
 }
 .room {
   position: relative;
-  width: 100%;
+  width: calc(100% / var(--f, 1));
   max-width: 122px;
   height: 206px;
   margin-top: 30px;
@@ -292,7 +296,7 @@ const walkers = (d: Door, i: number) =>
 }
 .floor {
   position: relative;
-  width: 128%;
+  width: calc(128% / var(--f, 1));
   height: 84px;
   overflow: hidden;
 }
@@ -340,7 +344,7 @@ const walkers = (d: Door, i: number) =>
   gap: 26px 11px;
 }
 .scene[data-size='middle'] .dname,
-.scene[data-size='narrow']:not([data-tight]) .dname {
+.scene[data-size='narrow'][data-shape='wide'] .dname {
   font-size: 14px;
 }
 .scene:not([data-size='wide']) .room {
@@ -349,30 +353,32 @@ const walkers = (d: Door, i: number) =>
 .scene:not([data-size='wide']) .floor {
   height: 64px;
 }
-.scene[data-tight] .doors {
+.scene[data-shape='tall'] .doors {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 30px 14px;
 }
-.scene[data-tight] .doors.few {
+.scene[data-shape='tall'] .doors.few {
   grid-template-columns: repeat(var(--n), calc((100% - 28px) / 3));
 }
-.scene[data-tight] .room {
+.scene[data-shape='tall'] .room {
   height: 158px;
   margin-top: 22px;
 }
-.scene[data-tight] .floor {
+.scene[data-shape='tall'] .floor {
   height: 58px;
 }
-/* Two rows beside the side box: lower, so that they aren't much higher than it. */
-.scene[data-size='middle'][data-tight] .doors {
-  gap: 18px 14px;
+/* A short row beside the side box: six narrow doors, as in a full one. */
+.scene[data-shape='mid'] .doors {
+  --gap: 8px;
+  gap: 26px 8px;
 }
-.scene[data-size='middle'][data-tight] .room {
-  height: 116px;
-  margin-top: 18px;
+.scene[data-shape='mid'] .dname {
+  font-size: 13px;
+  letter-spacing: -0.015em;
 }
-.scene[data-size='middle'][data-tight] .floor {
-  height: 44px;
+.scene[data-shape='mid'] .port,
+.scene[data-shape='mid'] .came {
+  font-size: 13px;
 }
 .walk {
   animation: walk 4s linear infinite both;

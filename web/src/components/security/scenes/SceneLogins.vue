@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
-import type { CardSize } from '@/composables/useCardSize';
+import type { CardSize, SceneShape } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
 import { placed, type LoginMark, type Wall } from '@/lib/securityScenes';
 
@@ -20,7 +20,7 @@ const props = defineProps<{
   rose: number;
   motion: Motion;
   size: CardSize;
-  tight: boolean;
+  shape: SceneShape;
 }>();
 const emit = defineEmits<{ mark: [id: string]; hour: [i: number] }>();
 
@@ -34,7 +34,7 @@ const ink = (i: number) =>
 /** Every fourth hour under its own column; every third where only twelve are drawn. */
 const ticks = computed(() => {
   const n = props.wall.columns.length;
-  const each = props.tight ? 3 : 4;
+  const each = props.shape === 'tall' ? 3 : 4;
   return props.wall.columns
     .filter((_, k) => k % each === 0 && k < n - 2)
     .map((c) => ({
@@ -76,7 +76,7 @@ const FILL: Record<LoginMark['kind'], string> = {
 </script>
 
 <template>
-  <div class="scene" :data-size="size" :data-tight="tight || undefined" data-testid="scene-logins">
+  <div class="scene" :data-size="size" :data-shape="shape" data-testid="scene-logins">
     <div class="top">
       <h2 class="shead"><slot name="head" /></h2>
       <span class="note">{{
@@ -115,7 +115,7 @@ const FILL: Record<LoginMark['kind'], string> = {
           </span>
         </button>
         <b
-          v-if="m.name && !tight"
+          v-if="m.name && shape !== 'tall'"
           aria-hidden="true"
           class="who"
           :style="
@@ -192,7 +192,7 @@ const FILL: Record<LoginMark['kind'], string> = {
     </div>
     <div aria-hidden="true" class="ticks">
       <span v-for="k in ticks" :key="k.i" class="tick" :style="{ left: k.left }">{{ k.hour }}</span>
-      <span v-if="!tight" class="now">{{ $t('security.hours.now') }}</span>
+      <span v-if="shape !== 'tall'" class="now">{{ $t('security.hours.now') }}</span>
     </div>
   </div>
 </template>
@@ -306,10 +306,10 @@ const FILL: Record<LoginMark['kind'], string> = {
 .fall {
   animation: fall 0.9s cubic-bezier(0.4, 0, 0.7, 1) both;
 }
-.scene[data-tight] .over {
+.scene:not([data-shape='wide']) .over {
   margin-top: 18px;
 }
-.scene[data-tight] .mark {
+.scene:not([data-shape='wide']) .mark {
   width: 48px;
   margin-left: -24px;
 }

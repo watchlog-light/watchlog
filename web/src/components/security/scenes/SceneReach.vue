@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import type { SecurityContainers } from '@watchlog/api-types';
 import { computed, ref, watch } from 'vue';
-import type { CardSize } from '@/composables/useCardSize';
+import type { CardSize, SceneShape } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
 import type { Speaker } from '@/lib/security';
 import {
@@ -30,11 +30,11 @@ const props = defineProps<{
   open: Cell;
   motion: Motion;
   size: CardSize;
-  tight: boolean;
+  shape: SceneShape;
 }>();
 const emit = defineEmits<{ pick: [id: string] }>();
 
-const picture = computed(() => pictureOf(props.scene, props.tight));
+const picture = computed(() => pictureOf(props.scene, props.shape));
 const placed = computed(() => picture.value.homes.flatMap((h) => h.cells));
 /** The pressed one, where it is drawn; one behind a "+12" has no hexagon of its own. */
 const me = computed(() => {
@@ -57,7 +57,7 @@ const amber = computed(
 const wait = (x: number, y: number) =>
   props.motion === 'off' || !me.value
     ? '0ms'
-    : `${Math.round(Math.hypot(x - me.value.x, y - me.value.y) * (props.tight ? 2.2 : 1.7))}ms`;
+    : `${Math.round(Math.hypot(x - me.value.x, y - me.value.y) * (props.shape === 'tall' ? 2.2 : 1.7))}ms`;
 
 const FILL = {
   ok: 'var(--sc-cell)',
@@ -148,7 +148,7 @@ const label = (c: Cell) =>
 </script>
 
 <template>
-  <div class="scene" :data-size="size" :data-tight="tight || undefined" data-testid="scene-reach">
+  <div class="scene" :data-size="size" :data-shape="shape" data-testid="scene-reach">
     <span class="lead">{{ $t('security.scene.containers.over') }}</span>
     <h2
       class="shead far"
@@ -159,7 +159,7 @@ const label = (c: Cell) =>
     </h2>
     <svg
       ref="svg"
-      :viewBox="`0 0 ${picture.width} ${picture.height}`"
+      :viewBox="`${picture.left} 0 ${picture.width} ${picture.height}`"
       role="group"
       :aria-label="s.say({ key: 'area.containers' })"
       data-testid="scene-homes"
@@ -183,7 +183,7 @@ const label = (c: Cell) =>
           :x="h.x"
           :y="h.label"
           text-anchor="middle"
-          :font-size="tight ? 13 : 13.5"
+          :font-size="shape === 'tall' ? 13 : 13.5"
           font-weight="620"
           :style="{
             fill: hit(h.home.name) ? 'var(--page-amber-text)' : 'var(--page-muted)',
@@ -244,7 +244,7 @@ const label = (c: Cell) =>
         :d="l.d"
         fill="none"
         stroke="var(--page-text)"
-        :stroke-width="tight ? 3 : 3.4"
+        :stroke-width="shape === 'tall' ? 3 : 3.4"
         pointer-events="none"
         data-testid="scene-line"
       />
@@ -323,10 +323,6 @@ svg {
   width: 100%;
   height: auto;
   margin-top: 8px;
-}
-.scene[data-size='middle'][data-tight] svg {
-  max-width: 330px;
-  margin-inline: auto;
 }
 .home {
   transition:

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Security page while somebody is inside (SPEC §4.20, ADR-357), on answers the real backend
-// gave: the attack takes the page's top, "Stop them" is ticked by what the agent sees and never by
+// gave: the attack takes the page’s top, "Stop them" is ticked by what the agent sees and never by
 // a press on Copy, and everybody reads it all while only an Owner or Admin answers.
 import type { Cluster, SecurityAnswer, SecurityTries } from '@watchlog/api-types';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -86,7 +86,7 @@ async function open(
     'POST /api/v1/query/range': { status: 200, body: cpu },
     ...more,
   });
-  // The page's own answer: the last of them stays.
+  // The page’s own answer: the last of them stays.
   const inner = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (input, init) => {
     if (String(input) !== `/api/v1/security?cluster=${ID}`) return inner(input, init);
@@ -224,7 +224,7 @@ describe('the page while somebody is inside', () => {
     const { w, asked } = await open([ATTACK, ATTACK, frozen]);
     expect(steps(w)).toEqual([
       '1Freeze their container',
-      "2Close Docker's port",
+      '2Close Docker’s port',
       '3Take their SSH key out',
       '4Take their cron job out',
       '5Move to a new server',
@@ -263,11 +263,11 @@ describe('the page while somebody is inside', () => {
     expect(w.find(id('attack-late')).exists()).toBe(false);
     await pass(70_000);
     expect(w.get(id('attack-late')).text()).toBe(
-      "We don't see it yet. Run the command again and read what it answers.",
+      'We don’t see it yet. Run the command again and read what it answers.',
     );
-    // The agent sees their container run: nobody can say that it doesn't.
+    // The agent sees their container run: nobody can say that it doesn’t.
     expect(w.find(id('attack-mark')).exists()).toBe(false);
-    expect(w.get(id('attack-no-mark')).text()).toBe("It is still there, so we can't tick it.");
+    expect(w.get(id('attack-no-mark')).text()).toBe('It is still there, so we can’t tick it.');
   });
 
   it('a step nothing can see is said by a person, and can be taken back', async () => {
@@ -356,7 +356,7 @@ describe('the page while somebody is inside', () => {
       'fixed',
     ]);
     expect(useAttackStore().of(ID)).toBe(0);
-    // What stands still isn't running: its tiles say so, and lead to its circle.
+    // What stands still isn’t running: its tiles say so, and lead to its circle.
     const tile = w.get('[data-testid="security-tab"][data-tab="programs"]');
     expect(tile.text()).toContain('Stopped');
     await tile.trigger('click');
@@ -374,7 +374,7 @@ describe('the page while somebody is inside', () => {
     await rows[0]!.get(id('security-show')).trigger('click');
     await flushPromises();
     expect(w.get(`${id('attack-facts')} h3`).text()).toBe('/tmp/.x');
-    // A door they could have come through isn't their way in: it is a door to close, with its own
+    // A door they could have come through isn’t their way in: it is a door to close, with its own
     // steps, and it leads to no circle in the attack.
     await w.get('[data-testid="security-tab"][data-tab="ports"]').trigger('click');
     await vi.dynamicImportSettled();
@@ -401,7 +401,7 @@ describe('the page while somebody is inside', () => {
     expect(w.find(id('attack-mark')).exists()).toBe(false);
     expect(w.find(id('attack-no-mark')).exists()).toBe(false);
     const mine = openStep(w).get<HTMLElement>(id('attack-mine'));
-    expect(mine.text()).toBe("Yes, it's ours");
+    expect(mine.text()).toBe('Yes, it’s ours');
     mine.element.focus();
     await mine.trigger('click');
     await flushPromises();
@@ -445,7 +445,7 @@ describe('the page while somebody is inside', () => {
     await press(`${id('attack-circle')}[data-kind="box"]`);
     await press(id('attack-back'));
     expect(at().dataset.kind).toBe('box');
-    // "I moved it" and "It isn't done yet": the step they are about.
+    // "I moved it" and "It isn’t done yet": the step they are about.
     await press(id('attack-mark'));
     expect(at().closest<HTMLElement>('[data-step]')?.dataset.step).toBe(move);
     if (!w.find(id('attack-unmark')).exists()) await press(`[data-step="${move}"] > button`);
@@ -503,7 +503,7 @@ describe('the page while somebody is inside', () => {
     expect(w.get(id('attack-title')).text()).toBe('Someone is inside production');
     expect(openStep(w).text()).toContain('Run this where you use kubectl');
     expect(w.get(id('attack-around')).text()).toBe(
-      "At about the same time: New cluster admin, New CronJob. We don't know if it belongs to this.",
+      'At about the same time: New cluster admin, New CronJob. We don’t know if it belongs to this.',
     );
     expect(steps(w)).toContain('3New cluster admin: is it yours?');
   });

@@ -3,7 +3,7 @@
 // open one and its side box, in both themes, from answers the real backend gave. "Right now" is a
 // sphere whose lights are real connections; Open ports is a door for each port, and what is open
 // stands open; Logins is a wall of wrong passwords with the one login to check; Containers is every
-// container and pod inside its machine, and how far somebody inside gets. A login that wasn't yours
+// container and pod inside its machine, and how far somebody inside gets. A login that wasn’t yours
 // reddens the page; a fixed door closes green; an attack keeps its card on top with the tabs below
 // and no sphere. Needs only the web server (WATCHLOG_E2E_URL); the API is answered by
 // e2e/fixtures/security.ts. WATCHLOG_E2E_SHOTS=<folder> keeps a picture of each step.
@@ -134,7 +134,7 @@ for (const theme of ['light', 'dark'] as const)
       // Who talks to whom is drawn only where the map has seen it.
       await page.getByTestId('scene-chip').filter({ hasText: 'log-shipper' }).click();
       await expect(page.getByTestId('scene-line')).toHaveCount(2);
-      // What a pod's service account may do isn't known: an ordinary one isn't green.
+      // What a pod’s service account may do isn’t known: an ordinary one isn’t green.
       await page.getByTestId('scene-chip-ordinary').click();
       await expect(page.getByTestId('scene-side-head')).toContainText('We found no extra power');
       await shot(page, `${theme}-kubernetes-containers`);
@@ -150,7 +150,7 @@ for (const theme of ['light', 'dark'] as const)
       await expect(page.getByTestId('scene-side')).toBeVisible();
       await page.getByTestId('scene-no').click();
       const said = page.getByTestId('security-headline');
-      await expect(said).toHaveText("You said a login wasn't yours");
+      await expect(said).toHaveText('You said a login wasn’t yours');
       await expect(page.getByTestId('security-command')).toContainText('usermod -e 1');
       await openTab(page, 'now');
       await expect(page.locator('#sec-panel')).toContainText('Someone got past the wall');
@@ -158,7 +158,7 @@ for (const theme of ['light', 'dark'] as const)
       // It outlives a reload.
       await page.reload();
       await ready(page);
-      await expect(said).toHaveText("You said a login wasn't yours");
+      await expect(said).toHaveText('You said a login wasn’t yours');
       await shot(page, `${theme}-breach`);
     });
 
@@ -173,7 +173,7 @@ for (const theme of ['light', 'dark'] as const)
       await page.locator('[data-door="redis_open"]').click();
       await page.getByTestId('scene-how').click();
       await page.getByTestId('security-copy').first().click();
-      // Nothing closes on the drawing's tick; only the agent's next report does.
+      // Nothing closes on the drawing’s tick; only the agent’s next report does.
       await page.clock.runFor(4000);
       const names = () => page.getByTestId('scene-door').locator('b').allTextContents();
       const before = await names();
@@ -251,12 +251,12 @@ for (const theme of ['light', 'dark'] as const)
       await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
     });
 
-    test('"Yes, it\u2019s ours": gone with one press, back with Undo', async ({ page }) => {
+    test('"Yes, it’s ours": gone with one press, back with Undo', async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await mockSecurity(page, FLEET, 'server');
       await page.goto('/security');
       await ready(page);
-      // A new SSH key with no time isn't a wall mark: it's a logins-tab row to answer.
+      // A new SSH key with no time isn’t a wall mark: it’s a logins-tab row to answer.
       await openTab(page, 'logins');
       const row = page.locator('[data-row="ssh_key_new"]');
       await expect(row).toHaveCount(1);
@@ -273,7 +273,7 @@ for (const theme of ['light', 'dark'] as const)
         ['calm', CALM, 'Nobody got in'],
         ['mixed', MIXED, 'No sign of a break-in where we could look'],
         ['before', BEFORE, 'No sign of a break-in where we could look'],
-        ['old', OLD, "We can't look yet"],
+        ['old', OLD, 'We can’t look yet'],
       ] as const) {
         await page.unrouteAll();
         await mockSecurity(page, answer, 'server');

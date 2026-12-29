@@ -164,13 +164,17 @@ export const DRAWN: Scene = page(
           ['build-1', 11],
         ],
         {
-          'web-2': [{ name: 'backup', powers: ['privileged'] }],
-          'build-1': [{ name: 'ci-runner', powers: ['socket'] }],
+          'web-2': [
+            { name: 'backup', powers: ['privileged'], image: 'backup:2.4', service: 'backup' },
+          ],
+          'build-1': [
+            { name: 'ci-runner', powers: ['socket'], image: 'runner:7', service: 'ci-runner' },
+          ],
         },
       ),
       [
-        ['backup', 'search'],
-        ['backup', 'payments-4'],
+        ['backup', 'coupons-4'],
+        ['backup', 'gateway-3'],
         ['mailer', 'cart'],
         ['mailer', 'checkout'],
       ],

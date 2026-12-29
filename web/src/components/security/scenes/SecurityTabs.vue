@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch, type Component } from 'vue';
-import type { CardSize } from '@/composables/useCardSize';
+import type { CardSize, SceneShape } from '@/composables/useCardSize';
 import type { Mood } from '@/lib/security';
 import type { Tab } from '@/lib/securityScenes';
 
@@ -18,7 +18,7 @@ export interface TabItem {
   mood: Mood;
   icon: Component;
 }
-const props = defineProps<{ tabs: TabItem[]; open: Tab; size: CardSize; tight: boolean }>();
+const props = defineProps<{ tabs: TabItem[]; open: Tab; size: CardSize; shape: SceneShape }>();
 const emit = defineEmits<{ pick: [tab: Tab] }>();
 
 const bar = ref<HTMLElement | null>(null);
@@ -43,7 +43,7 @@ async function centre() {
   edges();
 }
 onMounted(centre);
-watch(() => [props.open, props.size, props.tight, props.tabs.length], centre);
+watch(() => [props.open, props.size, props.shape, props.tabs.length], centre);
 
 function onKey(e: KeyboardEvent, i: number) {
   const n = props.tabs.length;
@@ -72,7 +72,7 @@ const label = (x: TabItem) =>
     role="tablist"
     :aria-label="$t('security.scene.tabs')"
     :data-size="size"
-    :data-tight="tight || undefined"
+    :data-shape="shape"
     :data-cut="cut || undefined"
     data-testid="security-tabs"
     @scroll.passive="edges"
@@ -161,9 +161,14 @@ const label = (x: TabItem) =>
   --ink: var(--page-green-text);
   --line: var(--page-green);
 }
-.tab:hover,
 .tab[aria-selected='true'] {
   background: var(--page-raised);
+}
+/* Not on a touch screen: there it would stay after the press. */
+@media (hover: hover) {
+  .tab:hover {
+    background: var(--page-raised);
+  }
 }
 .tab:focus-visible {
   outline: 3px solid var(--page-text);
@@ -221,14 +226,14 @@ const label = (x: TabItem) =>
   height: 21px;
 }
 /* All eight fit from 720 px up, whatever they say. */
-.tabs[data-size='middle'][data-tight] {
+.tabs[data-shape='mid'] {
   gap: 0;
   padding: 0 6px;
 }
-.tabs[data-size='middle'][data-tight] .tab {
+.tabs[data-shape='mid'] .tab {
   padding: 12px 4px 14px;
 }
-.tabs[data-size='middle'][data-tight] .bar {
+.tabs[data-shape='mid'] .bar {
   right: 4px;
   left: 4px;
 }

@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useCopy } from '@/composables/useCopy';
 import type { CardSize } from '@/composables/useCardSize';
+import { shortened } from '@/lib/securityReach';
 import { answersOf, type AnswerHow, type Row, type Speaker } from '@/lib/security';
 import type { SceneDetail, SideStep } from '@/lib/securityScenes';
 import SecurityFix from '../SecurityFix.vue';
+import WholeWords from '../WholeWords.vue';
 
 // The side box, shared by every scene (SPEC §4.20, ADR-360): what the pressed door, login, hour or
 // container is, its facts, and the one thing to do about it at the bottom. It is as high as the
@@ -37,6 +39,14 @@ const emit = defineEmits<{
 const how = ref(false);
 /** A command was copied: the agent has to see it now. */
 const waiting = ref(false);
+/** The agents look once a minute: after this long it wasn't run, or didn't help. */
+const PATIENCE_MS = 5 * 60_000;
+let patience: ReturnType<typeof setTimeout> | undefined;
+watch(waiting, (on) => {
+  clearTimeout(patience);
+  if (on) patience = setTimeout(() => (waiting.value = false), PATIENCE_MS);
+});
+onBeforeUnmount(() => clearTimeout(patience));
 watch(
   () => `${props.detail.id} ${props.detail.row?.code ?? ''}`,
   () => (how.value = waiting.value = false),
@@ -49,13 +59,17 @@ const steps = computed<SideStep[]>(
 );
 /** Whether the commands stand there now: at once, or after a press. */
 const shows = computed(() => !!props.detail.steps?.length || (how.value && !!steps.value.length));
-/** One command is copied by the large button; several have a button each. */
-const single = computed(() =>
-  steps.value.length === 1 && steps.value[0]!.cmd ? steps.value[0]! : null,
-);
-const answers = computed(() =>
-  props.can && row.value && !props.detail.shared ? answersOf(row.value.findings) : null,
-);
+/** One command is copied by the large button, with what else is to know around it; several have a
+ * button each. */
+const single = computed(() => {
+  const its = steps.value.filter((x) => x.cmd);
+  return its.length === 1 && groups.value.length < 2 ? its[0]! : null;
+});
+const around = computed(() => {
+  const i = single.value ? steps.value.indexOf(single.value) : -1;
+  return { before: steps.value.slice(0, Math.max(0, i)), after: steps.value.slice(i + 1) };
+});
+const answers = computed(() => (props.can && row.value ? answersOf(row.value.findings) : null));
 /** "Yes, it's ours" is the first thing it asks. */
 const asks = computed(
   () => !!answers.value && (props.detail.question || row.value?.level === 'odd'),
@@ -74,18 +88,7 @@ const copyLabel = computed(() =>
       : 'security.scene.side.copy',
 );
 
-type Act =
-  | 'show'
-  | 'jump'
-  | 'ours'
-  | 'how'
-  | 'copy'
-  | 'waiting'
-  | 'no'
-  | 'pause'
-  | 'undo'
-  | 'back'
-  | 'again';
+type Act = 'show' | 'jump' | 'ours' | 'how' | 'copy' | 'waiting' | 'no' | 'pause' | 'undo' | 'back';
 const main = computed<Act | null>(() => {
   const d = props.detail;
   if (d.attack) return 'show';
@@ -98,7 +101,7 @@ const second = computed<Act | null>(() => {
   const d = props.detail;
   if (d.pause) return props.still ? null : 'pause';
   if (d.undo) return 'undo';
-  if (shows.value) return waiting.value && single.value ? 'again' : 'back';
+  if (shows.value) return waiting.value ? null : 'back';
   if (!asks.value) return null;
   return d.question ? 'no' : steps.value.length ? 'how' : null;
 });
@@ -107,7 +110,7 @@ function act(what: Act | null) {
   else if (what === 'jump') emit('jump');
   else if (what === 'ours') emit('answer', row.value!.findings, 'ours');
   else if (what === 'how') how.value = true;
-  else if (what === 'copy' || what === 'again') void take();
+  else if (what === 'copy') void take();
   else if (what === 'no') emit('no');
   else if (what === 'pause') emit('pause');
   else if (what === 'undo') emit('undo');
@@ -119,7 +122,6 @@ const WORD: Record<Exclude<Act, 'show' | 'jump' | 'how' | 'ours' | 'copy'>, stri
   pause: 'security.visitors.pause',
   undo: 'security.scene.logins.undo',
   back: 'security.scene.side.back',
-  again: 'security.scene.side.again',
 };
 const TEST: Partial<Record<Act, string>> = {
   ours: 'scene-ours',
@@ -132,10 +134,12 @@ const TEST: Partial<Record<Act, string>> = {
   undo: 'scene-undo',
   jump: 'scene-jump',
   show: 'security-show',
-  again: 'scene-again',
 };
-/** "shop-web-1" doesn't lose its number to the next line: short names stay whole. */
-const heading = computed(() => props.detail.head.split(/((?<!\S)\S{1,15}-\d{1,3}(?!\S))/));
+/** A very long name is cut in its middle; the whole one is shown on hover. */
+const HEAD = 17;
+const ROW = 34;
+const cut = (text: string, most: number) => text.replace(/\S+/g, (word) => shortened(word, most));
+const whole = (text: string, most: number) => (cut(text, most) === text ? undefined : text);
 /** A word that fills the box by itself, such as a machine's full name, may break anywhere. */
 const LONG = /\S{16}/;
 /** Beside "Back": something may have to stay like this. */
@@ -150,11 +154,8 @@ const other = computed(() =>
       <span v-if="detail.good" aria-hidden="true" class="tick">
         <svg viewBox="0 0 24 24" width="25" height="25"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       </span>
-      <h2 class="head" data-testid="scene-side-head">
-        <template v-for="(part, i) in heading" :key="i"
-          ><span v-if="i % 2" class="whole">{{ part }}</span
-          ><template v-else>{{ part }}</template></template
-        >
+      <h2 class="head" :title="whole(detail.head, HEAD)" data-testid="scene-side-head">
+        <WholeWords :text="cut(detail.head, HEAD)" :most="HEAD" />
       </h2>
       <p class="say">{{ detail.say }}</p>
       <template v-if="!shows">
@@ -165,17 +166,21 @@ const other = computed(() =>
           :class="['row', { long: LONG.test(r.x) }]"
           data-testid="scene-side-row"
         >
-          <span class="k">{{ r.k }}</span>
-          <b class="x">{{ r.x }}</b>
+          <span :class="['k', { whole: r.k.length < 13 }]">{{ r.k }}</span>
+          <b class="x" :title="whole(r.x, ROW)"><WholeWords :text="cut(r.x, ROW)" :most="19" /></b>
         </div>
       </template>
     </div>
 
     <div v-if="shows" class="drop" data-testid="scene-steps">
       <template v-if="single">
+        <p v-for="(x, i) in around.before" :key="i" class="why">{{ s.say(x.text) }}</p>
         <p v-if="!detail.steps" class="why">{{ s.say(single.text) }}</p>
         <span v-if="single.where" class="where">{{ s.say(single.where) }}</span>
-        <code class="cmd" data-testid="security-command">{{ single.cmd }}</code>
+        <code class="cmd" data-testid="security-command"
+          ><WholeWords :text="single.cmd!" :most="24"
+        /></code>
+        <p v-for="(x, i) in around.after" :key="i" class="why after">{{ s.say(x.text) }}</p>
       </template>
       <template v-else>
         <section v-for="(g, i) in groups" :key="i" class="group">
@@ -245,10 +250,14 @@ const other = computed(() =>
             data-testid="security-ours"
             @click="emit('answer', row!.findings, 'ours')"
           >
-            {{ $t(`security.answers.${other.kind}`, row!.findings.length) }}
+            {{
+              detail.shared
+                ? $t('security.scene.side.purposeAll', { n: detail.shared })
+                : $t(`security.answers.${other.kind}`, row!.findings.length)
+            }}
           </button>
           <button
-            v-if="other.done"
+            v-if="other.done && !detail.shared"
             type="button"
             class="second"
             :disabled="busy"
@@ -347,6 +356,7 @@ const other = computed(() =>
 }
 .k {
   flex: 0 1 auto;
+  min-width: min-content;
   color: var(--page-muted);
 }
 .x {
@@ -371,6 +381,9 @@ const other = computed(() =>
   line-height: 1.5;
   color: var(--page-body);
   overflow-wrap: anywhere;
+}
+.after {
+  margin: 12px 0 0;
 }
 .where {
   display: block;

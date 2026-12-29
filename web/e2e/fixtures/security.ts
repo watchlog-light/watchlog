@@ -340,7 +340,9 @@ export async function mockSecurity(
       case `/clusters/${cluster.id}/pods`:
         return json({ pods: runs().pods, systemNamespaces: ['kube-system'] });
       case `/clusters/${cluster.id}/servers`:
-        return json({ servers: [], totals: {}, workloads: runs().workloads });
+        return json({ servers: [], totals: {}, workloads: [] });
+      case `/clusters/${cluster.id}/docker/containers`:
+        return json({ containers: runs().docker, range: 300, step: 15 });
       case `/clusters/${cluster.id}/service-map`:
         return json(runs().map);
       default:

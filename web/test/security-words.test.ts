@@ -14,7 +14,7 @@ import {
   templateOf,
 } from '@watchlog/security-words';
 import { samples } from '../../packages/security-words/test/samples.js';
-import { createAppI18n } from '@/i18n';
+import { createAppI18n, typeset } from '@/i18n';
 import { momentWords, speaker } from '@/lib/security';
 import { dayWords } from '@/lib/problem-words';
 
@@ -25,6 +25,8 @@ const dates = {
   at: (iso: string) => momentWords(iso, NOW),
   date: (iso: string) => dayWords(iso, NOW),
 };
+/** As the page prints it, also after a sample's "<machine>". */
+const printed = (text: string) => typeset(text).replace(/>'(?=s\b)/g, '>’');
 const render = (key: string, values: Record<string, unknown>) =>
   renderTemplate(templateOf(key)!, values as Record<string, string | number>);
 
@@ -36,7 +38,9 @@ describe('the same sentences in the dashboard and in messages', () => {
     for (const key of keys) {
       const names = [...templateOf(key)!.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
       const values = Object.fromEntries(names.map((x) => [x, x === 'n' ? n : `<${x}>`]));
-      expect(s.say({ key, values: { ...values, n } }), key).toBe(render(key, { ...values, n }));
+      expect(s.say({ key, values: { ...values, n } }), key).toBe(
+        printed(render(key, { ...values, n })),
+      );
     }
   });
 
@@ -45,14 +49,17 @@ describe('the same sentences in the dashboard and in messages', () => {
     const two = samples(side, 'web-2');
     for (const set of [...one.map((f) => [f]), one, [...one, ...two]])
       for (const r of rowsOf(set, { side, machines: 3 })) {
-        expect(s.say(r.title)).toBe(sayPhrase(r.title, render, dates));
-        expect(s.line(r.line)).toBe(sayLine(r.line, render, dates));
+        expect(s.say(r.title)).toBe(typeset(sayPhrase(r.title, render, dates)));
+        expect(s.line(r.line)).toBe(typeset(sayLine(r.line, render, dates)));
         for (const f of r.fixes) {
-          expect(s.say(f.place)).toBe(sayPhrase(f.place, render, dates));
-          for (const x of f.steps) expect(s.say(x.text)).toBe(sayPhrase(x.text, render, dates));
+          expect(s.say(f.place)).toBe(typeset(sayPhrase(f.place, render, dates)));
+          for (const x of f.steps)
+            expect(s.say(x.text)).toBe(typeset(sayPhrase(x.text, render, dates)));
         }
       }
     for (const code of checksOf(side))
-      expect(s.say(checkName(code, side))).toBe(sayPhrase(checkName(code, side), render, dates));
+      expect(s.say(checkName(code, side))).toBe(
+        typeset(sayPhrase(checkName(code, side), render, dates)),
+      );
   });
 });

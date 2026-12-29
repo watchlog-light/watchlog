@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Security page (SPEC §4.20) on answers the real backend gave (test/fixtures/security): one
 // sentence on top, the ports with their dots, who was turned away, the tiles, the findings with
-// what helps and "Yes, it's ours", and where it couldn't look. It never says "All fine" of
+// what helps and "Yes, it’s ours", and where it couldn’t look. It never says "All fine" of
 // something nobody looked at, and "Nobody got in" only where every check that would see it looked
 // everywhere and nothing waits for an answer. An attack is in security-attack.test.ts.
 import type {
@@ -69,7 +69,7 @@ const NOW = Date.parse(FLEET.lookedAt!) + 20_000;
 
 const t = createAppI18n().global.t as (k: string, v: object, n: number) => string;
 const s = speaker(t, NOW);
-/** A changed copy: nothing in it is the fixture's own. */
+/** A changed copy: nothing in it is the fixture’s own. */
 const change = (a: SecurityAnswer, over: Partial<SecurityAnswer>): SecurityAnswer =>
   structuredClone({ ...a, ...over });
 /** The same answer with nothing found; a check that is blind somewhere says so, as the backend does. */
@@ -109,7 +109,7 @@ describe('the sentence on top', () => {
   it('first what may be somebody’s who got in: nobody got in only if it is theirs', () => {
     expect(top(FLEET, TRIES)).toEqual({
       title: '3 things to check',
-      line: "If they're yours, nobody got in. 7 things to fix.",
+      line: 'If they’re yours, nobody got in. 7 things to fix.',
       note: '',
       mood: 'warn',
     });
@@ -118,7 +118,7 @@ describe('the sentence on top', () => {
     });
     expect(top(one, NONE)).toMatchObject({
       title: '1 thing to check',
-      line: "If it's yours, nobody got in.",
+      line: 'If it’s yours, nobody got in.',
       mood: 'warn',
     });
   });
@@ -131,7 +131,7 @@ describe('the sentence on top', () => {
       note: '',
       mood: 'ok',
     });
-    // Who was turned away stands there when there is nothing to do; whether all were isn't
+    // Who was turned away stands there when there is nothing to do; whether all were isn’t
     // always known.
     expect(top(clean(FLEET), { ...TRIES, sure: true }).line).toBe(
       '4,989 tries since yesterday. All turned away.',
@@ -152,7 +152,7 @@ describe('the sentence on top', () => {
     expect(top({ ...clean(FLEET), past: 2 }, TRIES).line).toBe(
       '2 attacks in the last 30 days. 4,989 tries since yesterday.',
     );
-    // Where it couldn't look, or waits for an answer, it says that first and the number too.
+    // Where it couldn’t look, or waits for an answer, it says that first and the number too.
     expect(top({ ...FLEET, past: 1 }, NONE)).toMatchObject({
       title: '3 things to check',
       line: 'If they are yours, there is no sign of a break-in. 1 attack in the last 30 days. 7 things to fix.',
@@ -171,21 +171,21 @@ describe('the sentence on top', () => {
     const ports = clean(FLEET);
     ports.checks.find((c) => c.code === 'port_new')!.state = 'learning';
     expect(top(ports).title).toBe('Nobody got in');
-    // Which servers, and what isn't looked at there.
+    // Which servers, and what isn’t looked at there.
     expect(top(MIXED)).toEqual({
       title: 'No sign of a break-in where we could look',
       line: '3 things to fix.',
-      note: "We can't see everything on old-1 and old-2: Logins, Programs and 3 more.",
+      note: 'We can’t see everything on old-1, old-2 and web-1: Open ports, Logins and 5 more.',
       mood: 'warn',
     });
     expect(top(KUBE)).toMatchObject({
       line: 'If they are yours, there is no sign of a break-in where we could look. 4 things to fix.',
-      note: "We can't see everything on demo-control-plane and demo-worker: Logins.",
+      note: 'We can’t see everything on demo-control-plane and demo-worker: Open ports, Logins and Updates.',
     });
-    // Agents of 1.33 don't look at what runs.
+    // Agents of 1.33 don’t look at what runs.
     expect(top(BEFORE)).toMatchObject({
       title: 'No sign of a break-in where we could look',
-      note: "We can't see everything on web-1 and web-2: Programs, Network and Containers.",
+      note: 'We can’t see everything on web-1 and web-2: Programs, Network and Containers.',
       mood: 'warn',
     });
   });
@@ -211,7 +211,7 @@ describe('the sentence on top', () => {
   it('agents that don’t look for a break-in: only what is open, and what helps', () => {
     expect(top(OPEN_ONLY)).toEqual({
       title: '4 things to fix',
-      line: "We can't look for a break-in here yet. Their agents are too old for this. Update the agents.",
+      line: 'We can’t look for a break-in here yet. Their agents are too old for this. Update the agents.',
       note: '',
       mood: 'warn',
     });
@@ -220,7 +220,7 @@ describe('the sentence on top', () => {
       mood: 'warn',
     });
     expect(top(OLD)).toEqual({
-      title: "We can't look yet",
+      title: 'We can’t look yet',
       line: 'Their agents are too old for this. Update the agents.',
       note: '',
       mood: 'calm',
@@ -236,7 +236,7 @@ describe('the sentence on top', () => {
       for (const tries of [null, TRIES, { ...TRIES, sure: true }])
         expect(says(a, tries)).not.toMatch(/nobody|got in/i);
     // While something waits for an answer it is only said with an "if", and not after an attack.
-    expect(says(FLEET)).toMatch(/^3 things to check If they're yours, nobody got in\./);
+    expect(says(FLEET)).toMatch(/^3 things to check If they’re yours, nobody got in\./);
     expect(says({ ...FLEET, past: 1 })).not.toMatch(/nobody|got in/i);
     // Each check that would see it counts: blind on one server, learning, or waiting for an answer.
     const calm = answered(FLEET);
@@ -267,8 +267,8 @@ describe('the tiles', () => {
     tilesOf(s, a, rowsFor(a)).map((x) => `${x.name}: ${x.say} (${x.mood})`);
   it('say how many are to fix and to check', () => {
     expect(tiles(FLEET)).toEqual([
-      'Open ports: 2 to fix, 1 to check (warn)',
-      'Logins: 1 to fix, 2 to check (warn)',
+      'Open ports: 1 to check, 2 to fix (warn)',
+      'Logins: 2 to check, 1 to fix (warn)',
       'Programs: All fine (ok)',
       'System changes: All fine (ok)',
       'Network: All fine (ok)',
@@ -276,7 +276,7 @@ describe('the tiles', () => {
       'Updates: 2 to fix (warn)',
     ]);
     expect(tiles(SIGNS).slice(1, 4)).toEqual([
-      'Logins: 1 sign of a break-in, 1 to fix, 1 to check (bad)',
+      'Logins: 1 sign of a break-in, 1 to check, 1 to fix (bad)',
       'Programs: All fine (ok)',
       'System changes: 1 sign of a break-in, 1 to check (bad)',
     ]);
@@ -286,7 +286,7 @@ describe('the tiles', () => {
       'Programs: All fine (ok)',
       'System changes: 1 to check (warn)',
       'Network: All fine (ok)',
-      'Containers: 2 to fix, 1 to check (warn)',
+      'Containers: 1 to check, 2 to fix (warn)',
       'Updates: 1 to fix (warn)',
     ]);
   });
@@ -295,12 +295,12 @@ describe('the tiles', () => {
     expect(tiles(clean(MIXED)).every((x) => x.endsWith('Fine where we could look (calm)'))).toBe(
       true,
     );
-    expect(tiles(OLD).every((x) => x.endsWith("Couldn't look (calm)"))).toBe(true);
+    expect(tiles(OLD).every((x) => x.endsWith('Couldn’t look (calm)'))).toBe(true);
     expect(tiles(BEFORE).slice(1, 5)).toEqual([
       'Logins: All fine (ok)',
-      "Programs: Couldn't look (calm)",
+      'Programs: Couldn’t look (calm)',
       'System changes: All fine (ok)',
-      // Uploads and calls out are Egress's, which agents of 1.33 have.
+      // Uploads and calls out are Egress’s, which agents of 1.33 have.
       'Network: Fine where we could look (calm)',
     ]);
     const learning = clean(FLEET);
@@ -321,7 +321,7 @@ describe('the tiles', () => {
       'Updates: All fine (ok)',
     ]);
     expect(restOf(s, none, 'logins').list.map((c) => c.state)).toContain('2 marked by your team');
-    // They try, and only a key opens it: that isn't "None found".
+    // They try, and only a key opens it: that isn’t "None found".
     const guessing = (tries: SecurityTries | null) =>
       restOf(s, none, 'logins', tries).list.find((c) => c.code === 'login_guessing')!.state;
     expect(guessing(TRIES)).toBe('4,989 tries, nothing to fix');
@@ -330,35 +330,35 @@ describe('the tiles', () => {
   });
 });
 
-describe("where it couldn't look", () => {
+describe('where it couldn’t look', () => {
   it('is one row for each reason: whole servers first, then single checks', () => {
     expect(unseenOf(s, MIXED).map((u) => [u.title, u.line])).toEqual([
-      ["We can't look at old-1", 'Its agent is too old for this. Update the agent.'],
+      ['We can’t look at old-1', 'Its agent is too old for this. Update the agent.'],
       [
-        "We couldn't check: Servers without a firewall",
-        "On web-1. An agent that runs in Docker can't ask systemd on this Linux. Install the agent as a service instead of a container.",
+        'We couldn’t look for: Servers without a firewall',
+        'On web-1. An agent that runs in Docker can’t see the services of this Linux. Install the agent as a service instead of a container.',
       ],
       // An agent of 1.32 looks at what it knows: only the newer checks are missing there.
       [
-        "We couldn't check: Password guessing, Logins after many wrong passwords and 30 more",
+        'We couldn’t look for: Password guessing, Logins after many wrong passwords and 30 more',
         'On old-2. Its agent is too old for this. Update the agent.',
       ],
     ]);
     expect(unseenOf(s, KUBE).map((u) => [u.title, u.line])).toEqual([
       [
-        "We couldn't check: Redis without a password",
+        'We couldn’t look for: Redis without a password',
         'We ask Redis through Applications in a cluster. Add Redis under Applications.',
       ],
       [
-        "We couldn't check: New SSH keys",
-        "On both nodes. The agent can't read every user's files there. On a node it runs with few rights, and homes on another machine's disk are left out. The rest is looked at.",
+        'We couldn’t look for: New SSH keys',
+        'On both nodes. The agent can’t read every user’s files there. On a node it runs with few rights, and homes on another machine’s disk are left out. The rest is looked at.',
       ],
       [
-        "We couldn't check: Kernel holes attackers use",
+        'We couldn’t look for: Kernel holes attackers use',
         'On both nodes. The kernel belongs to the machine underneath, not to this one. Only the machine underneath can tell.',
       ],
     ]);
-    expect(unseenOf(s, OLD)[0]!.title).toBe("We can't look at any server");
+    expect(unseenOf(s, OLD)[0]!.title).toBe('We can’t look at any server');
     expect(unseenOf(s, KUBE, 'containers')).toEqual([]);
   });
 
@@ -374,7 +374,7 @@ describe("where it couldn't look", () => {
   });
 });
 
-describe('"Yes, it\u2019s ours"', () => {
+describe('"Yes, it’s ours"', () => {
   it('asks what fits: is it yours, or is it on purpose; a hole has no such answer', () => {
     const ask = (a: SecurityAnswer) =>
       Object.fromEntries(rowsFor(a).map((r) => [r.code, answersOf(r.findings)]));
@@ -386,7 +386,7 @@ describe('"Yes, it\u2019s ours"', () => {
       package_exploited: null,
       reboot_pending: null,
     });
-    // A login that wasn't theirs can be over; a job is over when it is gone.
+    // A login that wasn’t theirs can be over; a job is over when it is gone.
     expect(ask(SIGNS)).toMatchObject({
       login_after_guessing: { kind: 'ours', done: true },
       cron_downloads: { kind: 'ours', done: false },
@@ -507,7 +507,7 @@ describe('the page', () => {
     expect(w.find('[data-testid="security-lane"]').exists()).toBe(false);
     expect(w.find('[data-testid="security-feed"]').exists()).toBe(false);
     // Three things wait for an answer: that nobody got in is only said with an "if".
-    expect(w.text()).not.toMatch(/(?<!If they're yours, )nobody got in|someone is inside/i);
+    expect(w.text()).not.toMatch(/(?<!If they’re yours, )nobody got in|someone is inside/i);
     // During an attack there is no "Right now" tab (the attack card is the sphere).
     expect(w.get('[data-testid="security-headline"]').text()).toBe('3 things to check');
     expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('warn');
@@ -556,7 +556,7 @@ describe('the page', () => {
     await openTab(w, 'ports');
     await w.get('[data-door="port_new"]').trigger('click');
     const side = w.get('[data-testid="scene-side"]');
-    expect(side.get('[data-testid="scene-ours"]').text()).toBe("Yes, it's ours");
+    expect(side.get('[data-testid="scene-ours"]').text()).toBe('Yes, it’s ours');
   });
 
   it('logins: the wall, a login to check with Yes/No, and a No turns the page red', async () => {
@@ -567,20 +567,20 @@ describe('the page', () => {
     expect(mark.attributes('aria-label')).toContain('ana');
     await mark.trigger('click');
     const side = w.get('[data-testid="scene-side"]');
-    expect(side.get('[data-testid="scene-ours"]').text()).toBe("Yes, it's ours");
+    expect(side.get('[data-testid="scene-ours"]').text()).toBe('Yes, it’s ours');
     await side.get('[data-testid="scene-no"]').trigger('click');
     await flushPromises();
     expect(head(w)).toBe('Lock ana out first');
     const command = () => w.get('[data-testid="scene-side"] [data-testid="security-command"]');
     expect(command().text()).toBe("sudo usermod -e 1 'ana' && sudo pkill -KILL -u 'ana'");
     const top = () => w.get('[data-testid="security-headline"]').text();
-    expect(top()).toBe("You said a login wasn't yours");
+    expect(top()).toBe('You said a login wasn’t yours');
     expect(w.get('[data-tab="logins"]').attributes('data-mood')).toBe('bad');
     // It outlives a reload, and "Undo my answer" takes it back.
     w.unmount();
     const { w: again } = await open(FLEET, cluster(), visits(), { tries: TRIES });
     expect(again.get('[data-testid="security-headline"]').text()).toBe(
-      "You said a login wasn't yours",
+      'You said a login wasn’t yours',
     );
     await openTab(again, 'logins');
     await again.get('[data-testid="scene-undo"]').trigger('click');
@@ -593,15 +593,15 @@ describe('the page', () => {
     expect(rows(again)).not.toContain('login_new_network');
   });
 
-  /** What runs where, as the backend, the pods, the servers and the map answer it. */
+  /** What runs where, as the backend, the pods, the containers and the map answer it. */
   const running = (answer: SecurityAnswer): Routes => {
     const r = runsOf(answer as unknown as Parameters<typeof runsOf>[0]);
     return {
       [`GET /api/v1/security/containers?cluster=${ID}`]: { status: 200, body: r.containers },
       [`GET /api/v1/clusters/${ID}/pods`]: { status: 200, body: { pods: r.pods } },
-      [`GET /api/v1/clusters/${ID}/servers?workloads=1`]: {
+      [`GET /api/v1/clusters/${ID}/docker/containers?range=300`]: {
         status: 200,
-        body: { servers: [], workloads: r.workloads },
+        body: { containers: r.docker },
       },
       [`GET /api/v1/clusters/${ID}/service-map`]: { status: 200, body: r.map },
     };
@@ -620,7 +620,7 @@ describe('the page', () => {
     expect(head(w)).toContain('traefik');
     await w.get('[data-testid="scene-chip-ordinary"]').trigger('click');
     expect(say()).toBe('They would control one container');
-    // What the picture shows isn't a row as well.
+    // What the picture shows isn’t a row as well.
     expect(rows(w)).not.toContain('container_docker_socket');
   });
 
@@ -696,7 +696,7 @@ describe('the page', () => {
     expect(rows(w)).toContain('login_after_guessing');
   });
 
-  it('"Yes, it\u2019s ours" on a login: one press, the page asks again, and Undo takes it back', async () => {
+  it('"Yes, it’s ours" on a login: one press, the page asks again, and Undo takes it back', async () => {
     const key = FLEET.findings.find((f) => f.code === 'ssh_key_new')!;
     const { w, calls } = await open(FLEET, cluster(), visits(), {
       more: {
@@ -711,7 +711,7 @@ describe('the page', () => {
     });
     await openTab(w, 'logins');
     const button = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
-    expect(button.text()).toBe("Yes, it's ours");
+    expect(button.text()).toBe('Yes, it’s ours');
     await button.trigger('click');
     await flushPromises();
     expect(answersIn(calls)).toEqual([
@@ -739,7 +739,7 @@ describe('the page', () => {
     await w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]').trigger('click');
     await flushPromises();
     expect(useToastStore().toasts.map((x) => [x.message, x.tone])).toEqual([
-      ["That couldn't be saved. Try again.", 'warning'],
+      ['That couldn’t be saved. Try again.', 'warning'],
     ]);
     expect(rows(w)).toContain('ssh_key_new');
     const again = w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]');
@@ -761,7 +761,7 @@ describe('the page', () => {
     const { w } = await open(MIXED);
     await openTab(w, 'programs');
     const unseen = w.findAll('[data-testid="security-unseen"]');
-    expect(unseen[0]!.text()).toContain("We can't look at old-1");
+    expect(unseen[0]!.text()).toContain('We can’t look at old-1');
     expect(unseen[0]!.find('[data-testid="security-update"]').exists()).toBe(true);
     expect(w.get('[data-testid="security-top"]').attributes('data-mood')).toBe('warn');
     expect(w.text()).not.toContain('All fine');
@@ -769,7 +769,7 @@ describe('the page', () => {
 
   it('nothing could be looked at: only that, why, and what helps — no tabs', async () => {
     const { w } = await open(OLD);
-    expect(w.get('[data-testid="security-headline"]').text()).toBe("We can't look yet");
+    expect(w.get('[data-testid="security-headline"]').text()).toBe('We can’t look yet');
     expect(w.find('[data-testid="security-update-top"]').exists()).toBe(true);
     expect(w.find('[data-testid="security-tab"]').exists()).toBe(false);
     expect(w.find('canvas').exists()).toBe(false);
@@ -777,7 +777,7 @@ describe('the page', () => {
 
   it('older agents: what they can see is shown, and the update stands on top', async () => {
     for (const [answer, says] of [
-      [OPEN_ONLY, "We can't look for a break-in here yet."],
+      [OPEN_ONLY, 'We can’t look for a break-in here yet.'],
       [BEFORE, '4 things to fix.'],
     ] as const) {
       const { w } = await open(answer);
@@ -880,14 +880,14 @@ describe('the page', () => {
       lanes: FLEET.lanes.map((l) => ({ ...l, kind: '', name: evil })),
     });
     const { w } = await open(a);
-    // The ports tab draws a door per lane, with the attacker's name as its label.
+    // The ports tab draws a door per lane, with the attacker’s name as its label.
     await openTab(w, 'ports');
     await doors(w)[0]!.trigger('click');
     expect(w.find('img').exists()).toBe(false);
     expect(w.findAll('a').map((x) => x.attributes('href'))).toEqual([
       'https://watchlog.io/docs/security-checks/',
     ]);
-    // The name is text, markup and all: never a tag or a link of the attacker's.
+    // The name is text, markup and all: never a tag or a link of the attacker’s.
     expect(w.text()).toContain('<img src=x');
   });
 });

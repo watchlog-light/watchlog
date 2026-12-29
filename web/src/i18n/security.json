@@ -235,8 +235,6 @@
       "services": "Services",
       "machines": "{n} {machine}s",
       "closedNow": "closed now",
-      "keyNow": "asks for a key now",
-      "loginNow": "asks for a login now",
       "triesHour": "{n} try this hour | {n} tries this hour",
       "visitsNow": "{n} visit now | {n} visits now",
       "nobodyNow": "nobody now",
@@ -282,8 +280,8 @@
       "nobodySay": "Nobody came in the last half minute.",
       "blind": "We can't count visits here",
       "blindSay": "The agent needs Linux 5.8 or newer and its eBPF part.",
-      "strangers": "Strangers at {name}",
-      "strangersYes": "seen",
+      "strangers": "Strangers reached {name}",
+      "strangersYes": "yes",
       "wrongHour": "Wrong passwords, last hour",
       "newPorts": "New ports to check",
       "toCheck": "Logins to check",
@@ -334,13 +332,16 @@
       "notUs": "No, that wasn't us",
       "lockHead": "Lock {who} out first",
       "lockRoot": "Close the way they came in",
-      "undo": "Undo my answer"
+      "undo": "Undo my answer",
+      "toCheck": "One to check. | {n} to check.",
+      "notYours": "One wasn't yours.",
+      "gotIn": "One got in. | {n} got in."
     },
     "containers": {
       "over": "If someone gets in here",
       "one": {
         "servers": "They would control one container",
-        "kubernetes": "One pod, as far as we can see"
+        "kubernetes": "They would control one pod, as far as we can see"
       },
       "root": {
         "servers": "They would be root in one container",
@@ -405,7 +406,7 @@
       "controls": "Would control",
       "everything": "the whole cluster",
       "talks": "Talks to",
-      "talksN": "{n} other | {n} others",
+      "talksToo": "Can also talk to",
       "has": {
         "privileged": "{name} has full power over {home}",
         "socket": {
@@ -458,7 +459,6 @@
       "back": "Back",
       "copy": "Copy",
       "copied": "Copied",
-      "again": "Copy it again",
       "web": {
         "head": "Your website is open, and should be",
         "named": "{name} is open, and should be",
@@ -522,7 +522,11 @@
           "say": "The service {service} is public, so strangers can reach it.",
           "reached": "The service {service} is public, and strangers already reached it."
         }
-      }
+      },
+      "new": {
+        "say": "Nobody used this port here before."
+      },
+      "purposeAll": "All {n} are on purpose"
     },
     "plain": {
       "fine": "All fine",

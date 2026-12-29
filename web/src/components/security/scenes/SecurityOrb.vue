@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { CardSize } from '@/composables/useCardSize';
+import type { CardSize, SceneShape } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
 import { shortened } from '@/lib/securityReach';
 import { FLIGHT_S, STANDS_OPEN, type Door, type OrbScene } from '@/lib/securityScenes';
@@ -22,11 +22,13 @@ const props = defineProps<{
   breached: boolean;
   motion: Motion;
   size: CardSize;
-  tight: boolean;
+  shape: SceneShape;
 }>();
 const emit = defineEmits<{ pick: [door: Door] }>();
 
 const canvas = ref<HTMLCanvasElement | null>(null);
+/** The labels stand below the sphere, not around it. */
+const below = computed(() => props.size === 'narrow' || props.shape !== 'wide');
 
 // The skin: 760 points on a sphere by the golden angle. The six holes and their labels have
 // fixed places, so the wall reads the same every time.
@@ -138,7 +140,7 @@ function draw() {
   g.clearRect(0, 0, w, h);
   g.lineCap = 'round';
   const still = props.motion === 'off';
-  const R = Math.min(w * (props.tight ? 0.36 : 0.26), h * 0.41);
+  const R = Math.min(w * (below.value ? 0.36 : 0.26), h * 0.41);
   const cx = w / 2;
   const cy = h * 0.49;
   const yaw = still ? 0 : Math.sin(clock * 0.24) * 0.13;
@@ -267,7 +269,7 @@ function draw() {
     g.strokeStyle = css(col, ring ? 0.75 : 1);
     g.stroke();
     g.setLineDash([]);
-    if (props.tight) return;
+    if (below.value) return;
     const [side, top] = SEAT[i]!;
     g.lineWidth = 1.5;
     g.strokeStyle = p.line;
@@ -327,7 +329,7 @@ onMounted(() => {
   sizes.observe(canvas.value!);
 });
 watch(() => props.motion, start);
-watch(() => [props.scene, props.breached, props.tight], again, { flush: 'post' });
+watch(() => [props.scene, props.breached, below.value], again, { flush: 'post' });
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf);
   themes?.disconnect();
@@ -336,7 +338,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="scene" :data-size="size" :data-tight="tight || undefined" data-testid="scene-orb">
+  <div
+    class="scene"
+    :data-size="size"
+    :data-shape="below ? shape : undefined"
+    :data-below="below || undefined"
+    data-testid="scene-orb"
+  >
     <div class="top">
       <h2 class="shead"><slot name="head" /></h2>
       <span class="note" data-testid="orb-lights">{{ lights }}</span>
@@ -350,7 +358,7 @@ onBeforeUnmount(() => {
           type="button"
           class="seat"
           :class="d.side"
-          :style="{ top: tight ? undefined : d.top }"
+          :style="{ top: below ? undefined : d.top }"
           :aria-label="d.door.label"
           :data-kind="d.door.kind"
           :data-ink="d.ink"
@@ -362,7 +370,11 @@ onBeforeUnmount(() => {
           <span class="words">
             <b class="name" :title="d.door.name">
               <span>{{ shortened(d.door.name, 24) }}</span
-              >{{ ' ' }}<span class="port">{{ d.door.port }}</span>
+              >{{ ' '
+              }}<span class="port"
+                >{{ d.door.port
+                }}<template v-if="d.door.at"> · {{ shortened(d.door.at, 14) }}</template></span
+              >
             </b>
             <span class="say">{{ d.door.came }}</span>
           </span>
@@ -403,8 +415,10 @@ onBeforeUnmount(() => {
   --ink: var(--page-muted);
   --pip: var(--page-neutral);
 }
-.seat:hover {
-  background: var(--page-raised);
+@media (hover: hover) {
+  .seat:hover {
+    background: var(--page-raised);
+  }
 }
 .seat:focus-visible {
   outline: 3px solid var(--page-text);
@@ -474,15 +488,15 @@ onBeforeUnmount(() => {
 .scene[data-size='middle'] .seat.r {
   right: 0;
 }
-.scene[data-tight] .orbcv {
+.scene[data-below] .orbcv {
   height: 360px;
 }
-.scene[data-tight] .seats {
+.scene[data-below] .seats {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-.scene[data-tight] .seat {
+.scene[data-below] .seat {
   position: static;
   justify-content: flex-start;
   gap: 10px;
@@ -492,7 +506,27 @@ onBeforeUnmount(() => {
   background: var(--page-raised);
   text-align: left;
 }
-.scene[data-tight] .pip {
+.scene[data-below] .pip {
   display: block;
+}
+/* Beside the side box on a tablet: the sphere alone, and the labels below both. */
+.scene[data-shape='mid'],
+.scene[data-shape='mid'] .orbbox {
+  display: contents;
+}
+.scene[data-shape='mid'] .top {
+  grid-area: 1 / 1;
+  padding: 8px 6px 0;
+}
+.scene[data-shape='mid'] .orbcv {
+  grid-area: 2 / 1;
+  align-self: center;
+}
+.scene[data-shape='mid'] .seats {
+  grid-area: 3 / 1 / auto / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.scene[data-shape='mid'] .rest {
+  grid-area: 4 / 1 / auto / -1;
 }
 </style>

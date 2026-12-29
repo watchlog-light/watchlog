@@ -7,7 +7,7 @@ import type {
   SecurityIncident,
   SecurityTries,
   SecurityVisits,
-  ServerList,
+  DockerContainerList,
   ServiceMap,
 } from '@watchlog/api-types';
 import {
@@ -34,6 +34,7 @@ import SecurityOurs from '@/components/security/SecurityOurs.vue';
 import SecurityPast from '@/components/security/SecurityPast.vue';
 import SecurityRow from '@/components/security/SecurityRow.vue';
 import SecurityAttack from '@/components/security/attack/SecurityAttack.vue';
+import WholeWords from '@/components/security/WholeWords.vue';
 import SecurityTabs, { type TabItem } from '@/components/security/scenes/SecurityTabs.vue';
 import { TAB_ICON } from '@/components/security/scenes/areaIcons';
 import EmptyState from '@/components/ui/EmptyState.vue';
@@ -119,7 +120,7 @@ const ScenePlain = defineAsyncComponent(
 const { t } = useI18n();
 const clusters = useClustersStore();
 const root = ref<HTMLElement | null>(null);
-const { size, tight } = useCardSize(root);
+const { size, shape } = useCardSize(root);
 
 const page = useLoader(async () => {
   let cluster = await clusters.ensure();
@@ -333,7 +334,7 @@ const openMark = ref<string | null>(null);
 const openHour = ref<number | null>(null);
 const wall = computed(() =>
   wallOf(s.value, tries.value?.hours ?? new Array<number | null>(24).fill(null), now.value, {
-    tall: tight.value,
+    shape: shape.value,
     total: tries.value?.total,
   }),
 );
@@ -368,16 +369,21 @@ async function loadRuns() {
   if (!c || !a) return;
   const { id } = c;
   runsAt = Date.now();
-  // A server nobody could look at still runs its containers; the inventory names them.
+  // The inventory has their images, and names those of a server nobody could look at.
   const more =
     a.side === 'servers' &&
     (a.machines.some((m) => m.blind) ||
       a.checks.some((x) => x.area === 'containers' && x.blind?.length));
   try {
-    const [containers, pods, servers, map] = await Promise.all([
+    const [containers, pods, docker, map] = await Promise.all([
       api<SecurityContainers>(`/security/containers?cluster=${id}`),
       a.side === 'kubernetes' ? api<KubePodList>(`/clusters/${id}/pods`) : null,
-      more ? api<ServerList>(`/clusters/${id}/servers?workloads=1`) : null,
+      a.side === 'servers'
+        ? api<DockerContainerList>(`/clusters/${id}/docker/containers?range=300`).catch((e) => {
+            if (more) throw e;
+            return null;
+          })
+        : null,
       // The picture stands without it: then it has no lines.
       api<ServiceMap>(`/clusters/${id}/service-map`).catch(() => null),
     ]);
@@ -386,11 +392,16 @@ async function loadRuns() {
     runs.value = {
       looked: containers,
       ...(pods ? { pods: pods.pods } : {}),
-      ...(servers
+      ...(docker
         ? {
-            containers: (servers.workloads ?? [])
-              .filter((w) => w.source === 'container')
-              .map((w) => ({ server: w.server, name: w.name })),
+            containers: docker.containers
+              .filter((x) => x.state === 'running')
+              .map((x) => ({
+                server: x.host,
+                name: x.name,
+                image: x.image,
+                ...(x.composeService ? { service: x.composeService } : {}),
+              })),
           }
         : {}),
       map,
@@ -812,7 +823,7 @@ onBeforeUnmount(() => clearInterval(ticking));
           />
           <div class="its">
             <h2 ref="headlineAt" tabindex="-1" class="title" data-testid="security-headline">
-              {{ top.title }}
+              <WholeWords :text="top.title" :most="12" />
             </h2>
             <p class="line" data-testid="security-line">{{ top.line }}</p>
           </div>
@@ -837,7 +848,7 @@ onBeforeUnmount(() => clearInterval(ticking));
         </div>
 
         <template v-if="looked">
-          <SecurityTabs :tabs="tabs" :open="tab" :size="size" :tight="tight" @pick="pickTab" />
+          <SecurityTabs :tabs="tabs" :open="tab" :size="size" :shape="shape" @pick="pickTab" />
           <div
             id="sec-panel"
             role="tabpanel"
@@ -846,7 +857,12 @@ onBeforeUnmount(() => clearInterval(ticking));
             class="outline-none"
             data-testid="security-panel"
           >
-            <div v-if="drawn" class="stage" data-testid="security-stage">
+            <div
+              v-if="drawn"
+              class="stage"
+              :data-orb="drawn === 'now' && shape === 'mid' ? shape : undefined"
+              data-testid="security-stage"
+            >
               <SecurityOrb
                 v-if="drawn === 'now'"
                 :scene="orb!"
@@ -855,7 +871,7 @@ onBeforeUnmount(() => clearInterval(ticking));
                 :breached="!!stranger"
                 :motion="motion"
                 :size="size"
-                :tight="tight || size === 'narrow'"
+                :shape="shape"
                 @pick="pickDoor"
               >
                 <template #head>{{
@@ -869,7 +885,7 @@ onBeforeUnmount(() => clearInterval(ticking));
                 :all="allDoors"
                 :motion="motion"
                 :size="size"
-                :tight="tight"
+                :shape="shape"
                 @pick="pickDoor"
                 @more="allDoors = !allDoors"
               >
@@ -884,11 +900,11 @@ onBeforeUnmount(() => clearInterval(ticking));
                 :rose="rose"
                 :motion="motion"
                 :size="size"
-                :tight="tight"
+                :shape="shape"
                 @mark="pickMark"
                 @hour="openHour = $event"
               >
-                <template #head>{{ wallHead(s, wall, tries) }}</template>
+                <template #head>{{ wallHead(s, wall, tries, marks) }}</template>
               </SceneLogins>
               <SceneReach
                 v-else-if="activeCell"
@@ -898,7 +914,7 @@ onBeforeUnmount(() => clearInterval(ticking));
                 :open="activeCell"
                 :motion="motion"
                 :size="size"
-                :tight="tight"
+                :shape="shape"
                 @pick="pickCell"
               />
               <SceneSide
@@ -1179,6 +1195,15 @@ onBeforeUnmount(() => clearInterval(ticking));
   flex-wrap: nowrap;
   gap: 14px;
   padding: 16px;
+}
+/* A tablet: the sphere beside its box, and the ports' labels below both. */
+[data-size='middle'] .stage[data-orb] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 8px 14px;
+}
+.stage[data-orb] > aside {
+  grid-area: 1 / 2 / 3 / 3;
 }
 [data-size='narrow'] .head {
   gap: 14px 16px;

@@ -233,8 +233,10 @@ export function headline(s: Speaker, a: SecurityAnswer, rows: Row[], told: Told 
     return { title, line, note: '', mood: 'warn' };
   }
   const blind = hunting.filter((c) => c.blind?.length);
-  const names = [...new Set(blind.flatMap((c) => c.blind!.flatMap((b) => b.nodes)))].sort();
-  const areas = AREAS.filter((x) => blind.some((c) => c.area === x));
+  // The same as the tabs say, not only where a break-in would show.
+  const unseen = blind.length ? a.checks.filter((c) => c.blind?.length) : [];
+  const names = [...new Set(unseen.flatMap((c) => c.blind!.flatMap((b) => b.nodes)))].sort();
+  const areas = AREAS.filter((x) => unseen.some((c) => c.area === x));
   const how = { partly: 'quietPartly', learning: 'quietLearning', nobody: 'quiet' }[quiet];
   // "One login to check", as the scene says it, when that is all there is to answer.
   const [odd] = rows.filter((r) => r.level === 'odd');
@@ -317,14 +319,15 @@ export function tilesOf(
     if (signs || fix || odd) {
       const say = [
         ...(signs ? [s.page('checks.signs', { n: signs })] : []),
-        ...(fix ? [s.page('checks.fix', { n: fix })] : []),
         ...(odd ? [s.page('checks.odd', { n: odd })] : []),
+        ...(fix ? [s.page('checks.fix', { n: fix })] : []),
       ].join(', ');
       if (signs) return tile('signs', 'bad', signs, say);
       if (area === 'logins' && notYours)
         return tile('notYours', 'bad', 1, `${s.page('checks.notYours')}, ${say}`);
       if (area === 'ports' && doors) return tile('close', 'warn', doors, say);
-      return fix ? tile('fix', 'warn', fix, say) : tile('odd', 'warn', odd, say);
+      // As in the headline: what may be the break-in itself comes before what to fix.
+      return odd ? tile('odd', 'warn', odd, say) : tile('fix', 'warn', fix, say);
     }
     if (still.has(area)) return tile('stopped', 'ok');
     if (its.every((c) => sawNothing(c, a))) return tile('blind', 'calm');

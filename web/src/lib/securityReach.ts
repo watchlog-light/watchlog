@@ -6,6 +6,7 @@
 // hexagon can stand for stays a row below. Pure functions, as in securityScenes.ts.
 import type { KubePod, SecurityAnswer, SecurityContainers, ServiceMap } from '@watchlog/api-types';
 import type { SecurityFinding } from '@watchlog/security-words';
+import type { SceneShape } from '@/composables/useCardSize';
 import type { Row, Speaker } from './security';
 import { only, type Fact, type SceneDetail } from './securityScenes';
 
@@ -17,8 +18,8 @@ export interface Runs {
   looked: SecurityContainers;
   /** Kubernetes: the pods, with their nodes. */
   pods?: KubePod[];
-  /** Servers: the containers of the servers nobody could look at. */
-  containers?: { server: string; name: string }[];
+  /** Servers: every running container, with its image and its service in a Compose file. */
+  containers?: { server: string; name: string; image?: string; service?: string }[];
   /** null: there is no map here. */
   map: ServiceMap | null;
 }
@@ -45,6 +46,9 @@ export interface Cell {
   namespace?: string;
   /** What the findings and the map call it: one for every pod of a workload. */
   key: string;
+  /** Servers: what it was started from. */
+  image?: string;
+  service?: string;
   powers: Power[];
   reach: Reach;
   skipped?: Skipped;
@@ -137,6 +141,9 @@ export function reachOf(
     if (POWER[f.code]) for (const k of keysOf(f)) about.set(k, [...(about.get(k) ?? []), f]);
   }
   const kubernetes = a.side === 'kubernetes';
+  const made = new Map((containers ?? []).map((c) => [`${c.server}/${c.name}`, c]));
+  /** Whether the checks looked at a server's containers: then they named every one. */
+  const looksAt = (node: string) => machines.has(node) && !machines.get(node)!.blind;
   const running: Omit<Cell, 'powers' | 'reach' | 'skipped' | 'findings'>[] = kubernetes
     ? (pods ?? [])
         .filter((p) => p.node && !DONE.has(p.phase ?? ''))
@@ -155,10 +162,21 @@ export function reachOf(
     : [
         ...looked.items.map((i) => ({ server: i.node!, name: i.name })),
         // What runs on a server nobody could look at is still there.
-        ...(containers ?? []).filter((c) => !items.has(`${c.server}/${c.name}`)),
+        ...(containers ?? []).filter(
+          (c) => !items.has(`${c.server}/${c.name}`) && !looksAt(c.server),
+        ),
       ].map(({ server, name }) => {
         const key = `${server}/${name}`;
-        return { id: key, home: server, name, pod: name, key };
+        const { image, service } = made.get(key) ?? {};
+        return {
+          id: key,
+          home: server,
+          name,
+          pod: name,
+          key,
+          ...(image ? { image } : {}),
+          ...(service ? { service } : {}),
+        };
       });
   const cells = running.map((r): Cell => {
     const i = items.get(r.key);
@@ -206,13 +224,17 @@ export function reachOf(
   for (const c of cells) homes.set(c.home, [...(homes.get(c.home) ?? []), c]);
   const risky = new Map<string, Cell>();
   for (const c of cells) if ((risk(c) || c.lost) && !risky.has(c.key)) risky.set(c.key, c);
+  // Each stays where it was until the tab is left, as a door does; somebody inside comes first.
+  const order = [...had];
+  const place = (c: Cell) =>
+    c.reach === 'theirs' ? -1 : had.has(c.key) ? order.indexOf(c.key) : order.length;
   const known = new Map(cells.map((c) => [c.key, c] as const));
   return {
     side: a.side,
     homes: [...homes]
       .map(([name, its]) => ({ name, cells: its }))
       .sort((x, y) => x.name.localeCompare(y.name, 'en', { numeric: true })),
-    risky: [...risky.values()],
+    risky: [...risky.values()].sort((x, y) => place(x) - place(y)),
     ordinary:
       cells.find((c) => c.reach === 'one' && !risk(c) && !c.lost) ??
       cells.find((c) => c.reach === 'unknown' && !risk(c)) ??
@@ -255,9 +277,9 @@ export function standsFor(scene: ReachScene, row: Row): boolean {
   return row.findings.every((f) => {
     if (!POWER[f.code]) return false;
     const keys = keysOf(f);
+    // A finding about very many names only some of them.
     const of = Number((f.facts as { n?: number }).n ?? keys.length);
-    // One finding about several is told in one place, with a word for all of them.
-    return of === 1 && keys.length === 1 && drawn.has(keys[0]!);
+    return !!keys.length && of <= keys.length && keys.every((k) => drawn.has(k));
   });
 }
 
@@ -283,6 +305,8 @@ export interface PlacedHome {
   more: { n: number; x: number; y: number } | null;
 }
 export interface ReachPicture {
+  /** Where the picture begins: a small one leaves out the empty sides. */
+  left: number;
   width: number;
   height: number;
   homes: PlacedHome[];
@@ -340,7 +364,7 @@ const spotsIn = (rings: number) => 1 + 3 * rings * (rings + 1);
 
 /** Machines drawn at once, the risky ones first (the rest are counted in words). */
 export const MOST_HOMES = 7;
-const MOST_TALL = 5;
+const MOST_SMALL = 5;
 
 interface Layout {
   r: number;
@@ -395,8 +419,13 @@ export function shortened(name: string, most: number): string {
   return `${name.slice(0, most - 1 - end)}…${name.slice(name.length - end)}`;
 }
 
-export function pictureOf(scene: ReachScene, tall: boolean): ReachPicture {
-  const most = tall ? MOST_TALL : MOST_HOMES;
+/** How many letters stand in the top of a hexagon before they touch its sides. */
+const lettersIn = (r: number) =>
+  Math.floor(r < 120 ? (r * 1.1) / 7.6 : (2 * (r * 0.32 - 11) * 1.732 - 6) / 7.2);
+
+export function pictureOf(scene: ReachScene, shape: SceneShape): ReachPicture {
+  const tall = shape === 'tall';
+  const most = shape === 'wide' ? MOST_HOMES : MOST_SMALL;
   let homes = scene.homes;
   if (homes.length > most) {
     const drawn = new Set(
@@ -423,8 +452,13 @@ export function pictureOf(scene: ReachScene, tall: boolean): ReachPicture {
   while (rings < 5 && spotsIn(rings) < need && pitchFor(rings + 1) >= least) rings++;
   const room = spotsIn(rings);
   const pitch = rings === 2 && homes.length > 3 ? r * 0.3 : pitchFor(rings);
+  const full = tall ? 360 : 800;
+  // As large as on a wide card, or as large as they fit.
+  const reach = Math.max(...at.map(([x]) => Math.abs(x - full / 2))) + r * 0.866 + 6;
+  const width = shape === 'mid' ? Math.min(full, Math.max(600, 2 * reach)) : full;
   return {
-    width: tall ? 360 : 800,
+    left: (full - width) / 2,
+    width,
     height,
     rest: scene.homes.filter((h) => !homes.includes(h)),
     homes: homes.map((home, i) => {
@@ -443,7 +477,7 @@ export function pictureOf(scene: ReachScene, tall: boolean): ReachPicture {
       });
       return {
         home,
-        name: shortened(home.name, Math.floor((r * 1.1) / 7.6)),
+        name: shortened(home.name, lettersIn(r)),
         ring: hexagon(x, y, r),
         x,
         y,
@@ -494,6 +528,9 @@ export function reachHead(s: Speaker, scene: ReachScene, cell: Cell): string {
   }
 }
 
+/** "backup:2.4": an image without its registry and its digest. */
+const imageName = (image: string) => image.replace(/@sha256:.*$/, '').replace(/^.*\//, '');
+
 /** The side box for the pressed one: what it may do, and how to take that away. */
 export function reachDetail(
   s: Speaker,
@@ -509,29 +546,31 @@ export function reachDetail(
   const home = scene.homes.find((h) => h.name === cell.home);
   const n = cell.reach === 'machine' ? (home?.cells.length ?? 1) : 1;
   const others = [...(scene.talks.get(cell.key) ?? [])];
+  const kinds = scene.side === 'kubernetes' ? 'pods' : 'containers';
   const nameOf = (key: string) => key.slice(key.lastIndexOf('/') + 1);
   const where: Fact[] = [
     { k: side('runsOn'), x: cell.home },
     ...(cell.namespace ? [{ k: side('namespace'), x: cell.namespace }] : []),
+    ...(cell.image ? [{ k: side('image'), x: imageName(cell.image) }] : []),
   ];
   const talks: Fact[] =
     others.length && cell.reach !== 'cluster'
       ? [
           {
-            k: page('talks'),
+            // What it reaches on top of what it would control.
+            k: page(cell.powers.length ? 'talksToo' : 'talks'),
             x:
-              others.length < 3
-                ? others.map(nameOf).join(', ')
-                : page('talksN', { n: others.length }),
+              others.length === 1
+                ? nameOf(others[0]!)
+                : side(kinds, {
+                    n: [...scene.cells.values()].filter((c) => others.includes(c.key)).length,
+                  }),
           },
         ]
       : [];
   const controls: Fact = {
     k: page('controls'),
-    x:
-      cell.reach === 'cluster'
-        ? page('everything')
-        : side(scene.side === 'kubernetes' ? 'pods' : 'containers', { n }),
+    x: cell.reach === 'cluster' ? page('everything') : side(kinds, { n }),
   };
   const id = `${cell.id} ${cell.reach}`;
   if (cell.reach === 'theirs') {
@@ -553,6 +592,7 @@ export function reachDetail(
       ...f,
       facts: {
         ...f.facts,
+        ...(cell.service ? { service: cell.service } : {}),
         ...(Array.isArray(f.facts.workloads)
           ? {
               n: 1,
@@ -578,8 +618,8 @@ export function reachDetail(
         ...talks,
       ],
       ...(row ? { row, ask: side('howTake') } : {}),
-      // "It's on purpose" is said of the whole finding, so only where it is about this one alone.
-      ...(row && Number(f!.facts.n ?? 1) > 1 ? { shared: true } : {}),
+      // "It's on purpose" is said of the whole finding, so of all it is about.
+      ...(row && Number(f!.facts.n ?? 1) > 1 ? { shared: Number(f!.facts.n) } : {}),
     };
   }
   if (cell.reach === 'skipped')
@@ -592,7 +632,13 @@ export function reachDetail(
   if (cell.reach === 'unknown')
     return { id, head: page('couldnt'), say: page('couldntSay'), rows: [...where, ...talks] };
   if (cell.lost)
-    return { id, head: page('lost'), say: page('lostSay'), rows: [...where, controls], good: true };
+    return {
+      id,
+      head: page('lost'),
+      say: page('lostSay'),
+      rows: [...where, controls, ...talks],
+      good: true,
+    };
   // What a pod's service account may do is reported by nobody, so a pod is never called harmless.
   return scene.side === 'kubernetes'
     ? { id, head: page('noExtra'), say: page('noExtraSay'), rows: [...where, ...talks] }
