@@ -958,3 +958,35 @@ func BenchmarkLook(b *testing.B) {
 		m.Look()
 	}
 }
+
+// BenchmarkSecretFiles is what looking for the files with passwords and keys costs once a minute, on
+// a machine with 100 people.
+func BenchmarkSecretFiles(b *testing.B) {
+	root := b.TempDir()
+	put := func(file, content string) {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(file)), 0o750); err != nil {
+			b.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, file), []byte(content), 0o600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	passwd := ""
+	for i := range 100 {
+		home := fmt.Sprintf("home/p%d", i)
+		passwd += fmt.Sprintf("p%d:x:%d:%d::/%s:/bin/bash\n", i, 1000+i, 1000+i, home)
+		for _, f := range []string{"id_ed25519", "id_ed25519.pub", "known_hosts", "authorized_keys", "config"} {
+			put(filepath.Join(home, ".ssh", f), "")
+		}
+		put(filepath.Join(home, ".docker/config.json"), "")
+	}
+	put("etc/passwd", passwd)
+	put("etc/shadow", "")
+	w := &Watch{Root: root, Proc: filepath.Join(root, "proc")}
+	b.ReportAllocs()
+	for b.Loop() {
+		if found, _ := w.secretFiles(); len(found) != 201 {
+			b.Fatalf("%d found", len(found))
+		}
+	}
+}
