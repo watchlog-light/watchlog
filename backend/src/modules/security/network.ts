@@ -51,9 +51,12 @@ function talks(j: Judge, code: SecurityCode, t: Talker, usual: boolean, more: Se
   const who = [t.kind, t.namespace ?? t.project, t.name].filter(Boolean).join(' ');
   const name = `${code} ${who} ${t.destination}`;
   if (!j.isNew('talks', name, usual)) return;
+  const key = `${t.node ? `${t.node} ` : ''}${who} ${t.destination}:${t.port}`;
+  // It begins with enough connections of its own, and goes on while Egress lists it.
+  if (t.few && !j.open(code, key)) return;
   j.found(
     code,
-    `${t.node ? `${t.node} ` : ''}${who} ${t.destination}:${t.port}`,
+    key,
     {
       ...(t.node ? { node: t.node } : {}),
       kind: t.kind,

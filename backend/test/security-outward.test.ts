@@ -156,12 +156,14 @@ describe('what Egress knows', () => {
       { node: 'web-1', ...to },
       {
         connections: 90,
+        threshold: 4,
         members: [
           {
             labels: { node: 'web-1', workload_kind: 'Service', workload: 'app.service' },
             connections: 60,
           },
           { labels: { compose_project: 'shop', compose_service: 'api' }, connections: 30 },
+          { labels: { compose_project: 'shop', compose_service: 'mailer' }, connections: 2 },
         ],
       },
     );
@@ -178,7 +180,9 @@ describe('what Egress knows', () => {
     expect(got.rawIp).toMatchObject([
       { node: 'web-1', kind: 'service', name: 'app.service', port: 4444, n: 60 },
       { kind: 'container', project: 'shop', name: 'api', port: 4444, n: 30 },
+      { kind: 'container', project: 'shop', name: 'mailer', port: 4444, n: 2, few: true },
     ]);
+    expect(got.rawIp).not.toContainEqual(expect.objectContaining({ name: 'api', few: true }));
     expect(got.uploads).toMatchObject([
       { node: 'web-1', kind: 'container', name: 'backup', destination: 'files.example', n: 900 },
     ]);

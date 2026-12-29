@@ -110,6 +110,8 @@ export interface Talker {
   since: Date;
   /** Connections in ten minutes, or bytes in an hour. */
   n?: number;
+  /** Too few for the rule on its own: Egress lists it beside another one that has enough. */
+  few?: boolean;
   /** When it was made itself, if that was in the last day. */
   made?: Date;
 }

@@ -61,6 +61,23 @@ describe('what goes out', () => {
     expect(upload!.facts).toMatchObject({ bytes: 7e8 });
   });
 
+  it('nobody for two connections of its own, beside one that makes many', () => {
+    const outward = (n: number, few: boolean) => ({
+      ...none,
+      rawIp: [talker({ n: 60 }), talker({ name: 'mailer.service', n, ...(few ? { few } : {}) })],
+    });
+    const look = servers({}, { outward: outward(2, true) });
+    expect(said(look)).toEqual(['raw_ip odd web-1 service app.service 198.51.100.0/24:4444']);
+    // Once it had enough it stays, as long as Egress lists it.
+    const both = [
+      'raw_ip odd web-1 service app.service 198.51.100.0/24:4444',
+      'raw_ip odd web-1 service mailer.service 198.51.100.0/24:4444',
+    ];
+    const enough = { ...aMinuteLater(look), outward: outward(7, false) };
+    expect(said(enough)).toEqual(both);
+    expect(said({ ...aMinuteLater(enough), outward: outward(2, true) })).toEqual(both);
+  });
+
   it('nothing that it always did', () => {
     const outward = { ...none, rawIp: [talker()], databases: [talker({ name: 'mysql.service' })] };
     // A fleet that is learning, and one new server in an old fleet.

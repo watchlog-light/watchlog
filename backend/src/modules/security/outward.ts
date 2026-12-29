@@ -45,6 +45,7 @@ interface AlertRow {
   labels: Record<string, string>;
   details: {
     connections?: number;
+    threshold?: number;
     sentBytes?: number;
     members?: { labels: Record<string, string>; connections: number }[];
   };
@@ -93,6 +94,7 @@ export async function outwardOf(
           const { destination, port } = a.labels;
           if (!who || !destination) return [];
           const count = n(a, m.connections);
+          const few = (m.connections ?? Infinity) <= (a.details.threshold ?? 0);
           return [
             {
               ...who,
@@ -100,6 +102,7 @@ export async function outwardOf(
               port: Number(port) || 0,
               since: a.started_at,
               ...(count === undefined ? {} : { n: count }),
+              ...(few ? { few } : {}),
             },
           ];
         }),

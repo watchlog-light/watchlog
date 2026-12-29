@@ -9221,7 +9221,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - Both come from the backend (`GET /ingest/v1/security-list?kind=network`), dated; Cloud builds Tor's anew each day, a self-hosted WatchLog gets them with each
     release and says "couldn't look: update WatchLog" when Tor's is too old. What is compared with them stays on the machine.
   - **A bare address, a large upload:** these are Egress's two alerts, shown beside the rest while they are firing. Nothing is measured twice, no second
-    message is sent, and with Egress's rule off the check says so.
+    message is sent, and with Egress's rule off the check says so. One alert covers a whole server or namespace (ADR-266); here an app is named only once it
+    alone makes more connections than the rule allows, not for one or two of its own beside another's many.
   - **A database that calls the internet:** from Egress's inventory, for what is known to be a database by its image or its package's name. New is what it
     first called after the learning and after its own first day; its first call ever counts.
   - **Attacking others:** counted in the kernel for each program: 60 different public addresses in a minute on one of 26 ports that attackers try (22, 23,
