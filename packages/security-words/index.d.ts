@@ -157,6 +157,12 @@ export declare function stepsOf(
   finding: { code: string; level?: string; facts: SecurityFacts },
   side: SecuritySide,
 ): { text: Phrase; cmd?: string; where?: string }[];
+/** The first step about a login that wasn't theirs: its sessions end and it can't come back. */
+export declare function lockOut(facts: SecurityFacts): {
+  text: Phrase;
+  cmd?: string;
+  where?: string;
+};
 /** "a", "a and b", "a, b and c", "a, b and 4 more". */
 export declare function listOf(names: string[]): string | Phrase;
 /** What a check is called in a list. */

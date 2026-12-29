@@ -11,6 +11,7 @@ import {
   checkName,
   checksOf,
   isPlain,
+  lockOut,
   rowsOf,
   sayLine,
   sayPhrase,
@@ -140,6 +141,18 @@ it('a program whose file is gone is looked for by its process, not its file', ()
   expect(first({ path: '/tmp/.x', gone: undefined }).cmd).toBe(
     "sudo ls -l --time-style=full-iso '/tmp/.x'",
   );
+});
+
+it('locks out only a plain account, and never root', () => {
+  const locked = (user: string, more: Record<string, unknown> = {}) =>
+    lockOut({ user, node: 'web-1', ...more });
+  expect(locked('deploy').cmd).toBe("sudo usermod -e 1 'deploy' && sudo pkill -KILL -u 'deploy'");
+  for (const user of ['root', ...BAD])
+    for (const way of ['password', 'key', undefined]) {
+      const { cmd, text } = locked(user, { way, key: 'SHA256:abc' });
+      expect(cmd ?? '', user).not.toMatch(/usermod|pkill/);
+      expect(render(text.key, text.values ?? {}).length).toBeGreaterThan(10);
+    }
 });
 
 it('every check belongs to an area, and no template is left without a use of its section', () => {

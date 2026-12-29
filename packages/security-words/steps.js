@@ -842,6 +842,22 @@ export const ACTS = {
   },
 };
 
+/**
+ * The first thing about a login that somebody says wasn't theirs (ADR-360): the account's sessions
+ * end and it can't log in again. Not for root, whom nobody should lock out like this: then the way
+ * it came in is what goes.
+ */
+export function lockOut(f) {
+  const name = f.user === 'root' ? null : quoted(f.user);
+  return name
+    ? step(
+        'login_lock',
+        { user: f.user },
+        `sudo usermod -e 1 ${name} && sudo pkill -KILL -u ${name}`,
+      )
+    : wayOut(f);
+}
+
 /** The steps of one finding (its `code`, `facts` and `level`) on a side. */
 export function stepsOf(finding, side) {
   return FIXES[finding.code]?.(finding.facts, side, finding.level) ?? [];

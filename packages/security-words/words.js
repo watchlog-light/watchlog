@@ -394,8 +394,6 @@ export const SECURITY_WORDS = {
   // A lane of the page: a port, what stands there and who came. By the finding's row
   // (rowsOf's `id`, with `_` for its `:`), else by the lane's own state.
   lane: {
-    at: '{name} {port}',
-    port: 'Port {port}',
     docker_api_open: 'takes orders from anyone',
     docker_api_open_used: 'somebody came in here',
     redis_open: 'no password',
@@ -409,29 +407,8 @@ export const SECURITY_WORDS = {
     ssh_root: 'root with a password',
     admin_page_open: 'faces the internet',
     kube_api_open: 'answers strangers',
-    service_db_public: 'should be closed',
+    service_db_public: 'faces the internet',
     port_new: 'new',
-    guessed: 'being guessed',
-    web: 'open on purpose',
-    key: 'only with a key',
-    login: 'needs a login',
-    open: 'open',
-    closed: 'closed',
-  },
-  // Whom a lane leads to, and who came.
-  target: {
-    all: 'All {machine}s',
-    both: 'Both {machine}s',
-    some: '{n} {machine}s',
-    more: '{name} and {n} more',
-    visitors: 'your visitors',
-    reached: 'visited from outside',
-    unseen: 'no stranger seen',
-    turned: 'all turned away',
-    local: 'only the {machine} itself',
-    private: 'only your own network',
-    shut: 'by the firewall',
-    limited: 'only some networks',
   },
   // Where a step is done.
   where: {
@@ -566,6 +543,8 @@ export const SECURITY_WORDS = {
     guess_ban:
       'Tools like fail2ban also shut out an address after a few wrong passwords. Keys are the better answer.',
     login_look: 'This shows the logins of {user} in the last 2 days.',
+    login_lock:
+      'This ends every session of {user} and stops it from logging in again, yours too. Be logged in as another user first.',
     password_new:
       "If it isn't yours, give {user} a new password now: somebody knows the old one. Then look what else is new here: keys, users, jobs, services.",
     key_stolen:
