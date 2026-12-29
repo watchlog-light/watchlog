@@ -317,6 +317,8 @@ for i in 1 2 3; do ip netns exec office timeout 5 bash -c 'exec 3<>/dev/tcp/192.
     twin: 'somebody looks at the machine’s own ports, and pings another one',
     twinRun: `ss -ltnp >/dev/null; ping -c 3 ${out(9)} >/dev/null; cp /bin/sleep /usr/local/bin/lab-portmap; ${start('lab-portmap', 'exec /usr/local/bin/lab-portmap 600')}`,
     quietAll: { path: '/usr/local/bin/lab-portmap' },
+    // What lies in /usr/local may be your own: the page has no command that ends it.
+    words: 'systemctl stop lab-scan',
     over: 'ended',
     answer: 'done',
     clean: `${noUnit('lab-scan', 'lab-portmap')}; ${gone('/usr/local/bin/masscan', '/usr/local/bin/lab-portmap')}`,
