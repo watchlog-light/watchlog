@@ -356,6 +356,7 @@
       },
       "skipped": "This one isn't ours to judge",
       "theirs": "They are already in this one",
+      "grey": "Grey: rights not known",
       "ordinary": {
         "servers": "An ordinary container",
         "kubernetes": "An ordinary pod"

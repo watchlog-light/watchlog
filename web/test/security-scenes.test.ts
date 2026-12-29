@@ -445,6 +445,14 @@ describe('the containers', () => {
     expect(standsFor(reach(several), rowOf(several))).toBe(false);
   });
 
+  it('a machine’s name stays inside its hexagon', () => {
+    const names = (x: Scene, shape: 'wide' | 'tall') =>
+      pictureOf(reach(x), shape).homes.map((h) => h.name);
+    expect(names(DRAWN_KUBE, 'tall')).toContain('control-plane');
+    for (const name of [...names(CROWDED, 'tall'), ...names(CROWDED, 'wide')])
+      expect(name.length).toBeLessThanOrEqual(16);
+  });
+
   it('a very long name keeps both its ends', () => {
     expect(shortened('web-1', 17)).toBe('web-1');
     const cut = shortened('customer-facing-production-services-worker-1', 17);

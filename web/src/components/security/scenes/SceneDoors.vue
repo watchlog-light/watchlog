@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import type { CardSize, SceneShape } from '@/composables/useCardSize';
 import type { Motion } from '@/composables/useMotion';
+import { shortened } from '@/lib/securityReach';
 import { sameDoor, STANDS_OPEN, type Door, type DoorKind } from '@/lib/securityScenes';
 
 // Open ports (SPEC §4.20, ADR-360): one door for each port, with a look of its own for each state,
@@ -62,7 +63,14 @@ const spill = (d: Door) =>
   !STANDS_OPEN.has(d.kind) ? 0 : d.kind === 'web' || d.kind === 'open' || d.turn > 40 ? 1 : 0.6;
 /** A few doors have room for longer names: each stands in a wider place, itself as wide as ever. */
 const roomy = computed(() =>
-  props.shape === 'tall' ? 1 : ([1, 1.6, 1.6, 1.6, 1.25, 1.1][shown.value.length] ?? 1),
+  props.shape === 'tall' ? 1 : ([1, 2, 2, 2, 1.5, 1.2][shown.value.length] ?? 1),
+);
+/** The machine that tells two "SSH" apart: beside the port, or below it where that is too long. */
+const letters = computed(() => (props.shape === 'mid' ? 8 : 12));
+const two = computed(() =>
+  shown.value.some(
+    (d) => d.at && (props.shape === 'mid' || `${d.port} · ${d.at}`.length > letters.value),
+  ),
 );
 const isOpen = (d: Door) => !!props.open && sameDoor(d, props.open) && d.kind === props.open.kind;
 const ring = (d: Door) =>
@@ -106,8 +114,11 @@ const walkers = (d: Door, i: number) =>
         @click="emit('pick', d)"
       >
         <b class="dname" :title="d.name">{{ d.name }}</b>
-        <span class="port" :title="d.at || undefined"
-          >{{ d.port }}<template v-if="d.at"> · {{ d.at }}</template></span
+        <span class="port" :data-two="two || undefined" :title="d.at || undefined"
+          >{{ d.port
+          }}<template v-if="d.at"
+            ><i v-if="!two"> · </i><i class="at">{{ shortened(d.at, letters) }}</i></template
+          ></span
         >
         <span
           aria-hidden="true"
@@ -186,6 +197,10 @@ const walkers = (d: Door, i: number) =>
   outline-offset: 6px;
   border-radius: 13px;
 }
+/* Its ring lies over the frames of its neighbours, however close they stand. */
+.door[aria-pressed='true'] {
+  z-index: 1;
+}
 .door[data-kind='web'] {
   --dot: var(--page-green);
 }
@@ -220,6 +235,18 @@ const walkers = (d: Door, i: number) =>
   line-height: 1.5;
   color: var(--page-muted);
   font-variant-numeric: tabular-nums;
+}
+.port i {
+  font-style: normal;
+}
+.port[data-two] {
+  min-height: 3em;
+}
+.port[data-two]::after {
+  content: none;
+}
+.port[data-two] .at {
+  display: block;
 }
 .room {
   position: relative;

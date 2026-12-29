@@ -72,6 +72,12 @@ const fill = (h: PlacedHome, p: PlacedCell) => {
   if (look === 'theirs') return FILL.theirs;
   return hit(h.home.name) ? 'var(--sc-cell-hit)' : FILL[look];
 };
+/** A pod is grey because nobody reads its service account's rights; a row can't say that. */
+const grey = computed(
+  () =>
+    props.scene.side === 'kubernetes' &&
+    placed.value.some((p) => lookOf(props.scene, p.cell) === 'unknown'),
+);
 const dotted = (c: Cell) => ['risk', 'theirs'].includes(lookOf(props.scene, c));
 
 /** To whom it really talks, each drawn once; with everything in reach a line adds nothing. */
@@ -149,7 +155,12 @@ const label = (c: Cell) =>
 
 <template>
   <div class="scene" :data-size="size" :data-shape="shape" data-testid="scene-reach">
-    <span class="lead">{{ $t('security.scene.containers.over') }}</span>
+    <div class="top">
+      <span class="lead">{{ $t('security.scene.containers.over') }}</span>
+      <span v-if="grey" class="note" data-testid="scene-grey">{{
+        $t('security.scene.containers.grey')
+      }}</span>
+    </div>
     <h2
       class="shead far"
       :data-ink="open.reach === 'theirs' ? 'red' : amber ? 'amber' : calm ? 'green' : undefined"
@@ -296,6 +307,9 @@ const label = (c: Cell) =>
 
 <style scoped src="./scene.css"></style>
 <style scoped>
+.top {
+  gap: 0 10px;
+}
 .lead {
   font-size: 15px;
   line-height: 1.5;

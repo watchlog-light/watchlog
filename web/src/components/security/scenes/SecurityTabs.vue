@@ -119,12 +119,10 @@ const label = (x: TabItem) =>
 .tabs[data-cut] {
   --from: var(--page-text);
   --to: var(--page-text);
-  mask-image: linear-gradient(
-    to right,
-    var(--from),
-    var(--page-text) 36px calc(100% - 36px),
-    var(--to)
-  );
+  /* What is cut fades out; the hairline under the tabs doesn't. */
+  mask:
+    linear-gradient(var(--page-text), var(--page-text)) bottom / 100% 1px no-repeat,
+    linear-gradient(to right, var(--from), var(--page-text) 36px calc(100% - 36px), var(--to));
 }
 .tabs[data-cut='left'],
 .tabs[data-cut='both'] {

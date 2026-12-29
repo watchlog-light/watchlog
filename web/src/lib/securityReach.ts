@@ -419,9 +419,14 @@ export function shortened(name: string, most: number): string {
   return `${name.slice(0, most - 1 - end)}…${name.slice(name.length - end)}`;
 }
 
-/** How many letters stand in the top of a hexagon before they touch its sides. */
-const lettersIn = (r: number) =>
-  Math.floor(r < 120 ? (r * 1.1) / 7.6 : (2 * (r * 0.32 - 11) * 1.732 - 6) / 7.2);
+/**
+ * A machine's name in the top of its hexagon, cut before it touches the sides. "control-plane" is
+ * the longest that stands there whole in a small one.
+ */
+const nameIn = (name: string, r: number) =>
+  name.length <= 'control-plane'.length
+    ? name
+    : shortened(name, Math.floor((2 * (r * 0.32 - 10) * 1.732 - 5) / 7.2));
 
 export function pictureOf(scene: ReachScene, shape: SceneShape): ReachPicture {
   const tall = shape === 'tall';
@@ -477,7 +482,7 @@ export function pictureOf(scene: ReachScene, shape: SceneShape): ReachPicture {
       });
       return {
         home,
-        name: shortened(home.name, lettersIn(r)),
+        name: nameIn(home.name, r),
         ring: hexagon(x, y, r),
         x,
         y,

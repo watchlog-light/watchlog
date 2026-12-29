@@ -138,7 +138,10 @@ const TEST: Partial<Record<Act, string>> = {
 /** A very long name is cut in its middle; the whole one is shown on hover. */
 const HEAD = 17;
 const ROW = 34;
-const cut = (text: string, most: number) => text.replace(/\S+/g, (word) => shortened(word, most));
+/** Up to `ROW` letters a name may take two lines; a longer one is cut so that it takes one. */
+const room = (label: string) => Math.max(8, 23 - label.length);
+const cut = (text: string, most: number, to = most) =>
+  text.replace(/\S+/g, (word) => (word.length > most ? shortened(word, to) : word));
 const whole = (text: string, most: number) => (cut(text, most) === text ? undefined : text);
 /** A word that fills the box by itself, such as a machine's full name, may break anywhere. */
 const LONG = /\S{16}/;
@@ -167,7 +170,9 @@ const other = computed(() =>
           data-testid="scene-side-row"
         >
           <span :class="['k', { whole: r.k.length < 13 }]">{{ r.k }}</span>
-          <b class="x" :title="whole(r.x, ROW)"><WholeWords :text="cut(r.x, ROW)" :most="19" /></b>
+          <b class="x" :title="whole(r.x, ROW)"
+            ><WholeWords :text="cut(r.x, ROW, room(r.k))" :most="room(r.k)"
+          /></b>
         </div>
       </template>
     </div>

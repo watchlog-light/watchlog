@@ -335,26 +335,26 @@ describe('where it couldn’t look', () => {
     expect(unseenOf(s, MIXED).map((u) => [u.title, u.line])).toEqual([
       ['We can’t look at old-1', 'Its agent is too old for this. Update the agent.'],
       [
-        'We couldn’t look for: Servers without a firewall',
-        'On web-1. An agent that runs in Docker can’t see the services of this Linux. Install the agent as a service instead of a container.',
+        'Not checked: Servers without a firewall',
+        'On web-1. An agent that runs in Docker can’t see what runs beside Docker. Install the agent as a service instead of a container.',
       ],
       // An agent of 1.32 looks at what it knows: only the newer checks are missing there.
       [
-        'We couldn’t look for: Password guessing, Logins after many wrong passwords and 30 more',
+        'Not checked: Password guessing, Logins after many wrong passwords and 30 more',
         'On old-2. Its agent is too old for this. Update the agent.',
       ],
     ]);
     expect(unseenOf(s, KUBE).map((u) => [u.title, u.line])).toEqual([
       [
-        'We couldn’t look for: Redis without a password',
+        'Not checked: Redis without a password',
         'We ask Redis through Applications in a cluster. Add Redis under Applications.',
       ],
       [
-        'We couldn’t look for: New SSH keys',
+        'Not checked: New SSH keys',
         'On both nodes. The agent can’t read every user’s files there. On a node it runs with few rights, and homes on another machine’s disk are left out. The rest is looked at.',
       ],
       [
-        'We couldn’t look for: Kernel holes attackers use',
+        'Not checked: Kernel holes attackers use',
         'On both nodes. The kernel belongs to the machine underneath, not to this one. Only the machine underneath can tell.',
       ],
     ]);
