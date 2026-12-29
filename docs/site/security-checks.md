@@ -27,6 +27,7 @@ At the top, one of these:
   on every machine shown, nothing was found there, and nothing waits for your answer.
 - **No sign of a break-in:** nothing was found, but the page can't say more yet. Beside it stands
   why: it is still learning, or it couldn't look somewhere.
+- **Nobody is inside now:** the same as "Nobody got in", but there was an attack in the last 30 days.
 - **[Someone is inside](#someone-is-inside),** and **They are locked out** once they are.
 
 And for each thing it found:
@@ -74,19 +75,23 @@ came in, what they run, whom it talks to, and what they left behind. In every ed
   traces later.
 - **A step gets its tick when the agent sees the change,** usually within two minutes. After five the page
   says that it doesn't see it yet. What an agent can't see, such as a password you changed somewhere
-  else, an Owner or Admin ticks by hand.
-- **They are locked out** means: nothing of theirs that we know of runs, and nothing that they left is in
-  place. It is a good moment to move to a new server, because somebody who was in can leave things
-  that nobody sees.
+  else or a firewall in front of the server, an Owner or Admin ticks by hand. What it still sees running
+  or in place can't be ticked.
+- **What may be yours** has **Yes, it's ours** on its step: a new key from the same hour, for example.
+- **They are locked out** means: nothing of theirs that we know of runs, nothing that they left is in
+  place, and the door they used is closed. It is a good moment to move to a new server, because somebody
+  who was in can leave things that nobody sees. When nobody knows how they came in, the page says
+  **Nothing of theirs is running** instead: they may come back the same way.
 - **It is over** when every step is done, when nothing of theirs was there for 24 hours, or when an
   Owner or Admin says **It was us**. That can be taken back, as every answer can.
-- **A server that stops sending while somebody is inside** is said at the top. It may be them.
+- **A server that stops sending while somebody is inside** is said at the top. It may be them. Nothing on it
+  counts as over because nobody can look; if it never comes back, its part ends after 8 days.
 
 One attack is shown at a time for a cluster or a fleet; what is found later joins it.
 
 **Replay** draws an attack again from its first minute, and lets you go back to any moment of it. That
 and the **past attacks** of the last 30 days are part of
-[Pro](https://watchlog.io/pricing). On WatchLog Cloud's free plan you see how many there were.
+[Pro](https://watchlog.io/pricing). Without it you see how many there were.
 
 ## Yes, it's ours
 
@@ -352,7 +357,11 @@ part of Linux, and sends nothing of it. What a program sends or receives isn't l
 What it can't see, for every check here:
 
 - **A program that does nothing out of place,** such as a stolen password used in your own app.
-- **What happened while the agent was off.** What still runs is found when it starts.
+- **What happened while the agent was off.** What still runs is found when it starts. What an agent that
+  started anew can't know any more, such as who started a program, stays on the page from before, for 7 days
+  at most.
+- **More at once than it can look at.** When a machine starts far more than usual in one moment, the kernel
+  lets some of it go. The page then says for ten minutes that it couldn't look everywhere.
 - **Some things on ARM machines with a Linux older than 6.4,** such as Debian 12: who reads
   password files, who empties logs, who steps out of a container and which names are looked up. The
   page says so for each check. On such a Kubernetes node programs are seen only as they start.
@@ -367,15 +376,19 @@ and compilers do this for a moment; intruders do it because they can write there
 
 **A sign of a break-in** when it also talks to the internet and one more thing speaks against it: its
 name or folder begins with a dot, it lies in `/dev/shm`, its file was deleted right after the start, a job,
-a new service or a web server's shell started it, or it talks to a mining pool or to Tor.
+a new service or a web server's shell started it, somebody did whose password had just been guessed, or it
+talks to a mining pool or to Tor.
 
 - **How sure:** that it runs there, very. A build server's tools and some installers look the same
-  without the second sign, so that is only something to check.
+  without the second sign, so that is only something to check. So is an installer that deletes itself, when
+  the account that runs it logged in from where it always does.
+- An AppImage's folder (`.mount_…`) and Rust's temporary ones (`.tmp…`) don't count as hidden.
 
 ### Programs whose file is gone
 
 A program runs, and its file was deleted within ten minutes of its start. Intruders do this so that
-nobody finds the file. **A sign of a break-in** when it was in a temporary folder.
+nobody finds the file. **A sign of a break-in** when it was in a temporary folder and nobody of yours started
+it in a login.
 
 - **How sure:** the kernel knows when a file was deleted, so an update, which replaces the files of
   programs that have run for long, isn't a finding.
@@ -425,8 +438,8 @@ package manager such as `apt` or `apk` installs there isn't shown. **A sign of a
 [server's shell](#shells-started-by-web-servers-databases-and-apps) started it and it talks to the
 internet.
 
-- After the agent starts anew, a program that somebody installed in a running container is shown once
-  more, as something to check.
+- **Can't see:** a program that somebody put among the container's own (`/usr/bin`) while no agent was
+  running there. It is taken for an installed one.
 
 ### Shells opened in containers
 
@@ -435,6 +448,8 @@ Usually it is a colleague. **A sign of a break-in** when an address on the inter
 [Docker port that takes orders from anyone](#docker-open-to-other-machines).
 
 - **Can't see:** on Kubernetes, who it was. Your cluster's audit log knows.
+- **If you deploy through such a port yourself,** from outside, WatchLog can't tell you from a stranger. Say
+  **It was us**: that holds for this server and the network you came from. Better, close the port.
 
 ### Scanning tools
 
@@ -455,7 +470,7 @@ don't either. It has to be hidden in three looks in a row.
 A program opened a file with passwords or keys, and it never did so before: `/etc/shadow`, a private SSH
 key, the keys of AWS, Google Cloud or Azure, a cluster's `kubeconfig`, or a pod's own token. Programs whose
 work it is, such as `sshd` or `kubectl`, are known, and so is what an administrator does in a login that
-isn't news.
+isn't news. A Kubernetes job that reads its own token isn't shown: it got it to use it.
 
 - **The agent never opens these files.** It knows them by their number and sees that they were opened,
   and by which program. What is in them is read by nobody here.
@@ -741,7 +756,8 @@ names, only codes that mean nothing elsewhere.
 **Of programs** it sends only those that are out of place, at most 60 for a machine: the path of the
 program's file (a home directory's name is left out: `/home/***/`), the container, service or login it runs
 in, since when, the names of the programs that started it, how much CPU it uses, and up to 10 addresses it
-talks to. For a mining pool it sends the list's own name of the pool. For a file with passwords or keys it
+talks to. And, to tell what is new from what is only seen again: since when the agent itself is watching, and
+when the machine and its containers started. For a mining pool it sends the list's own name of the pool. For a file with passwords or keys it
 sends which kind it was. It never sends a process number.
 
 **How long it is kept:** the addresses of guessers for one day. An account and the networks it uses

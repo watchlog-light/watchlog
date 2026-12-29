@@ -9168,19 +9168,31 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **What is sent** (report version 3): at most 60 programs for each machine, only those that are out of place, with the path without the home
     directory's name (ADR-345), the container, service or login, since when, and the addresses they talk to. A program that ended is told for
     a day more. Never a process number.
+  - **When more happens at once than it can pass on, it says so.** The kernel passes on 50 events a second of one kind for each container or service, and 300 in
+    all, so that one of them can't use up the others' share. It counts what it leaves out, and what may have missed something says "couldn't look"
+    with that reason for ten minutes.
+  - **What an agent that started again has forgotten isn't over.** Who started a program, what it did and which names it asked for are only in its memory.
+    The report says since when the agent watches and when the machine started: a finding from before stays, marked as not visible now, for 7 days at most,
+    unless the machine or the container started anew since.
+  - **A name is somebody else's text.** Control characters become `?` and what is longer than 253 letters is cut, by the agent and the backend alike. A name
+    that can't be stored costs only itself, never the report it stands in: otherwise a container's name could blind the page.
 - The 14 checks (13 on Kubernetes) and when each one is sure:
   - **A break-in by itself:** a program only in memory for a minute (except a container runtime's copy of itself); a miner, by two of three signs (it
     talks to a pool, a miner's name, a whole core since it began, ten minutes or more); one that calls itself one of the kernel's own threads; a shell tied to
     an address of the internet; a program that is hidden; a container that wasn't given the machine's power and steps out of its walls.
   - **To check, or a break-in with a second sign:** a program from a temporary folder that runs longer than a minute (a break-in when it talks to the
-    internet **and** is hidden by a dot, lies in `/dev/shm`, was deleted right after its start, comes from a job, a service or a server's shell, or talks to a
-    pool or Tor); one whose file was deleted within ten minutes of its start (an upgrade deletes files of programs that have run for long; a break-in
-    only from a temporary folder); one its container's image never had (a break-in only when a server's shell started it and it talks to the internet); a
-    shell opened in a container (a break-in when an address outside opened it through a port that takes orders from anyone).
+    internet **and** is hidden by a dot, lies in `/dev/shm`, was deleted right after its start, comes from a job, a service, a server's shell or a login whose
+    password had been guessed, or talks to a pool or Tor); one whose file was deleted within ten minutes of its start (an upgrade deletes files of programs that
+    have run for long; a break-in only from a temporary folder, and not when somebody of yours started it in a login); one its container's image never had (a
+    break-in only when a server's shell started it and it talks to the internet); a shell opened in a container (a break-in when an address outside opened it
+    through a port that takes orders from anyone).
+  - **Two folders with a dot hide nothing:** where an AppImage unpacks itself (`/tmp/.mount_…`) and Rust's temporary ones (`.tmp` and six letters). And who logged in
+    from where they always do may run an installer that deletes itself: that speaks against a program only from a new network, or without a login.
   - **What a package manager brought isn't a stranger:** the program's file has to have changed while one was at work in that container. That one ran there
     is not enough: nginx's image asks `apk` about a file at every start.
   - **Only ever to check:** a web server or database that starts a shell (not in its first two minutes: start scripts do), a scanning tool, somebody who reads passwords or keys, wiped logs. Each is
-    what some administrator does today. A login that is nobody's news excuses the last two, except when the login log itself is wiped.
+    what some administrator does today. A login that is nobody's news excuses the last two, except when the login log itself is wiped. A Job or CronJob that reads
+    its own access token isn't told: it got it to use it, and it has no door that somebody could come in by.
 - **What is normal is learned** for 7 days for each server and cluster, by what runs and what it does, not by path alone: numbers and random letters
   in a name don't make it new. A new workload's first day is learned too. Nothing that ran before the first look is a break-in by its file's
   place alone; what is a break-in by itself counts from the first look on.
@@ -9189,8 +9201,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   eBPF at all the process list is read once a minute, which is enough for five of the checks, and the others say so.
 - `process_hidden` has no Kubernetes form: there the agent sees its node's `/proc` through a mount, and comparing the two would accuse the mount.
 - Consequences: a small new kernel object (`guard.bpf.c`), tested on Linux 5.14, 6.1 and 6.8. No new right on servers or in the chart.
-- Known and in the docs: a program that somebody installs in a running container and that is still there when the agent starts anew is told once as
-  one its image never had. It is true, and a question.
+- Known and in the docs: a program that somebody put among a container's own (`/usr/bin`) while no agent was running there is taken for an installed one. Nobody
+  saw how it came, and the other answer would ask about every package after each update of the agent.
 
 ## ADR-356: Network: a list of mining pools of our own, Tor's list, and Egress's own answers
 
@@ -9240,14 +9252,21 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     up anew. A person runs each command; a step is ticked when the agent sees the change, and says "We don't see it yet" after five minutes. What the
     agent can't see (a password that was changed elsewhere, a new server) is ticked by hand, by an Owner or Admin. A name goes into a command only when it matches a strict
     pattern, quoted; otherwise the step stands without one. A container is frozen, not deleted, and a pod's log is saved first: they are the traces.
-  - **Three words at the top:** "Someone is inside", "They are locked out" (nothing of theirs runs, nothing they left is in place), "Nobody got in". The last one
-    only when Logins, System changes, Programs, Network and the check for containers' walls work on everything that is shown and nothing waits for an
-    answer; otherwise "No sign of a break-in" with what couldn't be looked at.
+  - **What may be yours is asked, step by step.** What isn't known to be theirs (an unusual program in the same container, a key or a job from about the same
+    time) has a step that says so, with "Yes, it's ours" on it.
+  - **The top never says more than is known.** "Someone is inside" while something of theirs runs; "Someone was inside" when nothing does but they can come back;
+    "They are locked out" when nothing they left is in place either and the door they used is closed; "Nothing of theirs is running" instead of it when
+    nobody knows how they came in. "Nobody got in" only when Logins, System changes, Programs, Network and the check for containers' walls work on everything
+    that is shown and nothing waits for an answer; otherwise "No sign of a break-in" with what couldn't be looked at. For 30 days after an attack it reads
+    "Nobody is inside now". When the page can't be refreshed it says from when it is, and nothing on it is green.
   - **It ends** when every step is done and nothing of it is alive, when nothing of theirs was there for 24 hours, or when an Owner or Admin says "It was us", which
     answers every finding it is made of and can be taken back. What they left (a key, a job, an admin right) keeps it open however long it takes.
-    "I did it" is refused for what WatchLog still sees running or in place.
+    "I did it" is refused for what WatchLog still sees running or in place. A door, or an app taken offline, may be ticked by hand all the same: a firewall in front of
+    the machine can't be seen from it. "I moved it" counts for the servers that the step named.
+  - **Not being able to look isn't an end.** A machine that went silent, has Security turned off or runs an older agent keeps its part of the attack open; its steps
+    may be said by hand. One that was given up (7 days without a sign) or deleted ends its part a day later.
   - **A machine that goes silent during an incident is said at the top,** and in the message: it may be the attacker.
-  - **While somebody is inside, nothing new becomes normal** by staying.
+  - **While somebody is inside, nothing new becomes normal** by staying. What an attack left standing frozen is no new attack afterwards; it is one when it runs again.
   - **The menu shows 1** while an incident is on. The free plan and the self-hosted Community edition see everything named here.
   - **For assistants:** the MCP tool `get_security` gives the verdict, the attack, its steps and the findings. Every name from the machine stands in data fields with
     placeholders in WatchLog's own sentences (ADR-129). `GET /security` and `/security/tries` become public API, read with a token; who said "ours" stays
@@ -9264,9 +9283,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Decision:
   - **Every edition:** all checks, the message, the current attack with its drawing, times and steps, the last 24 hours of who was turned away.
   - **Pro (and a self-hosted licence that lists `pro`):** replay an attack from its first minute, go back to any moment of it, and read the attacks of the last 30
-    days (`GET /security/past`, `ee/`, through the existing `requireFeature`). Cloud's free plan sees how many there were; the Community edition doesn't have the
-    route or the buttons.
+    days (`GET /security/past`, `ee/`, through the existing `requireFeature`). Cloud's free plan and the Community edition see how many there were, and what Replay is when
+    they press its button.
   - Attacks are kept for 30 days on every plan, so that somebody who upgrades finds theirs (as with causes, ADR-346).
-  - **No upsell in front of a break-in:** the free plan sees one line, after pressing "Replay the attack". Nothing covers or delays the steps.
+  - **No upsell in front of a break-in:** without Pro there is one line, after pressing "Replay the attack". Nothing covers or delays the steps.
   - The MCP tool reads a past attack for those who have Pro; an API token can't read the Enterprise route by itself.
 - Consequences: what is free here stays free.
