@@ -380,6 +380,16 @@ describe('what the story does not know', () => {
     expect(after.circles.map((c) => c.items[0])).not.toContain(items.at(-1)!.id);
   });
 
+  it('leaves an app alone again once nothing of theirs is in it', () => {
+    const app = (over?: string) =>
+      storyOf([{ ...program(1), ...(over ? { over } : {}) }], SERVERS).circles.find(
+        (c) => c.kind === 'app' || c.kind === 'box',
+      )!;
+    expect([app().state, say(app().sub)]).toEqual(['odd', expect.stringMatching(/^your /)]);
+    const after = app(day('06:00:00.000'));
+    expect([after.state, say(after.sub)]).toEqual(['fixed', say(app().sub)]);
+  });
+
   it('names the servers that say nothing any more', () => {
     const s = storyOf(serverAttack(), { ...SERVERS, silent: ['web-2', 'elsewhere'] });
     expect(say(s.silent)).toMatchInlineSnapshot(

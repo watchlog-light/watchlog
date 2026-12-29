@@ -947,7 +947,7 @@ export const SECURITY_WORDS = {
     read_kube: 'They read it. Take away what the old one may do in the cluster.',
     read_token: 'They read its token: they can do in the cluster what this app may do.',
     read_other: 'They read a file with secrets.',
-    move: "They were root on {node}, so don't trust it again. Change every password that was on it.",
+    move: 'They were root on {node}, so nothing there can be trusted again. Change every password that was there.',
     move_unsure:
       "We can't see everything they did on {node}. If you aren't sure, save your data and move to a new server.",
     replace:

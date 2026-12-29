@@ -677,7 +677,10 @@ function look(c, ctx, { left, doneSteps }) {
       if (c.items.some((i) => i.away)) return ['fixed', 'offline'];
       if (done) return ['fixed', c.shell ? 'offline' : 'stopped'];
       if (c.shell) return ['bad', 'shell'];
-      return ['odd', c.target.kind === 'container' ? 'your_container' : 'your_app'];
+      return [
+        left && its.every((i) => i.over) ? 'fixed' : 'odd',
+        c.target.kind === 'container' ? 'your_container' : 'your_app',
+      ];
     case 'program': {
       if (over) return ['fixed', 'stopped'];
       if (frozen) return ['frozen', 'frozen'];
