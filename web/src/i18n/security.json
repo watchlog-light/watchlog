@@ -285,7 +285,7 @@
       "wrongHour": "Wrong passwords, last hour",
       "newPorts": "New ports to check",
       "toCheck": "Logins to check",
-      "day": "Visits since yesterday",
+      "day": "From outside, last day",
       "machines": {
         "servers": "Servers",
         "kubernetes": "Nodes"
