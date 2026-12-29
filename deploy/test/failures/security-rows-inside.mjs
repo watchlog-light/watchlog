@@ -79,7 +79,7 @@ async def keys(r, w):
 async def orders(r, w):
     w.write(open('/opt/lab/run/orders.sh', 'rb').read()); await w.drain(); await takes(r, w)
 async def main():
-    await asyncio.get_running_loop().create_datagram_endpoint(Dns, local_addr=('0.0.0.0', 53))
+    await asyncio.get_running_loop().create_datagram_endpoint(Dns, local_addr=('${NAMES}', 53)) # answers from the address it was asked at
     await asyncio.start_server(keys, '169.254.169.254', 80)
     await asyncio.start_server(orders, '0.0.0.0', ${ORDERS_PORT})
     for p in (22, 443, 3333, 4444, 8443, 9001): await asyncio.start_server(takes, '0.0.0.0', p, backlog=500)
