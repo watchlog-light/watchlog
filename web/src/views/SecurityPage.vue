@@ -777,7 +777,7 @@ onBeforeUnmount(() => clearInterval(ticking));
       <section v-if="looked && rest" class="mt-9" :aria-label="$t('security.checks.title')">
         <h2 class="sr-only">{{ $t('security.scene.tabs') }}</h2>
         <div
-          class="flex gap-2.5 overflow-x-auto pb-1 max-md:-mx-4.5 max-md:px-4.5"
+          class="flex gap-2.5 overflow-x-auto pb-1 max-md:-mx-4 max-md:px-4"
           role="tablist"
           :aria-label="$t('security.scene.tabs')"
         >
