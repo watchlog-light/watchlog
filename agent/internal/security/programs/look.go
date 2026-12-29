@@ -86,7 +86,7 @@ func (w *Watch) Look() ([]Program, map[string]string) {
 		}
 	}
 	w.visitors = slices.DeleteFunc(w.visitors, func(v visitor) bool { return !v.closed.IsZero() && now.Sub(v.closed) > time.Hour })
-	return w.report(), looked
+	return w.report(now), looked
 }
 
 // unsure asks again for the places that weren't known when a program was seen: Docker's list and
@@ -384,7 +384,7 @@ func (w *Watch) installed(p *proc) bool {
 }
 
 // report groups the equal ones, and tells those that count: the strong first, then the newest.
-func (w *Watch) report() []Program {
+func (w *Watch) report(now time.Time) []Program {
 	type row struct {
 		Program
 		strong bool
@@ -399,6 +399,10 @@ func (w *Watch) report() []Program {
 	tellable := map[*proc][]string{}
 	sure := map[*proc]bool{}
 	for _, p := range w.procs {
+		// A container that just started has its name by the next look, and until then it is nobody's.
+		if p.place == (who.Place{Kind: who.Container}) && now.Sub(p.first) <= christened {
+			continue
+		}
 		if is, counts, strong := w.is(p); counts {
 			tellable[p], sure[p] = is, strong
 			if strong {

@@ -532,6 +532,33 @@ func TestAPlaceThatIsKnownLater(t *testing.T) {
 	}
 }
 
+// A container's name is worth one look: told without it and then with it, one program would be two.
+func TestAProgramWaitsForItsContainersName(t *testing.T) {
+	m := newMachine(t)
+	place, known := m.Place, false
+	m.Place = func(c uint64, pid uint32) (who.Place, bool) {
+		if !known || c == unknownCgroup {
+			return who.Place{Kind: who.Container}, false
+		}
+		return place(c, pid)
+	}
+	tied := func(e *ebpf.GuardEvent) { e.Addr, e.Port, e.Up = outside, 4444, []ebpf.Up{{PID: 9, Exe: "node"}} }
+	m.starts(60, "/bin/sh", ebpf.ProgShell|ebpf.ProgSocket, boxCgroup, tied)
+	m.starts(61, "/bin/ash", ebpf.ProgShell|ebpf.ProgSocket, unknownCgroup, tied)
+	if all := m.told(); len(all) != 0 {
+		t.Errorf("at once: %+v", all)
+	}
+	known = true
+	m.pass(40 * time.Second)
+	if all := m.told(); len(all) != 1 || all[0].Path != "/bin/sh" || all[0].Where.Name != "shop" {
+		t.Errorf("with the next look: %+v", all)
+	}
+	m.pass(40 * time.Second)
+	if p, ok := m.program("/bin/ash"); !ok || p.Where != (who.Place{Kind: who.Container}) {
+		t.Errorf("one that nobody can name: %+v", p)
+	}
+}
+
 // Who came through an open door, in whose login something was started, and who wrote a file.
 func TestWhereItCameFrom(t *testing.T) {
 	m := newMachine(t)
