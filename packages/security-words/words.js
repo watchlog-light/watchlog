@@ -674,6 +674,9 @@ export const SECURITY_WORDS = {
     signs: 'Signs of a break-in {on}',
     out: 'They are locked out of {where}',
     stopped: 'Nothing of theirs is running {on}',
+    // Where a replay begins.
+    before: 'Before the attack',
+    nothing_yet: 'Nothing of it was there yet.',
     on_servers: 'on {where}',
     on_kubernetes: 'in {where}',
     // What they do, the worst first.
@@ -687,9 +690,13 @@ export const SECURITY_WORDS = {
     left: 'Something there lets them come back.',
     // What is left to do.
     back: 'Nothing of theirs is running, but they can come back. {n} [[step/steps]] to go.',
+    linked: 'A program that is linked to them still runs. {n} [[step/steps]] to go.',
     then_move: 'Nothing of theirs is running. Now move to a new {machine}.',
     then_replace: 'Nothing of theirs is running. Now replace {node}.',
     then_secrets: 'Nothing of theirs is running. Now change the passwords it could read.',
+    now_move: 'Now move to a new {machine}.',
+    now_replace: 'Now replace {node}.',
+    now_secrets: 'Now change the passwords it could read.',
     unknown_way: "We don't know how they came in.",
     unknown_doors: "We don't know how they came in. Open there: {doors}.",
     silent:
@@ -908,6 +915,7 @@ export const SECURITY_WORDS = {
   how: {
     freeze: 'What runs in it stops at once, and the traces stay.',
     freeze_mining: 'Mining stops at once, and the traces stay.',
+    unsure: 'It is linked to them, but it may be yours.',
     end: 'This stops {path}. Its file stays, so you can look at it later.',
     end_words: 'Stop {path}. Other programs may use the same file, so look at each one first.',
     end_box:

@@ -147,15 +147,23 @@ function closeNow(port, side) {
 const endAll = (list) => `${list} | cut -d/ -f3 | xargs -r sudo kill -9`;
 const running = (...patterns) =>
   `sudo find /proc -maxdepth 2 -name exe \\( ${patterns.join(' -o ')} \\)`;
+/** The same among one container's programs: a file of that name may run in another one too. */
+const runningIn =
+  (box) =>
+  (...patterns) =>
+    `sudo docker top ${box} -eo pid | xargs -I% sudo find /proc/%/exe \\( ${patterns.join(' -o ')} \\) 2>/dev/null`;
 /** Folders of the system: what runs from there is often shared (perl, sh), so not by its file. */
-const SHARED = /^\/(usr\/)?(s?bin|lib(exec|32|64|x32)?)\//;
+const SHARED = /^\/(usr\/(local\/)?)?(s?bin|lib(exec|32|64|x32)?)\//;
 
-/** What ends every run of a program, by its file; null when words have to do. */
+/** What ends every run of a program in its place, by its file; null when words have to do. */
 function endProgram(f) {
+  const box = f.kind === 'container' && quoted(f.name);
+  if (box === null) return null;
+  const list = box ? runningIn(box) : running;
   // Copies of a container runtime are in memory for a moment only.
-  if (!f.path) return endAll(running("-lname '/memfd:*' ! -lname '/memfd:runc*'"));
+  if (!f.path) return endAll(list("-lname '/memfd:*' ! -lname '/memfd:runc*'"));
   const file = SHARED.test(f.path) ? null : quotedPattern(f.path);
-  return file && endAll(running(`-lname ${file}`, `-lname ${file.slice(0, -1)} (deleted)'`));
+  return file && endAll(list(`-lname ${file}`, `-lname ${file.slice(0, -1)} (deleted)'`));
 }
 
 /** Programs that call themselves one of the kernel's threads, which are all the children of 2. */

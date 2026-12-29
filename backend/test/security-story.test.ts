@@ -112,10 +112,11 @@ describe('the attack on a server', () => {
     `);
     const { steps } = storyOf(serverAttack(), SERVERS);
     expect(steps.map((s) => [s.kind, s.sees, s.mark])).toEqual([
-      // What still runs isn't stopped because somebody says so; nor is a job of theirs gone.
+      // What still runs isn't stopped because somebody says so; nor is a key or a job of theirs gone.
       ['stop', true, false],
+      // A firewall outside the server may close a port that the agent still finds open.
       ['close', true, true],
-      ['undo', true, true],
+      ['undo', true, false],
       ['undo', true, false],
       ['move', false, true],
     ]);
@@ -170,13 +171,30 @@ describe('the attack on a server', () => {
     expect(say(pastTitle(over, SERVERS))).toBe('Someone mined coins on web-2');
   });
 
-  it('takes "I did it" for what the agent can not see, and for nothing that still runs', () => {
-    const id = (kind: string) =>
-      storyOf(serverAttack(), SERVERS).steps.find((s) => s.kind === kind)!.id;
-    const marks = { [id('move')]: { at: day('03:00:00.000') } };
-    const { steps, done } = storyOf(serverAttack(), { ...SERVERS, marks });
-    expect(done).toBe(1);
-    expect(steps.at(-1)).toMatchObject({ done: true, how: 'marked', at: day('03:00:00.000') });
+  it('takes "I did it" for what the agent can not see, and for nothing that is still there', () => {
+    const marks = Object.fromEntries(
+      storyOf(serverAttack(), SERVERS).steps.map((s) => [s.id, { at: day('03:00:00.000') }]),
+    );
+    const done = (items: AttackItem[]) =>
+      storyOf(items, { ...SERVERS, marks }).steps.map((s) => s.how ?? s.done);
+    expect(done(serverAttack())).toEqual([false, 'marked', false, false, 'marked']);
+    // Said while the agent couldn't look there, it holds until it sees the thing again.
+    const unseen = serverAttack().map((i) => ({ ...i, unseen: true }));
+    expect(done(unseen)).toEqual(['marked', 'marked', 'marked', 'marked', 'marked']);
+    expect(storyOf(unseen, SERVERS).state).toBe('inside');
+    expect(storyOf(unseen, { ...SERVERS, marks }).state).toBe('out');
+  });
+
+  it('begins its replay before anything had happened, and claims nothing there', () => {
+    const now = day('02:40:00.000');
+    expect(storyOf(serverAttack(), { ...SERVERS, now }).state).toBe('before');
+    expect(told(serverAttack(), { ...SERVERS, now })).toEqual({
+      says: 'Before the attack Nothing of it was there yet.',
+      circles: [],
+      lines: [],
+      steps: expect.not.arrayContaining([expect.stringContaining('[x]')]) as string[],
+      moments: [],
+    });
   });
 });
 
@@ -314,6 +332,167 @@ describe('a guessed password', () => {
       `"Someone got into web-1 They guessed the password of test."`,
     );
     expect(storyOf([login!], SERVERS).state).toBe('got_in');
+  });
+});
+
+describe('what is still there', () => {
+  const PROGRAM = {
+    node: 'web-4',
+    kind: 'container',
+    name: 'shop',
+    path: '/tmp/a',
+    since: day('05:00:00.000'),
+  };
+  const item = (code: string, key: string, more: Partial<AttackItem> = {}): AttackItem => ({
+    id: `${code} ${key}`,
+    code,
+    key,
+    level: 'break-in',
+    link: 'sign',
+    at: day('05:00:00.000'),
+    found: day('05:00:30.000'),
+    ...more,
+    facts: { ...PROGRAM, ...more.facts },
+  });
+  const later = day('06:00:00.000');
+  const state = (items: AttackItem[]) => {
+    const s = storyOf(items, SERVERS);
+    return [s.state, ...s.steps.map((x) => `[${x.done ? 'x' : ' '}] ${say(x.title)}`)];
+  };
+
+  it('is a program that got out of its container, until that one is stopped', () => {
+    const escape = item('container_escape', 'web-4 container shop', {
+      facts: { path: '/usr/bin/nsenter' },
+    });
+    expect(state([escape])).toEqual([
+      'inside',
+      '[ ] Stop /usr/bin/nsenter',
+      '[ ] Move to a new server',
+    ]);
+    expect(storyOf([escape], SERVERS).steps[0]!.cmd).toBe("sudo docker restart 'shop'");
+    expect(state([{ ...escape, over: later }])).toEqual([
+      'stopped',
+      '[x] Stop /usr/bin/nsenter',
+      '[ ] Move to a new server',
+    ]);
+    // It ended by itself before anybody saw it: somebody was in it, and nobody knows how.
+    const { says } = told([{ ...escape, over: day('05:00:10.000') }], SERVERS);
+    expect(says).toMatchInlineSnapshot(
+      `"Nothing of theirs is running on web-4 Now move to a new server. We don't know how they came in."`,
+    );
+  });
+
+  it('is a shell they opened through a port, also once the port is closed', () => {
+    const pod = {
+      kind: 'Deployment',
+      namespace: 'shop',
+      name: 'api',
+      pod: 'api-1',
+      path: '/bin/sh',
+    };
+    const shell = item('container_shell', 'web-4 Deployment shop/api', {
+      facts: { ...pod, used: true, from: { addr: STRANGER, port: 10250 } },
+    });
+    const door = item('kube_api_open', 'web-4', {
+      level: 'fix',
+      link: 'door',
+      over: later,
+      facts: { path: undefined, kind: undefined, name: undefined, grade: 'reached' },
+    });
+    const steps = (items: AttackItem[]) =>
+      told(items, KUBERNETES).steps.concat(storyOf(items, KUBERNETES).state);
+    expect(steps([shell, door])).toEqual([
+      '[ ] Replace the pod of api',
+      "[x] Close the kubelet's port",
+      '[ ] Change what api could read',
+      'inside',
+    ]);
+    expect(steps([{ ...shell, over: later }, door])).toEqual([
+      '[x] Replace the pod of api',
+      "[x] Close the kubelet's port",
+      '[ ] Change what api could read',
+      'out',
+    ]);
+  });
+
+  it('may be a program that only hangs together with theirs: it is asked, and nothing is green', () => {
+    const miner = item('mining', 'web-4 container shop /tmp/a', { over: later });
+    const other = item('run_from_tmp', 'web-4 container shop /tmp/b', {
+      level: 'odd',
+      link: 'linked',
+      facts: { path: '/tmp/b' },
+    });
+    const s = storyOf([miner, other], SERVERS);
+    expect(told([miner, other], SERVERS).says).toMatchInlineSnapshot(
+      `"Someone was inside web-4 A program that is linked to them still runs. 1 step to go. We don't know how they came in."`,
+    );
+    expect(s.steps.map((x) => [say(x.title), x.done, x.ours, x.mark])).toEqual([
+      ['Stop /tmp/a', true, false, true],
+      ['Stop /tmp/b', false, true, false],
+      ['Change what shop could read', false, false, true],
+    ]);
+    expect(s.steps[1]!.text.map(say).join(' ')).toBe(
+      'It is linked to them, but it may be yours. This stops /tmp/b. Its file stays, so you can look at it later.',
+    );
+    expect(storyOf([miner, { ...other, over: later }], SERVERS).state).toBe('stopped');
+  });
+
+  it('is stopped in its own container only, though another one has a file of that name', () => {
+    const two = ['one', 'two'].map((name) =>
+      item('mining', `web-4 container ${name} /tmp/a`, { facts: { name } }),
+    );
+    const stops = storyOf(two, SERVERS).steps.filter((x) => x.kind === 'stop');
+    expect(stops.map((x) => x.cmd!.slice(0, 24))).toEqual([
+      "sudo docker top 'one' -e",
+      "sudo docker top 'two' -e",
+    ]);
+    // What many programs share isn't stopped by its file at all.
+    const node = item('mining', 'web-4 service app.service /usr/local/bin/node', {
+      facts: { kind: 'service', name: 'app.service', path: '/usr/local/bin/node' },
+    });
+    expect(storyOf([node], SERVERS).steps[0]!.cmd).toBeUndefined();
+  });
+
+  it('is an app they came in through: said to be offline while their program runs in it, it is not', () => {
+    const shell = item('server_shell', 'web-4 container shop node', {
+      level: 'odd',
+      link: 'linked',
+      facts: { path: '/bin/sh', by: 'node' },
+    });
+    const miner = item('mining', 'web-4 container shop /tmp/a');
+    const [step] = storyOf([shell, miner], SERVERS).steps;
+    expect([say(step!.title), step!.mark]).toEqual(['Take shop offline', false]);
+    const over = [shell, miner].map((i) => ({ ...i, over: later }));
+    expect(storyOf(over, SERVERS).steps[0]!.mark).toBe(true);
+  });
+
+  it('is drawn also when programs started each other in a ring', () => {
+    const at = (n: number) => day(`05:${10 + n}:00.000`);
+    const program = (code: string, path: string, n: number, more: object = {}) =>
+      item(code, `web-4 ${path}`, { at: at(n), facts: { path, since: at(n), ...more } });
+    // Seven that are worse, so that the ring itself isn't drawn.
+    const worse = Array.from({ length: 7 }, (_, n) => program('mining', `/tmp/m${n}`, n));
+    const ring = [
+      program('run_from_tmp', '/tmp/a', 10, { of: '/tmp/c' }),
+      program('run_from_tmp', '/tmp/b', 11, { of: '/tmp/a' }),
+      program('run_from_tmp', '/tmp/c', 12, { of: '/tmp/b' }),
+    ];
+    // A cron job starts a loader, that one starts a worker, and the worker writes the cron job.
+    const cron = { kind: 'service', name: 'cron.service' };
+    const job = [
+      program('run_from_tmp', '/tmp/loader', 13, { ...cron, from: { job: 'j1' } }),
+      program('run_from_tmp', '/tmp/worker', 14, { ...cron, of: '/tmp/loader' }),
+      item('cron_downloads', 'web-4 j1', {
+        at: at(15),
+        facts: { ...cron, path: undefined, name: 'x', by: { path: '/tmp/worker', where: cron } },
+      }),
+    ];
+    delete job[2]!.facts.path;
+    for (const items of [ring, job, [...worse, ...ring], [...worse, ...job]]) {
+      const s = storyOf(items, SERVERS);
+      expect(s.circles).toHaveLength(Math.min(CIRCLES, s.circles.length + s.more.length));
+      expect(s.state).toBe('inside');
+    }
   });
 });
 

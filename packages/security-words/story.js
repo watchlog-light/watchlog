@@ -103,11 +103,16 @@ function asOf(i, now) {
     over: then(i.over),
     frozen: then(i.frozen),
     away: then(i.away),
+    unseen: undefined,
   };
 }
 
 const isBreakIn = (i) => i.level === 'break-in';
 const runs = (i) => !i.over && !i.frozen;
+/** Known to be of the attack, rather than linked to it. */
+const isTheirs = (i) => isBreakIn(i) || i.link === 'sign';
+/** A break-in by what a program did: a step out of a container, a shell through an open port. */
+const isDeed = (i) => isBreakIn(i) && isProgram(i) && ACTIONS.has(i.code);
 const boxed = (f) => f.kind === 'container' || f.namespace !== undefined;
 const at = (node, w) => {
   const key = placeKey(node, w);
@@ -122,7 +127,7 @@ const short = (path) => (path.length <= 24 ? path : `…/${path.slice(path.lastI
 /** The circles and lines of an attack. */
 function draw(items, ctx) {
   const circles = new Map();
-  const lines = [];
+  const lines = new Map();
   const known = theirs(items);
   const put = (id, make, item) => {
     const c = circles.get(id) ?? { id, items: [], from: null, ...make };
@@ -135,13 +140,22 @@ function draw(items, ctx) {
   };
   const line = (from, to, live = false) => {
     if (!from || !to || from === to) return;
-    const before = lines.find((l) => l.from === from.id && l.to === to.id);
+    const id = `${from.id} > ${to.id}`;
+    const before = lines.get(id);
     if (before) before.live ||= live;
-    else lines.push({ from: from.id, to: to.id, live });
+    else lines.set(id, { from: from.id, to: to.id, live });
   };
-  /** One leads to the other: the first that does is where it stands in the drawing. */
+  /** Whether one came from the other, itself or through others. */
+  const cameFrom = (c, other) => {
+    for (let x = c; x; x = x.from) if (x === other) return true;
+    return false;
+  };
+  /**
+   * One leads to the other: the first that does is where it stands in the drawing. Programs that
+   * start each other in a ring stand behind the one that was seen first.
+   */
   const leads = (from, to, live) => {
-    if (from && from !== to && !to.from && from.from !== to) to.from = from;
+    if (from && !to.from && !cameFrom(from, to)) to.from = from;
     line(from, to, live);
   };
   const who = (address, item) =>
@@ -280,7 +294,7 @@ function draw(items, ctx) {
       const out = put(`address ${title}`, { kind: 'address', side: 'right', title }, i);
       line(from, out);
     }
-  return { circles, lines, known, began };
+  return { circles, lines: [...lines.values()], began };
 }
 
 const NEAR_MS = 10 * 60_000;
@@ -331,15 +345,21 @@ function stepsOf(items, around, circles, ctx) {
       ? latest(its.map((i) => earliest([i.over, i.frozen])))
       : undefined;
 
-  // 1. Stop what runs.
-  const inside = (box) =>
-    all.filter((c) => c.kind === 'program' && at(c.target.node ?? '', c.target) === box.id);
+  // 1. Stop what runs: programs, and what did a thing that is a break-in by itself.
+  const running = [
+    ...all.filter((c) => c.kind === 'program'),
+    ...items.filter(isDeed).map((i) => {
+      const thing = circles.get(`thing ${i.id}`)?.id;
+      return { id: thing ?? at(i.facts.node ?? '', i.facts), items: [i], target: i.facts };
+    }),
+  ];
+  const inside = (box) => running.filter((c) => at(c.target.node ?? '', c.target) === box.id);
   const covered = new Set();
   for (const box of all.filter((c) => c.kind === 'box' && c.made)) {
-    const its = [...box.items, ...inside(box).flatMap((c) => c.items)];
+    const its = unique([...box.items, ...inside(box).flatMap((c) => c.items)]);
     if (!worthStopping(its)) continue;
     for (const c of inside(box)) covered.add(c);
-    const mines = inside(box).some((c) => c.items.some((i) => /^mining/.test(i.code)));
+    const mines = its.some((i) => /^mining/.test(i.code));
     const f = box.target;
     if (f.namespace !== undefined) {
       const act = ACTS.drop(f);
@@ -375,16 +395,23 @@ function stepsOf(items, around, circles, ctx) {
   const hijacked = all.filter((c) => c.shell && c.made !== 'outside');
   for (const c of hijacked)
     if (ACTS.offline(c.target).cmd) for (const x of inside(c)) covered.add(x);
-  const programs = all.filter((c) => c.kind === 'program' && !covered.has(c));
-  programs.sort((a, b) => worst(a) - worst(b));
+  const programs = running.filter((c) => !covered.has(c));
+  programs.sort((a, b) => unsure(a) - unsure(b) || worst(a) - worst(b));
   for (const c of programs) {
-    if (!worthStopping(c.items) || !c.items.some((i) => isBreakIn(i) || i.link === 'sign'))
-      continue;
+    if (!worthStopping(c.items)) continue;
     const f = c.target;
-    const { id, ...step } = stopOf(c, f);
+    const { id, text, ...step } = stopOf(c, f);
     add(
       id,
-      { kind: 'stop', ...step, node: f.node, items: [...c.items], circle: c.id },
+      {
+        kind: 'stop',
+        ...step,
+        // One that only hangs together with theirs may be yours all the same.
+        text: unsure(c) ? [p('how.unsure'), ...text] : text,
+        node: f.node,
+        items: [...c.items],
+        circle: c.id,
+      },
       over(c.items),
     );
   }
@@ -442,7 +469,10 @@ function stepsOf(items, around, circles, ctx) {
         text: [p(`how.${how}`)],
         ...act,
         node: c.target.node,
-        items: c.items.filter((i) => i.code === 'server_shell'),
+        items: unique([
+          ...c.items.filter((i) => i.code === 'server_shell'),
+          ...(act.cmd ? inside(c).flatMap((x) => x.items) : []),
+        ]),
         circle: c.id,
         sees: boxed(c.target),
       },
@@ -507,19 +537,24 @@ function stepsOf(items, around, circles, ctx) {
   // 5. Leave what can't be trusted again.
   for (const last of lastSteps(items, all, side)) add(last.id, { ...last, sees: false }, undefined);
 
-  /** What is still there isn't done because somebody says so. */
-  const there = (i) => isBreakIn(i) && !isLogin(i.code) && runs(i);
+  /**
+   * What the agent still sees isn't done because somebody says so, or said so before it came back.
+   * A port is another thing: a firewall outside the machine may keep strangers out of it.
+   */
+  const there = (i) => runs(i) && !i.unseen && !isLogin(i.code) && i.link !== 'door';
   return [...steps.values()].map(({ seen, items: its, ...s }) => {
+    const still = s.sees && its.some(there);
     const mark = marks[s.id];
-    const marked = mark && (!now || mark.at <= now) ? mark.at : undefined;
+    const marked = mark && !still && (!now || mark.at <= now) ? mark.at : undefined;
     const done = seen ?? marked;
     return {
       ...s,
       ...(s.where === 'here' ? { where: p('where.here', { names: s.node ?? '' }) } : {}),
       ...(s.where === 'kubectl' ? { where: p('where.kubectl') } : {}),
       items: unique(its.map((i) => i.id)),
-      /** Whether "I did it" can be said of it. */
-      mark: !s.sees || !its.some(there),
+      /** Whether "I did it" can be said of it, and whether "Yes, it's ours" is an answer to it. */
+      mark: !still && s.kind !== 'maybe',
+      ours: s.kind === 'maybe' || (s.kind === 'stop' && !its.some(isTheirs)),
       done: done !== undefined,
       ...(done === undefined ? {} : { at: done, how: seen ? 'seen' : 'marked' }),
     };
@@ -529,6 +564,7 @@ function stepsOf(items, around, circles, ctx) {
 const portOf = (i) => (i.code === 'kube_api_open' ? KUBELET : i.facts.port);
 const worst = (c) =>
   Math.min(...c.items.map((i) => WORST.indexOf(i.code)).map((n) => (n < 0 ? WORST.length : n)));
+const unsure = (c) => !c.items.some(isTheirs);
 /** Not what had ended by itself before anybody could stop it. */
 const worthStopping = (its) => its.some((i) => !i.over || i.over > i.found);
 
@@ -547,15 +583,16 @@ function stopOf(c, f) {
   if (has('reverse_shell') && f.tied) {
     const act = ACTS.endShell(f);
     return {
-      id: `shell ${f.node} ${f.tied.addr}`,
+      id: f.kind === 'container' ? `box ${f.node} ${f.name}` : `shell ${f.node} ${f.tied.addr}`,
       title: p('do.end_shell'),
       text: [f.kind === 'container' ? p('how.end_box') : p('how.end_shell', { addr: f.tied.addr })],
       ...act,
     };
   }
+  const its = f.kind === 'container' ? `${f.node} ${f.name}` : f.node;
   if (!f.path)
     return {
-      id: `memory ${f.node}`,
+      id: `memory ${its}`,
       title: p('do.end_memory'),
       text: [p('how.end_memory')],
       ...ACTS.end(f),
@@ -563,7 +600,7 @@ function stopOf(c, f) {
   const act = has('fake_kernel_name') ? ACTS.endFalseName() : ACTS.end(f);
   const box = f.kind === 'container' && act.cmd?.includes('docker restart');
   return {
-    id: box ? `box ${f.node} ${f.name}` : `end ${f.node} ${f.path}`,
+    id: box ? `box ${its}` : `end ${its} ${f.path}`,
     title: p('do.end', { name: short(f.path) }),
     text: [p(!act.cmd ? 'how.end_words' : box ? 'how.end_box' : 'how.end', { path: f.path })],
     ...act,
@@ -747,28 +784,34 @@ export function storyOf(all, ctx) {
   const steps = stepsOf(items, around, circles, ctx);
   const signs = items.filter((i) => i.link !== 'door');
   const boxes = [...circles.values()].filter((c) => c.kind === 'box' && c.made);
+  // What nobody can look at any more is over when somebody says that it is.
+  const dealt = new Set(steps.filter((s) => s.how === 'marked').flatMap((s) => s.items));
+  const goes = (i) => runs(i) && !dealt.has(i.id);
   const running =
-    signs.some((i) => isBreakIn(i) && isProgram(i) && !ACTIONS.has(i.code) && runs(i)) ||
-    boxes.some((c) => c.items.some(runs));
+    signs.some((i) => isBreakIn(i) && isProgram(i) && goes(i)) ||
+    boxes.some((c) => c.items.some(goes));
   const open = steps.filter((s) => !s.done && s.kind !== 'move' && s.kind !== 'maybe');
   const wayKnown = [...circles.values()].some(
     (c) => c.kind === 'door' || c.kind === 'login' || c.shell,
   );
-  const inIt = [...circles.values()].some(
-    (c) => c.kind === 'program' || c.kind === 'door' || c.made,
-  );
+  const inIt =
+    signs.some(isDeed) ||
+    [...circles.values()].some((c) => c.kind === 'program' || c.kind === 'door' || c.made);
   const someone = inIt || [...circles.values()].some((c) => c.kind === 'login');
-  const state = running
-    ? 'inside'
-    : open.length > 0
-      ? inIt
-        ? 'was'
-        : someone
-          ? 'got_in'
-          : 'signs'
-      : wayKnown || !someone
-        ? 'out'
-        : 'stopped';
+  const state =
+    signs.length === 0
+      ? 'before'
+      : running
+        ? 'inside'
+        : open.length > 0
+          ? inIt
+            ? 'was'
+            : someone
+              ? 'got_in'
+              : 'signs'
+          : wayKnown
+            ? 'out'
+            : 'stopped';
 
   const { nodes, where, on } = whereOf(signs, ctx);
   const silent = (ctx.silent ?? []).filter((n) => nodes.includes(n));
@@ -829,7 +872,7 @@ export function storyOf(all, ctx) {
     title: p(`story.${state}`, { where, on }),
     text: textOf(),
     /** Said when nobody knows how they came in. */
-    way: wayKnown || !someone ? null : wayText(),
+    way: !wayKnown && (someone || state === 'stopped') ? wayText() : null,
     ...(silent.length > 0
       ? { silent: p('story.silent', { names: listOf(silent), n: silent.length }) }
       : {}),
@@ -851,8 +894,12 @@ export function storyOf(all, ctx) {
   };
 
   function textOf() {
-    if (state === 'inside') return p(`story.${doing(signs, boxes)}`, { machine });
-    if (state === 'was') return p('story.back', { n: open.length });
+    if (state === 'before') return p('story.nothing_yet');
+    if (state === 'inside') return p(`story.${doing(signs.filter(goes), boxes)}`, { machine });
+    if (state === 'was') {
+      const linked = open.some((s) => s.kind === 'stop' && s.ours);
+      return p(linked ? 'story.linked' : 'story.back', { n: open.length });
+    }
     if (state === 'got_in') {
       const f = signs.find((i) => isLogin(i.code)).facts;
       return signs.some((i) => i.code === 'login_after_guessing')
@@ -860,10 +907,12 @@ export function storyOf(all, ctx) {
         : p('story.left');
     }
     if (state === 'signs') return p('story.left');
-    if (last?.id.startsWith('secrets')) return p('story.then_secrets');
+    // The headline says already that nothing of theirs is running.
+    const then = state === 'stopped' ? 'story.now' : 'story.then';
+    if (last?.id.startsWith('secrets')) return p(`${then}_secrets`);
     return side === 'kubernetes'
-      ? p('story.then_replace', { node: listOf(nodes) })
-      : p('story.then_move', { machine });
+      ? p(`${then}_replace`, { node: listOf(nodes) })
+      : p(`${then}_move`, { machine });
   }
   function wayText() {
     const doors = unique(items.filter((i) => i.link === 'door' && !i.over).map(doorName));
@@ -900,9 +949,8 @@ const THING_KINDS = new Set(Object.values(THINGS).map((t) => t.kind));
 const thingNameOr = (i, ctx) =>
   THINGS[i.code] ? thingName(i, ctx) : p(`check.${i.code}`, { machine: p(`machine.${ctx.side}`) });
 
-/** What they are doing there, the worst of it. */
-function doing(items, boxes) {
-  const now = items.filter((i) => runs(i));
+/** What they are doing there, the worst of what goes on. */
+function doing(now, boxes) {
   const has = (...codes) => now.some((i) => codes.includes(i.code) && isBreakIn(i));
   if (has('mining', 'mining_pool')) return 'mining';
   if (has('attacking_others')) return 'attacking';

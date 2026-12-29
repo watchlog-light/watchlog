@@ -248,6 +248,8 @@ export interface AttackItem {
   frozen?: string;
   /** Since when nothing of the app it was done in runs any more. */
   away?: string;
+  /** It can't be looked at now: nobody knows whether it is still there. */
+  unseen?: boolean;
 }
 /** The steps somebody said are done, by their ids. */
 export type AttackMarks = Record<string, { at: string }>;
@@ -281,7 +283,8 @@ export interface StoryContext {
   /** The story as it was at this moment. */
   now?: string;
 }
-export type StoryState = 'inside' | 'got_in' | 'was' | 'signs' | 'out' | 'stopped';
+/** `before`: at that moment of its past nothing of it had happened. */
+export type StoryState = 'before' | 'inside' | 'got_in' | 'was' | 'signs' | 'out' | 'stopped';
 export interface StoryCircle {
   id: string;
   kind:
@@ -334,6 +337,8 @@ export interface StoryStep {
   /** Whether the agent can see that it is done, and whether somebody may say so. */
   sees: boolean;
   mark: boolean;
+  /** Whether it may be theirs who run the machines: "Yes, it's ours" is an answer to it. */
+  ours: boolean;
   done: boolean;
   at?: string;
   how?: 'seen' | 'marked';
