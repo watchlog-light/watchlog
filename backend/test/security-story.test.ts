@@ -4,6 +4,7 @@
 // and a guessed password; at the moment it is, at every moment of its past, and once it is over.
 import { renderTemplate } from '@watchlog/cause-words';
 import {
+  circleFacts,
   CIRCLES,
   linkedWith,
   pastTitle,
@@ -228,6 +229,55 @@ describe('the attack on a cluster', () => {
       ]
     `);
     expect(say(pastTitle(clusterAttack(), KUBERNETES))).toBe('Someone mined coins in production');
+  });
+});
+
+describe('a circle that is pressed', () => {
+  const facts = (items: AttackItem[], ctx: StoryContext) => {
+    const s = storyOf(items, ctx);
+    return Object.fromEntries(
+      s.circles.map((c) => {
+        const { text, rows } = circleFacts(c, s, items, ctx);
+        return [
+          say(c.title),
+          [text.map(say).join('. '), ...rows.map((r) => `${say(r.name)}: ${say(r.value)}`)].join(
+            ' | ',
+          ),
+        ];
+      }),
+    );
+  };
+
+  it('tells what is known of it, and nothing else', () => {
+    expect(facts(serverAttack(), SERVERS)).toMatchInlineSnapshot(`
+      {
+        "/tmp/.x": "A mining program is running. A program runs from a temporary folder | Started: 02:44 | File: /tmp/.x | CPU: 97% of a core | Runs as: root | By: sh | Talks to: pool.example",
+        "203.0.113.50": "They came in from this address. | Came in: 02:41 | Through: Docker port",
+        "Docker port": "Someone started a container from outside | Port: 2375 | Used: 02:41",
+        "Mining pool": "The program sends its work there: your CPU makes coins for someone else. | Name: pool.example | Address: 198.51.100.7 | Port: 3333 | Since: 02:44",
+        "New SSH key": "A new SSH key was added | Added: 02:46 | User: root | Line: 2 | Ends in: uJDp+Q6g",
+        "New cron job": "A new job runs a program from a temporary folder | Added: 02:46 | Name: syslogd | In: /etc/cron.d",
+        "relaxed_noyce": "Someone started a container from outside | Started: 02:41 | Image: alpine",
+      }
+    `);
+    expect(facts(clusterAttack(), KUBERNETES)).toMatchInlineSnapshot(`
+      {
+        "/tmp/.x": "A mining program is running | Started: 02:44 | File: /tmp/.x | CPU: 97% of a core | Talks to: pool.example and 203.0.113.50",
+        "203.0.113.50": "They came in from this address. | Came in: 02:41 | Through: shop-api",
+        "A shell": "A shell is tied to an outside address | Started: 02:41 | File: /bin/busybox | Tied to: 203.0.113.50",
+        "Mining pool": "The program sends its work there: your CPU makes coins for someone else. | Name: pool.example | Address: 198.51.100.7 | Port: 3333 | Since: 02:44",
+        "node-helper": "It was made at that time. | Started: 02:43 | Namespace: shop | Pod: node-helper-7c4d9f8b5-q9w2e | Runs on: worker-2",
+        "shop-api": "A web server, a database or an app started a shell | Namespace: shop | Pod: shop-api-5d9c7b6f4-x2k8p | Runs on: worker-2",
+      }
+    `);
+    expect(facts(guessedLogin(), SERVERS)).toMatchInlineSnapshot(`
+      {
+        "/tmp/kdevtmp": "A program runs from a temporary folder | Started: 04:14 | File: /tmp/kdevtmp | Talks to: 198.51.100.20",
+        "198.51.100.20": "A program of theirs talks to this address. | Address: 198.51.100.20 | Port: 443 | Since: 04:14",
+        "203.0.113.50": "They came in from this address. | Came in: 04:12 | Through: SSH login | Wrong passwords before: 212",
+        "SSH login": "A login worked after many wrong ones | Came in: 04:12 | As the user: test | With: a password | Wrong passwords before: 212",
+      }
+    `);
   });
 });
 

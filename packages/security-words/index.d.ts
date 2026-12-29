@@ -343,5 +343,12 @@ export interface Story {
 /** The most circles a drawing has. */
 export declare const CIRCLES: number;
 export declare function storyOf(items: AttackItem[], ctx: StoryContext): Story;
+/** What is known of one circle: what it is, and its facts by name. */
+export declare function circleFacts(
+  circle: StoryCircle,
+  story: Story,
+  items: AttackItem[],
+  ctx: StoryContext,
+): { text: Phrase[]; rows: { name: Phrase; value: PhraseValue }[] };
 /** What an attack that is over is called. */
 export declare function pastTitle(items: AttackItem[], ctx: StoryContext): Phrase;

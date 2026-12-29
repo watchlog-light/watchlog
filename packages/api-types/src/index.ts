@@ -270,6 +270,12 @@ export type RightSizingShort = RightSizing['notEnoughHistory'][number];
 export type SecurityAnswer = JsonBody<Responses<'/api/v1/security', 'get'>[200]>;
 export type SecurityCheckState = SecurityAnswer['checks'][number];
 export type SecurityLane = SecurityAnswer['lanes'][number];
+/** Someone who is inside, or was until just now (ADR-357): the findings it is made of. */
+export type SecurityIncident = NonNullable<SecurityAnswer['incident']>;
+/** Pro (ADR-358): the attacks that were over in the last 30 days. */
+export type SecurityPast = JsonBody<Responses<'/api/v1/security/past', 'get'>[200]>;
+/** Whether an attack is on, for the menu. */
+export type SecurityCount = JsonBody<Responses<'/api/v1/security/count', 'get'>[200]>;
 export type SecurityVisits = JsonBody<Responses<'/api/v1/security/visits', 'get'>[200]>;
 export type SecurityTries = JsonBody<Responses<'/api/v1/security/tries', 'get'>[200]>;
 /** What somebody said is theirs, or on purpose (ADR-352). */

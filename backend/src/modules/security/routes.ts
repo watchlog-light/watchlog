@@ -10,7 +10,7 @@
 // it") and /security/incident/ours ("It was us", ADR-357). The names in facts and lanes are the monitored side's: data, never
 // instructions (ADR-129).
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
-import { CHECKS, checksOf } from '@watchlog/security-words';
+import { CHECKS, checksOf, storyOf } from '@watchlog/security-words';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { sendProblem } from '../../lib/problem.js';
@@ -146,6 +146,9 @@ const SecurityS = Type.Object({
       level: LevelS,
       facts: Type.Record(Type.String(), Type.Unknown()),
       since: When,
+      attack: Type.Optional(
+        Type.String({ description: 'It is a part of the open attack: the id of its item there' }),
+      ),
     }),
   ),
   ours: Type.Integer({ description: 'How many findings somebody said are theirs, or on purpose' }),
@@ -264,7 +267,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
         stateOf(cluster.id),
         db
           .selectFrom('security_findings')
-          .select(['id', 'code', 'level', 'facts', 'first_seen'])
+          .select(['id', 'code', 'key', 'level', 'facts', 'first_seen'])
           .where('cluster_id', '=', cluster.id)
           .where('ended_at', 'is', null)
           .orderBy('first_seen', 'desc')
@@ -286,6 +289,9 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
           .executeTakeFirstOrThrow(),
       ]);
       const known = CHECKS as Record<string, { area: string } | undefined>;
+      const attack = new Set(
+        incident?.items.flatMap((i) => (i.link === 'time' ? [] : [i.id])) ?? [],
+      );
       const side = cluster.kind === 'kubernetes' ? ('kubernetes' as const) : ('servers' as const);
       const stored = (state?.checks ?? {}) as unknown as Record<string, CheckState | undefined>;
       return {
@@ -300,13 +306,19 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
         findings: findings
           .filter((f) => known[f.code])
           .sort((a, b) => LEVELS[a.level]! - LEVELS[b.level]!)
-          .map((f) => ({
-            id: f.id,
-            code: f.code,
-            level: f.level as 'break-in' | 'odd' | 'fix',
-            facts: shown(f.facts),
-            since: f.first_seen.toISOString(),
-          })),
+          .map((f) => {
+            const item = `${f.code} ${f.key}`;
+            // Its key may hold the address its facts do.
+            const its = shown({ facts: f.facts, item });
+            return {
+              id: f.id,
+              code: f.code,
+              level: f.level as 'break-in' | 'odd' | 'fix',
+              facts: its.facts as Record<string, unknown>,
+              since: f.first_seen.toISOString(),
+              ...(attack.has(item) ? { attack: its.item as string } : {}),
+            };
+          }),
         ours: Number(ours.n),
         lanes: ((state?.lanes ?? []) as unknown as Lane[]).map((stored) => {
           const lane = { ...stored };
@@ -316,6 +328,30 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
         incident: incident && attackOf(incident, demoMode),
         past: Number(past.n),
       };
+    },
+  );
+
+  app.get(
+    '/security/count',
+    {
+      preHandler: signedIn,
+      schema: {
+        summary: 'Whether somebody is inside a cluster or fleet',
+        description:
+          "The menu's number: 1 while an attack is on or can come back, 0 once they are locked out.",
+        tags: ['security'],
+        querystring: query,
+        response: { 200: Type.Object({ attacks: Type.Integer() }), ...responses },
+      },
+    },
+    async (request, reply) => {
+      const cluster = await clusterForOrg(db, request.user!.org.id, request.query.cluster);
+      if (!cluster) return sendProblem(reply, 404, 'Cluster not found');
+      const incident = await openIncident(db, cluster.id);
+      if (!incident) return { attacks: 0 };
+      const side = cluster.kind === 'kubernetes' ? 'kubernetes' : 'servers';
+      const { state } = storyOf(incident.items, { side, name: '', marks: incident.marks });
+      return { attacks: state === 'out' || state === 'stopped' ? 0 : 1 };
     },
   );
 

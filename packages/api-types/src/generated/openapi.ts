@@ -7470,6 +7470,8 @@ export interface paths {
                 };
                 /** Format: date-time */
                 since: string;
+                /** @description It is a part of the open attack: the id of its item there */
+                attack?: string;
               }[];
               /** @description How many findings somebody said are theirs, or on purpose */
               ours: number;
@@ -7534,6 +7536,85 @@ export interface paths {
               } | null;
               /** @description Attacks that were over in the last 30 days; what each of them was is Pro (GET /security/past) */
               past: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/security/count': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Whether somebody is inside a cluster or fleet
+     * @description The menu's number: 1 while an attack is on or can come back, 0 once they are locked out.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              attacks: number;
             };
           };
         };

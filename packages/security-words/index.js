@@ -3,6 +3,7 @@
 // the dashboard, the backend's messages, MCP and the docs. Plain JavaScript with no dependencies,
 // so the backend's image runs it as it is and the web bundles it.
 export * from './catalog.js';
+export { circleFacts } from './facts.js';
 export * from './names.js';
 export * from './render.js';
 export * from './rows.js';

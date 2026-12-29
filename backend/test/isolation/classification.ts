@@ -290,6 +290,7 @@ export const ROUTES: Record<string, RouteClass> = {
   // Security (ADR-348): the cluster is a query parameter, so its 404 for B with A's ids, B's own
   // page and A's control are asserted in cross-org.test.ts ("security").
   'GET /api/v1/security': org,
+  'GET /api/v1/security/count': org,
   'GET /api/v1/security/visits': org,
   'GET /api/v1/security/tries': org,
   'GET /api/v1/security/ours': org,

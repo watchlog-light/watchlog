@@ -387,6 +387,7 @@ describe('every REST route as org B with org A ids', () => {
       });
     for (const url of [
       '/security',
+      '/security/count',
       '/security/visits',
       '/security/tries',
       '/security/ours',

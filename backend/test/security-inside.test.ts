@@ -69,6 +69,16 @@ async function setup() {
       incident && storyOf(incident.items, { side: 'servers', name: 'one', marks: incident.marks });
     return { body, incident, story };
   };
+  /** The menu's number. */
+  const count = async () => {
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/security/count',
+      query: { cluster: t.id },
+      cookies: { wl_session: t.cookie },
+    });
+    return res.json().attacks as number;
+  };
   const incidents = () =>
     ctx.db
       .selectFrom('security_incidents')
@@ -79,6 +89,7 @@ async function setup() {
     ...t,
     node,
     look,
+    count,
     view: page,
     incidents,
     at: (min: number) => new Date(start + min * MIN),
@@ -89,8 +100,10 @@ describe('the attack of the drawing', () => {
   it('is one incident, ticked by the agent, and over with the last step', async () => {
     const t = await setup();
     expect((await t.view()).body).toMatchObject({ incident: null, past: 0 });
+    expect(await t.count()).toBe(0);
     for (const min of [0, 2, 4, 5]) await t.look(min);
     const { body, incident, story } = await t.view();
+    expect(await t.count()).toBe(1);
     expect(incident!.quietSince).toBeNull();
     expect(incident!.items.some((i) => 'about' in i)).toBe(false);
     expect(story).toMatchObject({ state: 'inside', done: 0 });
@@ -103,7 +116,13 @@ describe('the attack of the drawing', () => {
       'key',
       'job',
     ]);
-    expect(body.findings.map((f: { level: string }) => f.level)).toContain('break-in');
+    // Each finding of the page says which part of the attack it is.
+    const parts = body.findings.filter((f: { attack?: string }) => f.attack);
+    expect(new Set(parts.map((f: { attack: string }) => f.attack))).toEqual(
+      new Set(incident!.items.filter((i) => i.link !== 'time').map((i) => i.id)),
+    );
+    expect(body.findings.length).toBeGreaterThan(parts.length);
+    expect(parts.map((f: { level: string }) => f.level)).toContain('break-in');
 
     // What still runs isn't stopped because somebody says so.
     const step = (kind: string) => story!.steps.find((s) => s.kind === kind)!.id;
@@ -124,6 +143,8 @@ describe('the attack of the drawing', () => {
     const times = { frozen: 10, closed: 11, key: 12, job: 13 };
     for (const min of [10, 11, 12, 13]) await t.look(min, times);
     expect((await t.view()).story).toMatchObject({ state: 'out', done: 4 });
+    // They are locked out: the menu is quiet, and the last step still stands there.
+    expect(await t.count()).toBe(0);
     expect((await mark(step('move'))).status).toBe(204);
     // The answer looks at once, with the clock of the server: the next round ends it.
     await t.look(14, times);
