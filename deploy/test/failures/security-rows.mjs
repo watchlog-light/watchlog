@@ -41,10 +41,11 @@ import {
   unit,
   web,
 } from './security-kit.mjs';
+import { INSIDE, INSIDE_DAY } from './security-rows-inside.mjs';
 import { PEOPLE, PEOPLE_DAY } from './security-rows-people.mjs';
 
 /** Rules a step of the page put in, taken out again. */
-const noRule = (port) =>
+export const noRule = (port) =>
   `for t in iptables ip6tables; do
 while $t -D INPUT -p tcp --dport ${port} -j DROP 2>/dev/null; do :; done
 while $t -t raw -D PREROUTING -p tcp --dport ${port} -m addrtype --dst-type LOCAL -j DROP 2>/dev/null; do :; done
@@ -759,6 +760,7 @@ export const ROWS = [
   ...SERVERS.map((r) => ({ side: 'servers', ...r })),
   ...KUBERNETES.map((r) => ({ side: 'kubernetes', vm: 'node', ...r })),
   ...PEOPLE,
+  ...INSIDE,
 ];
 
 /**
@@ -797,6 +799,7 @@ export const ORDINARY = [
     run: `docker exec lab-day sh -c 'apt-get update -qq && apt-get install -y -qq curl' >/dev/null 2>&1`,
   },
   ...PEOPLE_DAY,
+  ...INSIDE_DAY,
 ];
 
 /** What a machine needs before its rows: folders, tools, a public address, an application that is known. */

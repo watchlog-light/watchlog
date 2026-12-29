@@ -9,7 +9,9 @@
 //   node deploy/test/failures/security-lab.mjs prepare              what the rows need, once
 //   node deploy/test/failures/security-lab.mjs run [check, side or machine…] [--out=folder]
 //   node deploy/test/failures/security-lab.mjs run day              only the ordinary day
+//   node deploy/test/failures/security-lab.mjs attack [servers|kubernetes] [--out=folder]
 //   node deploy/test/failures/security-lab.mjs down                 puts every row back
+//   node deploy/test/failures/security-lab.mjs relay | psql …       the lab's own Tor relay
 //
 // The folder gets results.json and table.md after each row; a later run of some rows replaces
 // those there. A kernel or a package with a hole comes with the machine's image: once its row has
@@ -25,9 +27,14 @@
 // `run` comes at least ten minutes after `prepare`: those minutes are what counts as known. It
 // begins only when nothing learns any more, because until then nothing is new.
 //
+// Nobody's address outside is used, so the two rows about Tor need a relay of the lab's own in the
+// backend's list: `relay` prints the SQL that puts it there. Run it once on the lab's database,
+// then start the backend and the agents again; without it (LAB_RELAY unset) these rows are left out.
+//
 //   WATCHLOG_URL                               the backend (default http://127.0.0.1:4080)
 //   WATCHLOG_E2E_EMAIL, WATCHLOG_E2E_PASSWORD  an account in it
 //   WATCHLOG_E2E_SERVER_CLUSTER, WATCHLOG_E2E_KUBE_CLUSTER   names or ids
+//   LAB_RELAY=1                                the lab's relay is in the list
 //   LAB_VMS   ubuntu=wl-sec,debian=wl-sec-debian,rocky=wl-sec-rocky,node=wl-sec-node (default)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,9 +45,12 @@ import {
   sayLine,
   sayPhrase,
   stepsOf,
+  storyOf,
   templateOf,
 } from '../../../packages/security-words/index.js';
+import { ATTACKS } from './security-attacks.mjs';
 import { ORDINARY, PREPARE, PUBLIC_CARD, ROWS } from './security-rows.mjs';
+import { INSIDE_GONE, INSIDE_READY, RELAY } from './security-rows-inside.mjs';
 import { PEOPLE_READY, PLANTED } from './security-rows-people.mjs';
 
 const url = process.env.WATCHLOG_URL ?? 'http://127.0.0.1:4080';
@@ -61,6 +71,7 @@ if (unknown.length) throw new Error(`no such check, side or machine: ${unknown.j
 const rows = ROWS.filter(
   (r) =>
     !onlyDay &&
+    (r.needs !== 'relay' || process.env.LAB_RELAY) &&
     KEYS.every((k) => {
       const its = wanted.filter((w) => ROWS.some((x) => x[k] === w));
       return !its.length || its.includes(r[k]);
@@ -144,9 +155,9 @@ async function backAgain(vm, bootBefore) {
 // ---- WatchLog -------------------------------------------------------------------------------
 
 let cookie = '';
-async function api(path, body) {
+async function api(path, body, method = body ? 'POST' : 'GET') {
   const res = await fetch(`${url}/api/v1${path}`, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: {
       cookie,
       origin: process.env.WATCHLOG_ORIGIN ?? url,
@@ -193,6 +204,15 @@ async function ask(side) {
   return answer;
 }
 
+/** "Raw IP egress" waits 25 minutes before it says anything; the lab's waits one. */
+async function patience(seconds) {
+  const { rules } = (await api('/alert-rules')).body;
+  const rule = rules.find((r) => [r.ruleKey, r.defaultKey].includes('egress.raw_ip'));
+  const was = rule.forSeconds;
+  if (was !== seconds) await api(`/alert-rules/${rule.id}`, { forSeconds: seconds }, 'PATCH');
+  return was;
+}
+
 const isLane = (facts) => (lane) =>
   Object.entries(facts).every(([k, v]) => (Array.isArray(v) ? v.includes(lane[k]) : lane[k] === v));
 /** A finding of the row's check with these facts; `node` is one of the lab's names. */
@@ -201,11 +221,20 @@ const same = (facts, f) =>
   Object.entries(facts).every(([k, v]) =>
     Array.isArray(v)
       ? v.every((x) => f.facts[k]?.includes(x))
-      : f.facts[k] === (k === 'node' ? (nodeOf[v] ?? v) : v),
+      : v === true
+        ? !!f.facts[k]
+        : f.facts[k] === (k === 'node' ? (nodeOf[v] ?? v) : v),
   );
 async function finding(row, facts) {
   const { findings } = await ask(row.side);
-  return findings.filter((f) => f.code === row.check).find(has(facts)) ?? null;
+  return findings.filter((f) => f.code === row.check || f.code === row.or).find(has(facts)) ?? null;
+}
+/** What was said of the twin although it is ordinary; null when nothing was. */
+async function loud(row) {
+  if (row.quiet) return finding(row, row.quiet);
+  if (!row.quietAll) return null;
+  const { findings } = await ask(row.side);
+  return findings.filter((f) => f.level !== 'fix').find(has(row.quietAll)) ?? null;
 }
 async function until(what, patience = PATIENCE_MS) {
   const from = Date.now();
@@ -310,9 +339,22 @@ async function runRow(row) {
     r.level = f.level;
     r.facts = f.facts;
     r.said = await said(f, row.side);
-    const quiet = async () => !row.quiet || (await finding(row, row.quiet)) === null;
+    const quiet = async () => {
+      const wrong = await loud(row);
+      if (wrong) r.wrong = { code: wrong.code, level: wrong.level, facts: wrong.facts };
+      return !wrong;
+    };
     r.quiet = r.quiet !== false && (await quiet()) && !(row.first && r.before);
     r.steps = await follow(row, f);
+    if (row.over) {
+      const since = Date.now();
+      const same = (x) => x.id === f.id;
+      const over = await until(async () => {
+        const now = (await ask(row.side)).findings.find(same);
+        return !now || now.facts[row.over];
+      });
+      r.over = over ? seconds(since) : null;
+    }
     if (row.answer) {
       const { status } = await api('/security/ours', {
         cluster: cluster[row.side],
@@ -321,11 +363,13 @@ async function runRow(row) {
       });
       r.steps.push({ answer: row.answer, ok: status === 201 });
     }
+    // What somebody did stays on the page for a day: that it is over is what it has to say.
+    const stays = row.over && !row.answer && r.level === 'break-in';
     const fixed = Date.now();
-    const gone = await until(
-      async () => !(await ask(row.side)).findings.some((x) => x.id === f.id),
-    );
-    r.ended = gone ? seconds(fixed) : null;
+    const gone =
+      stays ||
+      (await until(async () => !(await ask(row.side)).findings.some((x) => x.id === f.id)));
+    r.ended = stays ? r.over : gone ? (r.over ?? 0) + seconds(fixed) : null;
     r.quiet &&= await quiet();
     return r;
   } catch (err) {
@@ -342,6 +386,7 @@ const passed = (r) =>
   !r.error &&
   r.found !== null &&
   r.quiet &&
+  r.over !== null &&
   r.ended !== null &&
   r.steps.every((s) => s.ok !== false);
 function report(r) {
@@ -349,6 +394,7 @@ function report(r) {
     ? `MISS ${r.error}`
     : `${r.before ? 'was there' : `found after ${r.found} s`}, twin ${r.quiet ? 'quiet' : 'NOT QUIET'}, ${r.ended === null ? 'NOT ENDED' : `ended after ${r.ended} s`}`;
   console.log(`${passed(r) ? 'ok  ' : 'MISS'} ${r.side} ${r.check} (${r.on}): ${how}`);
+  if (r.wrong) console.log(`     the twin was told: ${JSON.stringify(r.wrong)}`);
   for (const s of r.steps ?? [])
     if (s.ok === false)
       console.log(
@@ -430,13 +476,38 @@ async function main() {
       if (last[vm]) await asRoot(vm, PUBLIC_CARD(last[vm]));
       if (PREPARE[vm]) await asRoot(vm, PREPARE[vm]);
       await asRoot(vm, PEOPLE_READY(vm));
+      await asRoot(vm, INSIDE_READY(vm));
+      for (const a of Object.values(ATTACKS)) if (a.vm === vm && a.ready) await asRoot(vm, a.ready);
       console.log(`${vm}: ready`);
     }
     console.log('wait ten minutes from here, then run');
     return;
   }
+  if (command === 'relay') {
+    // The release's own list with the lab's relay in it, as of tomorrow: the newer one is used.
+    const own = JSON.parse(
+      readFileSync(new URL('../../../backend/assets/security/tor.json', import.meta.url), 'utf8'),
+    );
+    const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const body = JSON.stringify({ date, relays: [...own.relays, RELAY], pools: [] });
+    console.log(
+      `INSERT INTO security_lists (name, body, built_at) VALUES ('network', '${body}', now()) ON CONFLICT (name) DO UPDATE SET body = excluded.body, built_at = now();`,
+    );
+    return;
+  }
   if (command === 'down') {
     for (const r of rows) await asRoot(r.vm, r.clean).catch((err) => console.log(err.message));
+    if (!wanted.length)
+      for (const vm of Object.keys(VMS))
+        await asRoot(vm, INSIDE_GONE(vm)).catch((err) => console.log(err.message));
+    return;
+  }
+  if (command === 'attack') {
+    await start();
+    const sides = Object.keys(ATTACKS).filter((side) => !wanted.length || wanted.includes(side));
+    const played = await Promise.all(sides.map(attack));
+    for (const a of played) tell(a);
+    process.exitCode = played.every((a) => a.ok) ? 0 : 1;
     return;
   }
   if (command !== 'run') throw new Error(`unknown command: ${command}`);
@@ -454,6 +525,7 @@ async function main() {
     for (const r of last.results) results.set(rowKey(r), r);
     news = last.news;
   }
+  const waits = rows.some((r) => r.check === 'raw_ip') ? await patience(60) : null;
   const mine = [];
   const ordinary = day
     ? ORDINARY.map((o) =>
@@ -494,6 +566,7 @@ async function main() {
     );
   }
   save();
+  if (waits !== null) await patience(waits);
   const told = await plantedIn();
   console.log(
     told.length
@@ -503,6 +576,135 @@ async function main() {
   const missed = mine.filter((r) => !passed(r)).length;
   console.log(`${mine.length - missed} of ${mine.length} rows passed`);
   process.exitCode = missed || told.length || (day && news.length) ? 1 : 0;
+}
+
+// ---- a whole attack -------------------------------------------------------------------------
+
+const phrase = (p) => sayPhrase(p, render, dates);
+/** The attack as the page has it now; null when none is on. */
+async function storyNow(side) {
+  const { incident } = await ask(side);
+  if (!incident) return null;
+  const ctx = { side, name: ATTACKS[side].name, marks: incident.marks };
+  return { incident, story: storyOf(incident.items, ctx) };
+}
+
+/** Plays one of ATTACKS from its first step to its end, and follows the page to get them out. */
+async function attack(side) {
+  const a = ATTACKS[side];
+  const r = { side, on: a.vm, does: a.does, at: new Date().toISOString(), steps: [] };
+  const step = (id, body) => api(`/security/incident/${id}`, { cluster: cluster[side], ...body });
+  const need = async (what, minutes) => {
+    const got = await until(what, minutes * 60_000);
+    if (!got) throw new Error('it was never seen');
+    return got;
+  };
+  try {
+    // One that is open would take this one in.
+    if ((await ask(side)).incident) await step('ours', {});
+    const { past } = await ask(side);
+    if (a.door) {
+      await asRoot(a.vm, a.door.run);
+      await need(() => finding({ ...a.door, side }, a.door.find), 4);
+    }
+    await asRoot(a.vm, a.run);
+    const from = Date.now();
+    await need(async () => (await storyNow(side))?.story.state === 'inside', 4);
+    r.found = seconds(from);
+    const all = await need(async () => {
+      const now = await storyNow(side);
+      const its = (code, facts) =>
+        now?.incident.items.some((i) => i.code === code && same(facts, i));
+      r.missing = a.wants.filter(([code, facts]) => !its(code, facts)).map(([code]) => code);
+      return r.missing.length === 0 ? now : null;
+    }, 8);
+    r.whole = seconds(from);
+    const { story } = all;
+    r.title = phrase(story.title);
+    r.text = phrase(story.text);
+    r.circles = story.circles.map((c) => `${phrase(c.title)}: ${phrase(c.text)}`);
+    r.lines = story.lines.length;
+    console.log(`${side}: "${r.title}" after ${r.found} s, all of it after ${r.whole} s`);
+    if (process.env.LAB_PAUSE) await sleep(Number(process.env.LAB_PAUSE) * 1000);
+
+    // The page's steps, in their order: each command as a person runs it, then its tick.
+    for (const s of story.steps) {
+      const did = { step: phrase(s.title), ...(s.cmd ? { cmd: s.cmd } : {}) };
+      r.steps.push(did);
+      if (s.kind === 'move') continue;
+      if (s.cmd) {
+        const ran = await asPerson(a.vm, s.cmd);
+        did.ok = ran.code === 0;
+        if (!did.ok) did.output = ran.text.slice(-400);
+      }
+      if (!s.sees) did.byHand = (await step('steps', { step: s.id, done: true })).status === 204;
+      const since = Date.now();
+      const done = await until(async () => {
+        const now = await storyNow(side);
+        return now?.story.steps.find((x) => x.id === s.id)?.done;
+      });
+      did.ticked = done ? seconds(since) : null;
+    }
+    const last = await need(async () => {
+      const now = await storyNow(side);
+      return now?.story.state === 'out' ? now.story : null;
+    }, 3);
+    r.out = phrase(last.title);
+    if (process.env.LAB_PAUSE) await sleep(Number(process.env.LAB_PAUSE) * 1000);
+    // What only a person can do and say: they moved on.
+    for (const s of last.steps.filter((x) => !x.done)) {
+      const { status } = await step('steps', { step: s.id, done: true });
+      const did = r.steps.find((x) => x.step === phrase(s.title));
+      if (did) did.byHand = status === 204;
+    }
+    await need(async () => {
+      const now = await ask(side);
+      return !now.incident && now.past === past + 1;
+    }, 3);
+    r.closed = seconds(from);
+    r.ok = r.steps.every((s) => s.ok !== false && s.byHand !== false && s.ticked !== null);
+  } catch (err) {
+    r.ok = false;
+    r.error = err.message;
+  } finally {
+    await asRoot(a.vm, a.clean).catch((err) => console.log(`  clean ${side}: ${err.message}`));
+  }
+  return r;
+}
+
+function tell(a) {
+  const lines = [
+    `## ${a.side === 'servers' ? 'On a server' : 'On Kubernetes'} (${a.on}): ${a.ok ? 'from the first sign to the end' : `**stopped: ${a.error ?? 'a step failed'}**`}`,
+    '',
+    `What was done: ${a.does.join('; ')}.`,
+    '',
+    `- **"${a.title ?? ''}"** ${a.found ?? '?'} s after the first step; everything of it ${a.whole ?? '?'} s after.${a.missing?.length ? ` Never seen: ${a.missing.join(', ')}.` : ''}`,
+    `- The page said: ${a.text ?? ''}`,
+    `- The drawing, with ${a.lines ?? 0} lines: ${(a.circles ?? []).join(' · ')}`,
+    '',
+    '| Step on the page | Command | Worked | Its tick |',
+    '|---|---|---|---|',
+    ...a.steps
+      .map((s) =>
+        [
+          s.step,
+          s.cmd ? `\`${s.cmd}\`` : '',
+          s.cmd ? (s.ok ? 'yes' : `**no**: ${s.output}`) : 'words',
+          s.byHand ? 'by hand' : s.ticked === undefined ? '' : `${s.ticked ?? '**never**'} s`,
+        ]
+          .map((c) => String(c).replaceAll('|', '\\|').replaceAll('\n', ' '))
+          .join(' | '),
+      )
+      .map((l) => `| ${l} |`),
+    '',
+    `Then: "${a.out ?? ''}", and it was over ${a.closed ?? '?'} s after the first step.`,
+    '',
+  ];
+  console.log(lines.join('\n'));
+  if (!out) return;
+  mkdirSync(out, { recursive: true });
+  writeFileSync(`${out}/attack-${a.side}.json`, `${JSON.stringify(a, null, 2)}\n`);
+  writeFileSync(`${out}/attack-${a.side}.md`, lines.join('\n'));
 }
 
 await main();

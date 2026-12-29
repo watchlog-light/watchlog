@@ -351,6 +351,8 @@ if dpkg -V procps | grep -q '/usr/bin/vmstat$'; then cp -p /opt/lab/vmstat /usr/
     },
     {
       check: 'login_log_emptied',
+      // Where the kernel shows who did it, it is told once, with the program (ADR-355).
+      or: 'logs_wiped',
       vm: on.log,
       does: 'the list of logins is emptied',
       run: ': > /var/log/wtmp',
