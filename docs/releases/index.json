@@ -47,6 +47,19 @@
   ],
   "releases": [
     {
+      "version": "1.36.0",
+      "date": "2026-12-29",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "The Security page, drawn anew",
+      "summary": "The Security page is one clear picture for each thing it checks. An open port always looks open, every container and pod stands inside its own server or node, and a login that wasn't yours goes to the top with the command that locks it out.",
+      "highlights": [
+        "**Open ports:** a door for each port, and an open one never looks shut",
+        "**Containers:** press one to see how far somebody in it would get",
+        "**Logins:** \"No, that wasn't us\" stays at the top, with how to lock the account out"
+      ]
+    },
+    {
       "version": "1.35.0",
       "date": "2026-12-29",
       "kind": "feature",

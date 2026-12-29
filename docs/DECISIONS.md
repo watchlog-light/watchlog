@@ -9330,3 +9330,33 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: the page shows one scene at a time and nothing a scene draws is quietly dropped, because each finding a scene can't draw is still
   listed in words under its tab. Where the design asked for more than the product can prove — successful-login counts, per-hour names, whole-cluster
   pod maps — the drawing stops at what was checked, and the gap is a known, deliberate one (see the report of 1.35.0), not a bug.
+
+## ADR-360: The Security page looks as it was drawn, and knows every container by name
+
+- Date: 2026-12-29 · Status: accepted (the owner). Amends ADR-359: the look, "No new backend route", and what a login that wasn't yours does to the headline
+- Context: 1.35.0 had the approved design's four scenes, but not its look: tabs as filled boxes, two cards, the containers as a list without their
+  machines, and ports that anybody could reach drawn as shut doors. The owner rejected it. Most of the gap had one cause: the answer named only the risky
+  containers, so the page couldn't draw the others, and it drew less instead of asking for more.
+- Decision:
+  - **The approved drawing is the specification of the look.** The page is measured against it, part by part (place, size, colour, type), on both sides
+    and in both themes, before a release. A difference stays only when the drawing would say something untrue; then the look stays and the words change.
+  - **One card.** Headline, tab bar, scene, side box and "Everything we check in …" are one card, and what a scene can't show is a row in it. The tabs are a
+    bar with one hairline, the open one raised with a line in its state's colour. The card's own width chooses the layout, not the window's, because
+    the sidebar takes some of the window.
+  - **An open port is never drawn or read as a closed one.** Every state of a lane has a door of its own. Open with nobody's judgement on it is a grey
+    door that stands open; one nobody could look at is a dashed frame with "?", never a shut door. A test goes over every state.
+  - **`GET /security/containers`** (session): each container or workload the checks looked at, with what it has beside its own, and the machines nobody
+    could look at. It reads what the agents already report, so no new data leaves a machine. It exists so that the picture can tell "looked at and
+    ordinary" from "nobody looked": only the first is green. Which pod runs on which node, and who talks to whom, come from the pods, the fleet and
+    the service map that the dashboard already has. A risk that can't be matched to something running stays a row; there is no nameless hexagon.
+  - **What isn't known is grey.** The rights of a pod's service account aren't read beyond cluster-admin, so an ordinary pod is grey, "We found no extra
+    power", and never green. Reading every role would be a new right for the cluster agent, for one colour.
+  - **Red is a break-in, nothing else.** A container with too much power is amber, however far it reaches.
+  - **A login that wasn't yours is the headline.** ADR-359 kept the verdict as it was, so the most important thing somebody can tell the page changed
+    almost nothing on it. Now the headline says it, and the browser remembers it. It is still that person's word and not a finding: nothing is
+    stored on the server, no message is sent, and it can be taken back.
+  - **The command that locks an account out** ends its sessions and stops both its passwords and its keys. The page warns that this ends your own sessions too if you use
+    that account. For root, or a name that isn't a plain one, there is no command: the page says to close the way they came in.
+- Consequences: the page asks for four answers when Containers is opened, none before. On a fleet of 300 nodes and 5,000 pods it draws seven machines and
+  counts the rest. Four sentences of the drawing can't be said and aren't: how many logins were right, how many strangers a single port had today,
+  which image a container runs, and that a pod's own rights are ordinary.

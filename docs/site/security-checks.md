@@ -61,6 +61,60 @@ What was already there when we first looked is only ever something to check, eve
 nobody knows how long it had been there, or who put it there. The page says so. What is a break-in
 by itself, such as a mining program, counts from the first look on.
 
+## The page, tab by tab
+
+When nobody is inside, the page is one card with a tab for each thing it checks. Under a tab's name
+stands the most serious thing there, or that all is fine. Press anything in a picture, and the box
+beside it says what it is and what to do. **Everything we check in …** at the end lists every check by
+name. What a picture can't show stands under it as a row. The pictures came with 1.35, and look as
+described here since 1.36.
+
+### Right now
+
+Your servers or nodes stand inside a sphere, and its openings are your ports. **A light is a real
+connection** of the last half minute. When there are many, one light stands for several, and the page
+says how many. A pale light comes from your own network. No connection, no light. **Pause** stops the
+movement.
+
+### The doors
+
+A door for each port, and how it stands says who can come in:
+
+| The door                    | What it means                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| Wide open, green            | A website. It should be open.                                                                    |
+| Open, amber                 | One to close, such as a Redis without a password, or SSH that strangers guess at.                |
+| Ajar, amber                 | A new port, or one we can't judge alone: **Is it yours?** An Owner or Admin can answer it.       |
+| Open, grey                  | Others reach it, and WatchLog doesn't know the program behind it.                                |
+| Shut                        | It asks for a login or a key, or only your own network reaches it. The line under it says which. |
+| A dashed frame with a **?** | We couldn't look. It is never drawn as shut.                                                     |
+
+After you have run the command, the door closes when the agent sees the change, usually within two
+minutes, and not before.
+
+### The login wall
+
+The wrong passwords of the last 24 hours, a column for each hour. One dot is one try, or as many as
+the page says. Press an hour to see who tried last. A login worth a second look stands above its hour:
+**Was this you?** After **No, that wasn't us** the page says so at the top and shows how to lock the
+account out. That ends its sessions, and neither its password nor its keys work any more, so be sure
+that you have another way in. Only your own browser remembers this answer, and you can undo it.
+
+How many logins were right isn't shown: ordinary ones never leave your server.
+
+### The containers
+
+Each large hexagon is a server or a node, and the small ones in it are its containers or pods. Press
+one, and the colour spreads as far as somebody inside it would get: **They would control all of
+web-2**. A dotted line leads to what it really talks to, from the service map.
+
+- **Amber** has more power than it needs. Red is only for a break-in.
+- **Green** was looked at in full, and has only its own power.
+- **Grey** means that we don't know everything. An ordinary pod is grey: WatchLog doesn't read what
+  its service account may do, unless that is cluster admin.
+
+At most seven machines are drawn, the ones with a risk first. The rest are counted in words.
+
 ## Someone is inside
 
 When a sign of a break-in is found, the page puts everything that belongs to it together: how they
@@ -141,7 +195,7 @@ rule too, because the agent asks the program again and gets no answer.
 
 ## Visitors
 
-The dots and the bars count connections by port: from a public address, or from your own
+The lights, the dots at the doors and the numbers of visits count connections by port: from a public address, or from your own
 network. **Who connected is never kept or sent.** They count connections, not people. Behind a
 load balancer or a proxy that puts its own address in, visitors look like your own network.
 Counting needs Linux 5.8 or newer and the agent's eBPF part; without it the page says that it
