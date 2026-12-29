@@ -443,6 +443,7 @@ export const SECURITY_WORDS = {
   // What to do, one sentence or two before each command.
   step: {
     program_file: 'This shows whose it is and when it was made.',
+    program_gone: 'Its file is gone. This shows who runs it, and since when.',
     program_container: 'This shows what runs in its container.',
     program_pod: 'This shows its pod and when it started.',
     program_stop: "If it isn't yours, stop it. Its file stays, so you can look at it later.",

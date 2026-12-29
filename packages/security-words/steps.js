@@ -182,6 +182,16 @@ function programLook(f) {
     const name = quoted(f.name);
     return step('program_container', null, name && `sudo docker top ${name}`);
   }
+  if (f.gone) {
+    const file = quotedPattern(f.path);
+    const its =
+      file && `sudo find /proc -maxdepth 2 -name exe -lname ${file.slice(0, -1)} (deleted)'`;
+    return step(
+      'program_gone',
+      null,
+      its && `${its} | cut -d/ -f3 | paste -sd, - | xargs -r ps -o user,lstart,args -p`,
+    );
+  }
   const file = quotedPath(f.path);
   return step('program_file', null, file && `sudo ls -l --time-style=full-iso ${file}`);
 }

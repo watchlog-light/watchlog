@@ -116,6 +116,31 @@ describe.each(['servers', 'kubernetes'] as const)('on %s', (side) => {
   });
 });
 
+it('a program whose file is gone is looked for by its process, not its file', () => {
+  const first = (facts: Record<string, unknown>) =>
+    rowsOf(
+      [
+        {
+          id: '1',
+          code: 'run_deleted',
+          level: 'odd',
+          found: '2026-12-29T00:00:00Z',
+          facts: { node: 'web-1', kind: 'service', name: 'shop.service', gone: true, ...facts },
+        },
+      ],
+      { side: 'servers', machines: 1 },
+    )[0]!.fixes[0]!.steps[0]!;
+  const look = (file: string) =>
+    `sudo find /proc -maxdepth 2 -name exe -lname '${file} (deleted)' | cut -d/ -f3 | paste -sd, - | xargs -r ps -o user,lstart,args -p`;
+  expect(first({ path: '/tmp/.x' }).cmd).toBe(look('/tmp/.x'));
+  // Somebody's name was left out of the path: any name fits there.
+  expect(first({ path: '/home/***/.x' }).cmd).toBe(look('/home/*/.x'));
+  expect(first({ path: "/tmp/a' b" }).cmd).toBeUndefined();
+  expect(first({ path: '/tmp/.x', gone: undefined }).cmd).toBe(
+    "sudo ls -l --time-style=full-iso '/tmp/.x'",
+  );
+});
+
 it('every check belongs to an area, and no template is left without a use of its section', () => {
   for (const [code, c] of Object.entries(CHECKS)) {
     expect(AREAS, code).toContain(c.area);

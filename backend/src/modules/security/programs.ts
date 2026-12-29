@@ -449,6 +449,7 @@ class Weighed {
       ...(p.by ? { by: p.by } : {}),
       ...(p.of ? { of: p.of } : {}),
       ...(p.root ? { root: true } : {}),
+      ...(has(p, 'gone') ? { gone: true } : {}),
       ...(p.from ? { from: p.from } : {}),
       ...(p.cpu ? { cpu: p.cpu } : {}),
       ...(p.hot ? { hot: true } : {}),

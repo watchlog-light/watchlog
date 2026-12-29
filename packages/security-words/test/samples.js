@@ -30,6 +30,8 @@ function programs(side, node, name, since) {
   const egress = { destination: 'files.example', port: 443, since, n: 9, bytes: 734_003_200 };
   return [
     ...['run_from_tmp', 'run_deleted', 'exec_not_in_image', 'tor'].flatMap((c) => both(c, its)),
+    ...both('run_deleted', { ...its, gone: true }),
+    ...both('run_deleted', { ...home, gone: true }),
     ...both('run_from_tmp', { ...its, signs: ['shell'] }),
     ...both('run_from_tmp', { ...home, before: true, to: [] }),
     ...both('run_memory_only', { ...its, path: '' }),
