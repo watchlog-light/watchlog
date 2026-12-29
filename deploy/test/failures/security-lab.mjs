@@ -622,7 +622,7 @@ async function attack(side) {
     const { story } = all;
     r.title = phrase(story.title);
     r.text = phrase(story.text);
-    r.circles = story.circles.map((c) => `${phrase(c.title)}: ${phrase(c.text)}`);
+    r.circles = story.circles.map((c) => `${phrase(c.title)}: ${phrase(c.sub)}`);
     r.lines = story.lines.length;
     console.log(`${side}: "${r.title}" after ${r.found} s, all of it after ${r.whole} s`);
     if (process.env.LAB_PAUSE) await sleep(Number(process.env.LAB_PAUSE) * 1000);
