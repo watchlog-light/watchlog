@@ -85,6 +85,8 @@ movement.
 | Shut                        | It asks for a login or a key, or only your own network reaches it. The line under it says which. |
 | A dashed frame with a **?** | We couldn't look. It is never drawn as shut.                                                     |
 
+![Open ports on the demo's server: two websites and three programs WatchLog doesn't know stand open, and so does Docker's port 2375, in amber, with the box that says it asks for no password and how to close it](../images/security-open-ports.png)
+
 After you have run the command, the door closes when the agent sees the change, usually within two
 minutes, and not before.
 
@@ -99,6 +101,8 @@ How many logins were right isn't shown: ordinary ones never leave your server.
 **The containers.** Each large hexagon is a server or a node, and the small ones in it are its containers or pods. Press
 one, and the colour spreads as far as somebody inside it would get: **They would control all of
 web-2**. A dotted line leads to what it really talks to, from the service map.
+
+![Containers on the demo's cluster: two nodes with all their pods, those that run as root in amber, and the box about the pressed one, analytics, with where it runs, why it is amber and what it talks to](../images/security-containers.png)
 
 - **Amber** has more power than it needs. Red is only for a break-in.
 - **Green** was looked at in full, and has only its own power.
