@@ -160,7 +160,7 @@ func (s *systemd) ask(name string) {
 func (s *systemd) serve(c net.Conn) {
 	defer func() { _ = c.Close() }()
 	r := bufio.NewReader(c)
-	w := io.MultiWriter(c, s)
+	w := io.MultiWriter(s, c) // noted before it is sent: a test may ask as soon as it has its answer
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
