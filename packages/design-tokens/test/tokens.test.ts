@@ -80,6 +80,7 @@ describe('tokens.css', () => {
         !name.startsWith('--wc-') &&
         !name.startsWith('--pb-') &&
         !name.startsWith('--sec-') &&
+        !name.startsWith('--sc-') &&
         !name.includes('cause-') &&
         !name.startsWith('--pro') &&
         !(name in TEXT_TOKENS_DARK),
