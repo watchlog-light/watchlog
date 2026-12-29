@@ -107,17 +107,15 @@ type Watch struct {
 	busy map[string]time.Time
 	deaf bool
 
-	marking sync.Mutex                        // held while the kernel is told the pools' addresses
-	link    func(name string) (string, error) // os.Readlink, for tests another
+	marking  sync.Mutex                        // held while the kernel is told the pools' addresses
+	telling  sync.Mutex                        // held while it is told the files with passwords and keys
+	renewing bool                              // it is told them again in a moment
+	link     func(name string) (string, error) // os.Readlink, for tests another
+	later    func(d time.Duration, do func())  // time.AfterFunc, for tests another
 
 	// people are the homes with a person's name, read when peopleAt says.
 	people   []string
 	peopleAt time.Time
-
-	// When the files with passwords and keys were looked for, and whether some folders couldn't
-	// be listed: only Look touches them.
-	secretsAt time.Time
-	partly    bool
 }
 
 // placed is a cgroup's place, and whether that is its last word.
@@ -249,6 +247,7 @@ func (w *Watch) Event(e ebpf.GuardEvent) {
 		if len(w.writes) > maxWrites {
 			w.writes = slices.Delete(w.writes, 0, len(w.writes)-maxWrites)
 		}
+		w.renews(e)
 	case ebpf.GuardStart:
 		w.started(e, now)
 	case ebpf.GuardConnect, ebpf.GuardMark:

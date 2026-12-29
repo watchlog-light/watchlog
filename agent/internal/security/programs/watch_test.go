@@ -471,6 +471,71 @@ func TestPoolsTorAndTheCloudsKeys(t *testing.T) {
 	}
 }
 
+// A new account or password puts another file in the old one's place. The kernel hears of it at the
+// next look, and before that when it told of the writing.
+func TestAPasswordFileThatIsReplaced(t *testing.T) {
+	m := newMachine(t)
+	var soon []func()
+	m.later = func(_ time.Duration, do func()) { soon = append(soon, do) }
+	replace := func() ebpf.FileID {
+		t.Helper()
+		next, file := filepath.Join(m.Root, "etc/shadow+"), filepath.Join(m.Root, "etc/shadow")
+		if err := os.WriteFile(next, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, file); err != nil {
+			t.Fatal(err)
+		}
+		id, err := fileID(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	is := func(when string, id ebpf.FileID) {
+		t.Helper()
+		if len(m.secrets) != 1 || m.secrets[id] != 1 {
+			t.Errorf("%s: %v, not %v", when, m.secrets, id)
+		}
+	}
+	first := replace()
+	m.Look()
+	is("the first look", first)
+	second := replace()
+	m.pass(time.Minute)
+	m.Look()
+	is("a minute later", second)
+
+	etc, err := fileID(filepath.Join(m.Root, "etc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrote := func(folder uint64, file string) {
+		m.logs(ebpf.GuardWrote, ebpf.GuardEvent{Program: ebpf.Program{PID: 95, Names: []string{"useradd", "sbin", "usr"}, Depth: 3, Cgroup: loginCgroup}, A: uint32(folders["etc"]), File: file, FileIno: folder})
+	}
+	wrote(etc.Ino+1, "shadow+") // a container's
+	wrote(etc.Ino, "hosts")
+	if len(soon) != 0 {
+		t.Error("only the machine's own passwords")
+	}
+	third := replace()
+	wrote(etc.Ino, "gshadow+")
+	wrote(etc.Ino, "shadow+")
+	if len(soon) != 1 {
+		t.Fatalf("%d times for one account", len(soon))
+	}
+	is("not yet", second)
+	soon[0]()
+	is("in a moment", third)
+	fourth := replace()
+	wrote(etc.Ino, "nshadow")
+	if len(soon) != 2 {
+		t.Fatal("not again")
+	}
+	soon[1]()
+	is("the next time", fourth)
+}
+
 func TestReadingWipingLeavingAndTryingDoors(t *testing.T) {
 	m := newMachine(t)
 	if err := os.WriteFile(filepath.Join(m.Root, "var/log/auth.log"), nil, 0o600); err != nil {

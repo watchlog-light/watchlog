@@ -19,8 +19,13 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
-// secretsAgain is how often the files with passwords and keys are looked for.
-const secretsAgain = 10 * time.Minute
+const (
+	// peopleAgain is how often it is read whose homes bear a person's name.
+	peopleAgain = 10 * time.Minute
+	// renamed is how long after a program began to write the file with new passwords it has taken
+	// the old one's place.
+	renamed = time.Second / 2
+)
 
 // systemSecrets are the machine's own, by kind; homeSecrets those of an account, in its home.
 var (
@@ -39,7 +44,7 @@ var (
 
 // homes reads whose home folders bear a person's name, now and then.
 func (w *Watch) homes(now time.Time) {
-	if w.Root == "" || !w.peopleAt.IsZero() && now.Sub(w.peopleAt) < secretsAgain {
+	if w.Root == "" || !w.peopleAt.IsZero() && now.Sub(w.peopleAt) < peopleAgain {
 		return
 	}
 	people := changes.People(os.DirFS(w.Root))
@@ -72,15 +77,41 @@ func (w *Watch) files(looked map[string]string) {
 	if !w.Can.Files {
 		return
 	}
-	now := w.now()
-	if w.secretsAt.IsZero() || now.Sub(w.secretsAt) >= secretsAgain {
-		found, partly := w.secretFiles()
-		err := w.Kernel.SetSecrets(found) // an error: there is no room for all of them
-		w.secretsAt, w.partly = now, partly || err != nil
-	}
-	if w.partly {
+	if w.tellSecrets() {
 		looked[PartReads] = whyPartly
 	}
+}
+
+// tellSecrets tells the kernel the numbers that the files with passwords and keys have now: a new
+// account or password puts another file in the old one's place.
+func (w *Watch) tellSecrets() (partly bool) {
+	w.telling.Lock()
+	defer w.telling.Unlock()
+	found, partly := w.secretFiles()
+	err := w.Kernel.SetSecrets(found) // an error: there is no room for all of them
+	return partly || err != nil
+}
+
+// renews has the kernel told again as soon as somebody writes the machine's passwords, and not at
+// the next look: who makes an account may read them all right after it.
+func (w *Watch) renews(e ebpf.GuardEvent) {
+	if w.renewing || !strings.Contains(e.File, "shadow") {
+		return
+	}
+	if etc, err := fileID(filepath.Join(w.Root, "etc")); err != nil || etc.Ino != e.FileIno {
+		return // some container's, or a folder that is only called like it
+	}
+	w.renewing = true
+	later := w.later
+	if later == nil {
+		later = func(d time.Duration, do func()) { time.AfterFunc(d, do) }
+	}
+	later(renamed, func() {
+		w.mu.Lock()
+		w.renewing = false
+		w.mu.Unlock()
+		w.tellSecrets()
+	})
 }
 
 // systemLogs are the logs of the machine itself, by their numbers.
