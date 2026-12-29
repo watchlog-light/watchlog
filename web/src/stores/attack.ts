@@ -13,18 +13,22 @@ export const useAttackStore = defineStore('attack', () => {
   const count = ref(0);
   const countFor = ref<string | null>(null);
   let countAt = 0;
+  let round = 0;
 
   function set(clusterId: string, attacks: number) {
+    round++;
     count.value = attacks;
     countFor.value = clusterId;
     countAt = Date.now();
   }
   async function load(clusterId: string): Promise<void> {
     if (countFor.value === clusterId && Date.now() - countAt < FRESH_MS) return;
+    const mine = ++round;
     const { attacks } = await api<SecurityCount>(
       `/security/count?cluster=${encodeURIComponent(clusterId)}`,
     );
-    set(clusterId, attacks);
+    // Another cluster was asked for since, or the page said it first: this answer is late.
+    if (mine === round) set(clusterId, attacks);
   }
   const of = (clusterId: string | null) => (countFor.value === clusterId ? count.value : 0);
 

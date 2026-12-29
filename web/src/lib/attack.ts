@@ -214,9 +214,11 @@ export interface Span {
 /** What the time line shows: the attack, and a little before it. */
 export function windowOf(beganAt: string, now: number): Span {
   const began = Date.parse(beganAt);
-  const before = Math.min(2 * HOUR, Math.max(3 * MIN, (now - began) * 0.18));
+  // A browser's clock may be behind.
+  const to = Math.max(now, began + MIN);
+  const before = Math.min(2 * HOUR, Math.max(3 * MIN, (to - began) * 0.18));
   // The metrics' range has an end: a month.
-  return { from: Math.max(began - before, now - 30 * DAY), to: now };
+  return { from: Math.max(began - before, to - 30 * DAY), to };
 }
 
 /** Where a moment stands on it, in percent. */

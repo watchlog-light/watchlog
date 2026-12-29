@@ -1,6 +1,6 @@
 {
   "side": "servers",
-  "startedAt": "2026-12-24T14:59:38.715Z",
+  "startedAt": "2026-12-24T14:59:38.654Z",
   "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
@@ -320,13 +320,13 @@
   ],
   "findings": [
     {
-      "id": "414d5769-0eff-4d8b-8a09-f469da94e661",
+      "id": "813290c1-01e7-4083-a621-2734d83ca2c1",
       "code": "run_from_tmp",
       "level": "break-in",
       "facts": {
         "to": [
           {
-            "at": "2027-01-05T15:01:37.913Z",
+            "at": "2027-01-05T15:01:37.341Z",
             "addr": "198.51.100.7",
             "name": "pool.example",
             "open": true,
@@ -343,20 +343,20 @@
         "image": "alpine",
         "power": true,
         "signs": ["dot", "pool"],
-        "since": "2027-01-05T15:01:37.913Z",
+        "since": "2027-01-05T15:01:37.341Z",
         "paused": true
       },
-      "since": "2027-01-05T15:01:38.001Z",
+      "since": "2027-01-05T15:01:38.000Z",
       "attack": "run_from_tmp web-2 container relaxed_noyce /tmp/.x"
     },
     {
-      "id": "862c5b28-49e9-4d81-90bc-2537febca5e0",
+      "id": "c6f23460-6266-4a10-9154-3050888a73fc",
       "code": "mining_pool",
       "level": "break-in",
       "facts": {
         "to": [
           {
-            "at": "2027-01-05T15:01:37.913Z",
+            "at": "2027-01-05T15:01:37.341Z",
             "addr": "198.51.100.7",
             "name": "pool.example",
             "open": true,
@@ -372,14 +372,14 @@
         "root": true,
         "image": "alpine",
         "power": true,
-        "since": "2027-01-05T15:01:37.913Z",
+        "since": "2027-01-05T15:01:37.341Z",
         "paused": true
       },
-      "since": "2027-01-05T15:01:38.001Z",
+      "since": "2027-01-05T15:01:38.000Z",
       "attack": "mining_pool web-2 container relaxed_noyce /tmp/.x"
     },
     {
-      "id": "442c5c60-9d98-4ef0-9bf1-1f9d55154ada",
+      "id": "b0ad0e5b-a82d-46e2-850f-ef693aadac3d",
       "code": "docker_api_open",
       "level": "break-in",
       "facts": {
@@ -390,41 +390,28 @@
         "port": 2375,
         "used": true,
         "image": "alpine",
-        "since": "2027-01-05T14:59:37.913Z",
+        "since": "2027-01-05T14:59:37.341Z",
         "paused": true
       },
-      "since": "2027-01-05T14:59:38.006Z",
+      "since": "2027-01-05T14:59:38.000Z",
       "attack": "docker_api_open web-2 2375 relaxed_noyce"
     },
     {
-      "id": "40d2ec49-6832-4fef-8554-b4f9bb89cbd0",
-      "code": "container_docker_socket",
+      "id": "24a6661b-d584-416f-9d2a-bcc15675c34b",
+      "code": "ssh_password",
       "level": "fix",
       "facts": {
-        "name": "traefik",
-        "node": "web-1",
-        "runtime": "docker"
+        "os": "rocky",
+        "node": "cache-1",
+        "port": 22,
+        "some": false,
+        "grade": "open",
+        "include": true
       },
-      "since": "2026-12-24T14:56:38.000Z"
+      "since": "2026-12-24T14:56:38.001Z"
     },
     {
-      "id": "6320e2e3-e53a-4c66-9d08-c995cbff563d",
-      "code": "package_exploited",
-      "level": "fix",
-      "facts": {
-        "os": "ubuntu",
-        "pro": false,
-        "cves": ["CVE-2026-1111"],
-        "node": "web-1",
-        "fixed": "3.0.13-0ubuntu3.5",
-        "names": ["libssl3t64", "openssl"],
-        "package": "openssl",
-        "installed": "3.0.13-0ubuntu3.4"
-      },
-      "since": "2026-12-24T14:56:38.000Z"
-    },
-    {
-      "id": "8b2f1e88-35d1-4bf2-be6f-ea76d9441ba9",
+      "id": "360f0e7f-e121-415d-8e16-a033969d2503",
       "code": "container_root",
       "level": "fix",
       "facts": {
@@ -440,62 +427,26 @@
           }
         ]
       },
-      "since": "2026-12-24T14:56:38.000Z"
+      "since": "2026-12-24T14:56:38.001Z"
     },
     {
-      "id": "93bd0ad1-0b55-4d44-b951-20802cc078fd",
-      "code": "redis_open",
+      "id": "381746bf-fce1-4ac2-bd7f-047c1584c798",
+      "code": "package_exploited",
       "level": "fix",
       "facts": {
-        "by": "service",
-        "name": "redis.service",
-        "node": "cache-1",
-        "port": 6379,
-        "grade": "open"
-      },
-      "since": "2026-12-24T14:56:38.000Z"
-    },
-    {
-      "id": "a4dde1dd-3308-4aa5-9077-704fe79f108c",
-      "code": "ssh_password",
-      "level": "fix",
-      "facts": {
-        "os": "rocky",
-        "node": "cache-1",
-        "port": 22,
-        "some": false,
-        "grade": "open",
-        "include": true
-      },
-      "since": "2026-12-24T14:56:38.000Z"
-    },
-    {
-      "id": "c00c2298-db69-4e9d-90b4-7ce2d7ac55bd",
-      "code": "login_guessing",
-      "level": "fix",
-      "facts": {
-        "n": 4276,
         "os": "ubuntu",
+        "pro": false,
+        "cves": ["CVE-2026-1111"],
         "node": "web-1",
-        "none": true,
-        "some": false,
-        "include": true
+        "fixed": "3.0.13-0ubuntu3.5",
+        "names": ["libssl3t64", "openssl"],
+        "package": "openssl",
+        "installed": "3.0.13-0ubuntu3.4"
       },
-      "since": "2026-12-24T14:56:38.000Z"
+      "since": "2026-12-24T14:56:38.001Z"
     },
     {
-      "id": "c77adb82-255d-4b57-9fcc-49bb57e0afce",
-      "code": "reboot_pending",
-      "level": "fix",
-      "facts": {
-        "os": "rocky",
-        "node": "cache-1",
-        "reason": "kernel"
-      },
-      "since": "2026-12-24T14:56:38.000Z"
-    },
-    {
-      "id": "d065c661-7041-4b14-be7f-cf3f70be55c7",
+      "id": "43503aeb-a8e1-4d79-b202-da8867392c14",
       "code": "ssh_password",
       "level": "fix",
       "facts": {
@@ -506,10 +457,10 @@
         "grade": "reached",
         "include": true
       },
-      "since": "2026-12-24T14:56:38.000Z"
+      "since": "2026-12-24T14:56:38.001Z"
     },
     {
-      "id": "dc7bbc67-124f-4afc-b07a-d05a868ad867",
+      "id": "6450a86e-5ed5-4539-8406-ea83c2fc42a4",
       "code": "ssh_password",
       "level": "fix",
       "facts": {
@@ -520,11 +471,33 @@
         "grade": "reached",
         "include": true
       },
-      "since": "2026-12-24T14:56:38.000Z",
+      "since": "2026-12-24T14:56:38.001Z",
       "attack": "ssh_password web-2"
     },
     {
-      "id": "ebbb067b-8dda-45dc-b39a-1fc08e63fead",
+      "id": "65166ea6-f02f-410d-bad9-c48c6a00d3a5",
+      "code": "reboot_pending",
+      "level": "fix",
+      "facts": {
+        "os": "rocky",
+        "node": "cache-1",
+        "reason": "kernel"
+      },
+      "since": "2026-12-24T14:56:38.001Z"
+    },
+    {
+      "id": "a210fdc7-b516-4034-8ab7-1b6b922b5eae",
+      "code": "container_docker_socket",
+      "level": "fix",
+      "facts": {
+        "name": "traefik",
+        "node": "web-1",
+        "runtime": "docker"
+      },
+      "since": "2026-12-24T14:56:38.001Z"
+    },
+    {
+      "id": "e106907b-20e2-4d07-aa52-95852665c583",
       "code": "login_guessing",
       "level": "fix",
       "facts": {
@@ -535,7 +508,34 @@
         "some": false,
         "include": true
       },
-      "since": "2026-12-24T14:56:38.000Z"
+      "since": "2026-12-24T14:56:38.001Z"
+    },
+    {
+      "id": "f321876a-8c45-474e-b5c2-8c539c330e5b",
+      "code": "login_guessing",
+      "level": "fix",
+      "facts": {
+        "n": 4276,
+        "os": "ubuntu",
+        "node": "web-1",
+        "none": true,
+        "some": false,
+        "include": true
+      },
+      "since": "2026-12-24T14:56:38.001Z"
+    },
+    {
+      "id": "f4bd4361-9367-4654-9848-b9027328618c",
+      "code": "redis_open",
+      "level": "fix",
+      "facts": {
+        "by": "service",
+        "name": "redis.service",
+        "node": "cache-1",
+        "port": 6379,
+        "grade": "open"
+      },
+      "since": "2026-12-24T14:56:38.001Z"
     }
   ],
   "ours": 0,
@@ -590,9 +590,9 @@
     }
   ],
   "incident": {
-    "id": "7da89b21-6e49-487f-b80b-32c7085306e1",
-    "beganAt": "2027-01-05T14:59:37.913Z",
-    "openedAt": "2027-01-05T14:59:38.006Z",
+    "id": "220f3203-7753-474d-bde2-39d57d820e0e",
+    "beganAt": "2027-01-05T14:59:37.341Z",
+    "openedAt": "2027-01-05T14:59:38.000Z",
     "items": [
       {
         "id": "docker_api_open web-2 2375 relaxed_noyce",
@@ -608,45 +608,13 @@
           "port": 2375,
           "used": true,
           "image": "alpine",
-          "since": "2027-01-05T14:59:37.913Z",
+          "since": "2027-01-05T14:59:37.341Z",
           "paused": true
         },
-        "at": "2027-01-05T14:59:37.913Z",
-        "found": "2027-01-05T14:59:38.006Z",
-        "frozen": "2027-01-05T15:18:38.002Z"
-      },
-      {
-        "id": "run_from_tmp web-2 container relaxed_noyce /tmp/.x",
-        "code": "run_from_tmp",
-        "key": "web-2 container relaxed_noyce /tmp/.x",
-        "level": "break-in",
-        "link": "sign",
-        "facts": {
-          "to": [
-            {
-              "at": "2027-01-05T15:01:37.913Z",
-              "addr": "198.51.100.7",
-              "name": "pool.example",
-              "open": true,
-              "port": 3333,
-              "what": "pool"
-            }
-          ],
-          "cpu": 97,
-          "kind": "container",
-          "name": "relaxed_noyce",
-          "node": "web-2",
-          "path": "/tmp/.x",
-          "root": true,
-          "image": "alpine",
-          "power": true,
-          "signs": ["dot", "pool"],
-          "since": "2027-01-05T15:01:37.913Z",
-          "paused": true
-        },
-        "at": "2027-01-05T15:01:37.913Z",
-        "found": "2027-01-05T15:01:38.001Z",
-        "frozen": "2027-01-05T15:18:38.002Z"
+        "at": "2027-01-05T14:59:37.341Z",
+        "found": "2027-01-05T14:59:38.000Z",
+        "frozen": "2027-01-05T15:18:38.002Z",
+        "finding": "b0ad0e5b-a82d-46e2-850f-ef693aadac3d"
       },
       {
         "id": "mining web-2 container relaxed_noyce /tmp/.x",
@@ -657,7 +625,7 @@
         "facts": {
           "to": [
             {
-              "at": "2027-01-05T15:01:37.913Z",
+              "at": "2027-01-05T15:01:37.341Z",
               "addr": "198.51.100.7",
               "name": "pool.example",
               "open": true,
@@ -675,10 +643,10 @@
           "image": "alpine",
           "power": true,
           "signs": ["pool", "hot"],
-          "since": "2027-01-05T15:01:37.913Z"
+          "since": "2027-01-05T15:01:37.341Z"
         },
-        "at": "2027-01-05T15:01:37.913Z",
-        "found": "2027-01-05T15:01:38.001Z",
+        "at": "2027-01-05T15:01:37.341Z",
+        "found": "2027-01-05T15:01:38.000Z",
         "over": "2027-01-05T15:18:38.002Z"
       },
       {
@@ -690,7 +658,7 @@
         "facts": {
           "to": [
             {
-              "at": "2027-01-05T15:01:37.913Z",
+              "at": "2027-01-05T15:01:37.341Z",
               "addr": "198.51.100.7",
               "name": "pool.example",
               "open": true,
@@ -706,12 +674,47 @@
           "root": true,
           "image": "alpine",
           "power": true,
-          "since": "2027-01-05T15:01:37.913Z",
+          "since": "2027-01-05T15:01:37.341Z",
           "paused": true
         },
-        "at": "2027-01-05T15:01:37.913Z",
-        "found": "2027-01-05T15:01:38.001Z",
-        "frozen": "2027-01-05T15:18:38.002Z"
+        "at": "2027-01-05T15:01:37.341Z",
+        "found": "2027-01-05T15:01:38.000Z",
+        "frozen": "2027-01-05T15:18:38.002Z",
+        "finding": "c6f23460-6266-4a10-9154-3050888a73fc"
+      },
+      {
+        "id": "run_from_tmp web-2 container relaxed_noyce /tmp/.x",
+        "code": "run_from_tmp",
+        "key": "web-2 container relaxed_noyce /tmp/.x",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "to": [
+            {
+              "at": "2027-01-05T15:01:37.341Z",
+              "addr": "198.51.100.7",
+              "name": "pool.example",
+              "open": true,
+              "port": 3333,
+              "what": "pool"
+            }
+          ],
+          "cpu": 97,
+          "kind": "container",
+          "name": "relaxed_noyce",
+          "node": "web-2",
+          "path": "/tmp/.x",
+          "root": true,
+          "image": "alpine",
+          "power": true,
+          "signs": ["dot", "pool"],
+          "since": "2027-01-05T15:01:37.341Z",
+          "paused": true
+        },
+        "at": "2027-01-05T15:01:37.341Z",
+        "found": "2027-01-05T15:01:38.000Z",
+        "frozen": "2027-01-05T15:18:38.002Z",
+        "finding": "813290c1-01e7-4083-a621-2734d83ca2c1"
       },
       {
         "id": "cron_downloads web-2 j1",
@@ -731,11 +734,11 @@
           "file": "/etc/cron.d",
           "name": "syslogd",
           "node": "web-2",
-          "since": "2027-01-05T15:04:37.913Z"
+          "since": "2027-01-05T15:04:37.341Z"
         },
-        "at": "2027-01-05T15:04:37.913Z",
+        "at": "2027-01-05T15:04:37.341Z",
         "found": "2027-01-05T15:04:38.000Z",
-        "over": "2027-01-05T15:21:37.999Z"
+        "over": "2027-01-05T15:21:38.000Z"
       },
       {
         "id": "ssh_key_new web-2 k1",
@@ -758,11 +761,11 @@
           "type": "ED25519",
           "user": "root",
           "print": "SHA256:K+6EEHN8GJY1ogwG0Zeu2UQMjoZwiJad0D2uJDp+Q6g",
-          "since": "2027-01-05T15:03:37.913Z"
+          "since": "2027-01-05T15:03:37.341Z"
         },
-        "at": "2027-01-05T15:03:37.913Z",
+        "at": "2027-01-05T15:03:37.341Z",
         "found": "2027-01-05T15:03:38.000Z",
-        "over": "2027-01-05T15:20:38.001Z"
+        "over": "2027-01-05T15:20:38.000Z"
       },
       {
         "id": "docker_api_open web-2:2375",
@@ -775,9 +778,9 @@
           "port": 2375,
           "grade": "reached"
         },
-        "at": "2026-12-24T14:56:38.000Z",
-        "found": "2026-12-24T14:56:38.000Z",
-        "over": "2027-01-05T15:19:38.002Z"
+        "at": "2026-12-24T14:56:38.001Z",
+        "found": "2026-12-24T14:56:38.001Z",
+        "over": "2027-01-05T15:19:38.000Z"
       },
       {
         "id": "ssh_password web-2",
@@ -793,12 +796,13 @@
           "grade": "reached",
           "include": true
         },
-        "at": "2026-12-24T14:56:38.000Z",
-        "found": "2026-12-24T14:56:38.000Z"
+        "at": "2026-12-24T14:56:38.001Z",
+        "found": "2026-12-24T14:56:38.001Z",
+        "finding": "6450a86e-5ed5-4539-8406-ea83c2fc42a4"
       }
     ],
     "marks": {},
-    "quietSince": "2027-01-05T15:21:37.999Z"
+    "quietSince": "2027-01-05T15:21:38.000Z"
   },
   "past": 0
 }

@@ -39,10 +39,16 @@ const props = defineProps<{
   /** Whether this person may say that a step is done, or that it was them. */
   can: boolean;
   busy: boolean;
+  /** The last look at the page failed: this is an older one. */
+  stale: boolean;
   /** Asks for the page again. */
   refresh: () => Promise<unknown>;
 }>();
-const emit = defineEmits<{ mark: [step: string, done: boolean]; ours: [] }>();
+const emit = defineEmits<{
+  mark: [step: string, done: boolean];
+  mine: [step: StoryStep];
+  ours: [];
+}>();
 
 const items = computed(() => props.answer.incident.items as AttackItem[]);
 const ctx = computed<StoryContext>(() => ({
@@ -68,11 +74,18 @@ const shown = computed(() =>
     ? story.value
     : storyOf(items.value, { ...ctx.value, now: new Date(head.value).toISOString() }),
 );
-const span = computed(() => windowOf(story.value.began, props.now));
+/** Not before WatchLog's last look, whatever the browser's clock says. */
+const looked = computed(() => Date.parse(props.answer.lookedAt ?? '') || 0);
+const span = computed(() => windowOf(story.value.began, Math.max(props.now, looked.value)));
 const { part, on: pro, known } = usePro();
 const replay = computed(() => part('security-replay'));
 const scrub = computed(() => part('security-scrub'));
 const offering = ref(false);
+const offer = ref<HTMLElement | null>(null);
+function later() {
+  offering.value = false;
+  offer.value?.focus();
+}
 const times = computed(() => story.value.moments.map((m) => Date.parse(m.at)));
 
 const title = computed(() => {
@@ -87,11 +100,27 @@ onBeforeUnmount(() => clearInterval(ticking));
 const lasted = computed(() =>
   story.value.state === 'inside'
     ? props.s.page('attack.for', {
-        time: lastedWords(props.s, second.value - Date.parse(story.value.began)),
+        time: lastedWords(
+          props.s,
+          Math.max(second.value, looked.value) - Date.parse(story.value.began),
+        ),
       })
     : '',
 );
 const over = computed(() => ['out', 'stopped'].includes(shown.value.state));
+/** Green only while it is known; before the attack nothing is wrong yet. */
+const mood = computed(() =>
+  shown.value.state === 'before' || (over.value && props.stale)
+    ? 'calm'
+    : over.value
+      ? 'ok'
+      : 'bad',
+);
+const DOT = {
+  bad: 'bg-page-red text-page-red',
+  ok: 'bg-page-green text-page-green',
+  calm: 'bg-page-muted text-page-muted',
+};
 const around = computed(() => story.value.around.map((a) => props.s.say(a.title)).join(', '));
 
 /** The menu counts it until they are locked out. */
@@ -125,9 +154,10 @@ const glide = () => (props.motion === 'off' ? ('auto' as const) : ('smooth' as c
 async function pick(id: string | null) {
   const before = picked.value;
   picked.value = id;
-  if (beside.value) return;
-  // The facts stand above the list: they come into view, and going back leads to the circle.
   await nextTick();
+  // Going back leads to the circle; where the facts stand above the list, they come into view.
+  if (!id && before) circleOf(before)?.focus({ preventScroll: true });
+  if (beside.value) return;
   if (id) side.value?.scrollIntoView({ block: 'start', behavior: glide() });
   else if (before) circleOf(before)?.scrollIntoView({ block: 'center', behavior: glide() });
 }
@@ -148,6 +178,11 @@ async function show(item: string) {
   if (!its) return;
   if (story.value.more.includes(its)) all.value = true;
   picked.value = its.id;
+  // The button that was pressed stands below, out of sight.
+  await nextTick();
+  side.value
+    ?.querySelector<HTMLElement>('[data-testid="attack-back"]')
+    ?.focus({ preventScroll: true });
 }
 /** A marker over the chart: with Pro the page goes to that moment, else to its circle. */
 function toMoment(id: string) {
@@ -208,11 +243,10 @@ watch(
       class="flex flex-wrap items-center gap-x-6 gap-y-3.5 px-8 pt-7 pb-4.5 max-md:gap-x-4 max-md:px-4.5 max-md:pt-5.5"
     >
       <span
-        :class="[
-          'beat size-4 flex-none rounded-full',
-          over ? 'bg-page-green text-page-green' : 'bg-page-red text-page-red',
-        ]"
-        :data-motion="over ? 'off' : motion"
+        :class="['beat size-4 flex-none rounded-full', DOT[mood]]"
+        :data-motion="mood === 'bad' ? motion : 'off'"
+        :data-mood="mood"
+        data-testid="attack-dot"
         aria-hidden="true"
       />
       <div class="min-w-0 flex-[1_1_300px]">
@@ -256,6 +290,7 @@ watch(
       />
       <button
         v-else-if="known && !pro"
+        ref="offer"
         type="button"
         class="flex min-h-12 items-center gap-2.5 rounded-full bg-page-pill px-5.5 text-[15px] font-semibold text-page-text hover:bg-page-secondary-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text"
         :aria-expanded="offering ? 'true' : 'false'"
@@ -269,7 +304,7 @@ watch(
         >
       </button>
     </div>
-    <AttackOffer v-if="offering && known && !pro" :side="answer.side" @close="offering = false" />
+    <AttackOffer v-if="offering && known && !pro" :side="answer.side" @close="later" />
 
     <div
       ref="mid"
@@ -311,6 +346,7 @@ watch(
           :waiting="waiting"
           @wait="wait"
           @mark="mark"
+          @mine="emit('mine', $event)"
           @ours="emit('ours')"
         />
         <span class="sr-only" role="status">{{ said }}</span>

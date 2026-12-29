@@ -188,6 +188,10 @@ describe('the time line', () => {
     // A long one doesn't begin with half a day of nothing.
     const long = windowOf(new Date(now - 5 * 24 * 60 * MIN).toISOString(), now);
     expect(now - 5 * 24 * 60 * MIN - long.from).toBe(120 * MIN);
+    // A clock that is behind the attack doesn't turn it around.
+    const behind = windowOf(story.began, Date.parse(story.began) - 60 * MIN);
+    expect(behind.to).toBeGreaterThan(Date.parse(story.began));
+    expect(behind.from).toBeLessThan(Date.parse(story.began));
   });
 
   it('has a few round times under it, and none where "now" stands', () => {

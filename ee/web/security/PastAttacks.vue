@@ -41,15 +41,18 @@ async function load() {
     past.value = got;
     failed.value = false;
   } catch {
-    failed.value = true;
+    if (props.cluster.id === cluster) failed.value = true;
   } finally {
-    loading.value = false;
+    if (props.cluster.id === cluster) loading.value = false;
   }
 }
 watch(
   () => [props.cluster.id, props.count] as const,
   ([cluster], before) => {
-    if (before && before[0] !== cluster) past.value = null;
+    if (before && before[0] !== cluster) {
+      past.value = null;
+      failed.value = false;
+    }
     void load();
   },
   { immediate: true },

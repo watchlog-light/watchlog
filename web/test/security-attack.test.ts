@@ -378,6 +378,113 @@ describe('the page while somebody is inside', () => {
     expect(ssh.find(id('security-fix')).exists()).toBe(true);
   });
 
+  it('what isn’t known to be theirs may be yours: one press, and it can be taken back', async () => {
+    const ours = 'POST /api/v1/security/ours';
+    const undo = 'POST /api/v1/security/ours/undo';
+    const admin = KUBE.incident!.items.find((i) => i.code === 'cluster_admin_new')!;
+    const less = change(KUBE, (a) => {
+      a.incident!.items = a.incident!.items.filter((i) => i.id !== admin.id);
+    });
+    const { w, calls } = await open([KUBE, less, KUBE], {
+      more: { [ours]: { status: 201, body: { ids: ['m1'] } }, [undo]: { status: 204 } },
+    });
+    const step = `[data-step="maybe ${admin.id}"]`;
+    await w.get(`${step} > button`).trigger('click');
+    // The agent sees that it is there, so nobody "did" it; that it is theirs, somebody can say.
+    expect(w.find(id('attack-mark')).exists()).toBe(false);
+    expect(w.find(id('attack-no-mark')).exists()).toBe(false);
+    const mine = openStep(w).get<HTMLElement>(id('attack-mine'));
+    expect(mine.text()).toBe("Yes, it's ours");
+    mine.element.focus();
+    await mine.trigger('click');
+    await flushPromises();
+    expect(posted(calls, ours)).toEqual([{ cluster: ID, findings: [admin.finding], how: 'ours' }]);
+    expect(w.find(step).exists()).toBe(false);
+    // Its button is gone, and the focus is at the step that is open now.
+    expect(document.activeElement?.closest('[data-step]')).not.toBeNull();
+    const toast = useToastStore();
+    expect(toast.toasts[0]!.message).toBe('Marked as yours.');
+    toast.act(toast.toasts[0]!.id);
+    await flushPromises();
+    expect(posted(calls, undo)).toEqual([{ cluster: ID, ids: ['m1'] }]);
+    expect(w.find(step).exists()).toBe(true);
+    // What is theirs has no such answer, and a viewer has none at all.
+    expect(w.get('[data-step]').find(id('attack-mine')).exists()).toBe(false);
+    w.unmount();
+    const { w: viewer } = await open(KUBE, { role: 'viewer' });
+    await viewer.get(`${step} > button`).trigger('click');
+    expect(viewer.find(id('attack-mine')).exists()).toBe(false);
+  });
+
+  it('the keyboard stays where it was: no press leaves it at the top of the page', async () => {
+    const move = 'move web-2';
+    const moved = change(AFTER, (a) => {
+      a.incident!.marks = { [move]: { at: new Date(NOW).toISOString() } } as never;
+    });
+    const { w } = await open([AFTER, moved, AFTER, FLEET], {
+      more: {
+        [STEPS]: [{ status: 204 }, { status: 204 }],
+        [OURS]: { status: 201, body: { ids: [] } },
+      },
+    });
+    const at = () => document.activeElement as HTMLElement;
+    const press = async (sel: string) => {
+      const el = w.get<HTMLElement>(sel);
+      el.element.focus();
+      await el.trigger('click');
+      await flushPromises();
+    };
+    // From the facts back to their circle.
+    await press(`${id('attack-circle')}[data-kind="box"]`);
+    await press(id('attack-back'));
+    expect(at().dataset.kind).toBe('box');
+    // "I moved it" and "It isn't done yet": the step they are about.
+    await press(id('attack-mark'));
+    expect(at().closest<HTMLElement>('[data-step]')?.dataset.step).toBe(move);
+    if (!w.find(id('attack-unmark')).exists()) await press(`[data-step="${move}"] > button`);
+    await press(id('attack-unmark'));
+    expect(at().closest<HTMLElement>('[data-step]')?.dataset.step).toBe(move);
+    // "Not now" of the offer: the button that opened it.
+    await press(id('attack-replay-offer'));
+    await press(id('attack-offer-close'));
+    expect(at().dataset.testid).toBe('attack-replay-offer');
+    // "Show me" below: the facts it shows.
+    await press('[data-area="programs"]');
+    await press(`${id('security-still')} button`);
+    expect(at().dataset.testid).toBe('attack-back');
+    await press(id('attack-back'));
+    // "It was us": what the page says now.
+    await press(id('attack-ours'));
+    expect(at().dataset.testid).toBe('security-headline');
+  });
+
+  it('what your team marked can be read and taken back while an attack is on', async () => {
+    const { w } = await open({ ...ATTACK, ours: 2 });
+    expect(w.find(id('security-marked')).exists()).toBe(false);
+    await w.get('[data-area="logins"]').trigger('click');
+    expect(w.get(id('security-marked')).text()).toContain('2 marked by your team');
+  });
+
+  it('a browser whose clock is behind shows the attack all the same', async () => {
+    vi.setSystemTime(Date.parse(ATTACK.incident!.beganAt) - 40 * 60_000);
+    const { w } = await open(ATTACK);
+    expect(w.get(id('attack-line')).text()).toMatch(/^For 17 min/);
+    expect(w.findAll(id('attack-marker'))).toHaveLength(5);
+  });
+
+  it('WatchLog doesn’t answer: what it shows is from then, and nothing stays green', async () => {
+    const { w } = await open(AFTER);
+    expect(w.get(id('attack-dot')).attributes('data-mood')).toBe('ok');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('no network')));
+    await pass(45_000);
+    expect(w.get(id('error-state')).text()).toContain(
+      `This could not be refreshed. What you see is from today at ${clock(new Date(NOW).toISOString())}.`,
+    );
+    expect(w.get(id('attack-title')).text()).toBe('They are locked out of web-2');
+    expect(w.get(id('attack-dot')).attributes('data-mood')).toBe('calm');
+    expect(w.findAll(`${id('security-tile')}[data-mood="ok"]`)).toHaveLength(0);
+  });
+
   it('a cluster: its own words, and what only came at the same time is asked, not said', async () => {
     const { w } = await open(KUBE);
     expect(w.get(id('attack-title')).text()).toBe('Someone is inside production');

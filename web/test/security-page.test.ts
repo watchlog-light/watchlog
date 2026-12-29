@@ -31,6 +31,7 @@ import {
   visitsOf,
 } from '@/lib/security';
 import { useAuthStore } from '@/stores/auth';
+import { useClustersStore } from '@/stores/clusters';
 import { useToastStore } from '@/stores/toast';
 import SecurityPage from '@/views/SecurityPage.vue';
 import { mockFetch, problem, USER, type Routes } from './fetch-mock';
@@ -139,6 +140,28 @@ describe('the sentence on top', () => {
     expect(top(calm, TRIES).line).toBe('4,989 tries since yesterday. 7 things to fix.');
     expect(top(clean(FLEET), NONE)).toMatchObject({ line: 'Nothing to fix.', mood: 'ok' });
     expect(top(clean(FLEET)).line).toBe('Nothing to fix.');
+  });
+
+  it('after an attack: nobody is inside now, never that nobody got in', () => {
+    const calm = { ...answered(FLEET), past: 1 };
+    expect(top(calm, NONE)).toEqual({
+      title: 'Nobody is inside now',
+      line: '1 attack in the last 30 days. 7 things to fix.',
+      note: '',
+      mood: 'ok',
+    });
+    expect(top({ ...clean(FLEET), past: 2 }, TRIES).line).toBe(
+      '2 attacks in the last 30 days. 4,989 tries since yesterday.',
+    );
+    // Where it couldn't look, or waits for an answer, it says that first and the number too.
+    expect(top({ ...FLEET, past: 1 }, NONE)).toMatchObject({
+      title: '3 things to check',
+      line: 'If they are yours, there is no sign of a break-in. 1 attack in the last 30 days. 7 things to fix.',
+    });
+    expect(top({ ...MIXED, past: 1 })).toMatchObject({
+      title: 'No sign of a break-in where we could look',
+      line: '1 attack in the last 30 days. 3 things to fix.',
+    });
   });
 
   it('says so when it is still learning, or couldn’t look everywhere', () => {
@@ -867,6 +890,73 @@ describe('the page', () => {
     expect(w.get('[data-testid="security-waiting"]').text()).toContain(
       'Waiting for the first server',
     );
+  });
+
+  describe('another cluster is picked', () => {
+    const OTHER = '01a18f2a-22a8-7457-94af-5a66bca41e98';
+    const two = {
+      'GET /api/v1/clusters': {
+        status: 200,
+        body: { clusters: [cluster(), cluster({ id: OTHER, name: 'staging' })] },
+      },
+      [`GET /api/v1/security/visits?cluster=${OTHER}`]: { status: 200, body: visits() },
+      [`GET /api/v1/security/tries?cluster=${OTHER}`]: { status: 200, body: NONE },
+    };
+    const pick = async () => {
+      useClustersStore().select(OTHER);
+      await flushPromises();
+    };
+    // The browser remembers which one was picked.
+    afterEach(() => localStorage.clear());
+
+    it('nothing of the first one stays: the skeleton, and an error if the other can’t be had', async () => {
+      const { w } = await open(answered(FLEET), cluster(), visits(), {
+        more: { ...two, [`GET /api/v1/security?cluster=${OTHER}`]: problem(500, 'no') },
+      });
+      expect(w.get('[data-testid="security-headline"]').text()).toBe('Nobody got in');
+      await pick();
+      expect(w.text()).not.toContain('Nobody got in');
+      expect(w.find('[data-testid="security-tile"]').exists()).toBe(false);
+      expect(w.get('[data-testid="error-state"]').text()).toContain(
+        'Security could not be loaded.',
+      );
+    });
+
+    it('Undo is for the cluster the answer was given for', async () => {
+      const undo = `${POST}/undo`;
+      const { w, calls } = await open(FLEET, cluster(), visits(), {
+        more: {
+          ...two,
+          [`GET /api/v1/security?cluster=${OTHER}`]: { status: 200, body: clean(FLEET) },
+          [POST]: { status: 201, body: { ids: ['m1'] } },
+          [undo]: { status: 204 },
+        },
+      });
+      await w.get('[data-row="ssh_key_new"] [data-testid="security-ours"]').trigger('click');
+      await flushPromises();
+      await pick();
+      const toast = useToastStore();
+      toast.act(toast.toasts[0]!.id);
+      await flushPromises();
+      expect(answersIn(calls).at(-1)).toEqual([
+        '/api/v1/security/ours/undo',
+        { cluster: ID, ids: ['m1'] },
+      ]);
+    });
+  });
+
+  it('WatchLog doesn’t answer: it says from when this is, and nothing here is green', async () => {
+    const { w } = await open(answered(FLEET));
+    const mood = () => w.get('[data-testid="security-top"]').attributes('data-mood');
+    expect(mood()).toBe('ok');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('no network')));
+    await vi.advanceTimersByTimeAsync(45_000);
+    await flushPromises();
+    expect(w.get('[data-testid="error-state"]').text()).toMatch(
+      /This could not be refreshed\. What you see is from today at \d\d:\d\d\./,
+    );
+    expect(mood()).toBe('calm');
+    expect(w.findAll('[data-testid="security-tile"][data-mood="ok"]')).toHaveLength(0);
   });
 
   it('no cluster at all', async () => {

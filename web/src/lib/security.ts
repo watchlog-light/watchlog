@@ -223,9 +223,11 @@ export function headline(
     // the break-in itself.
     title: n.odd
       ? s.page('title.odd', { n: n.odd })
-      : s.page(how === 'quiet' ? 'title.nobody' : `title.${how}`),
+      : s.page(how !== 'quiet' ? `title.${how}` : a.past ? 'title.now' : 'title.nobody'),
     line: [
       ...(n.odd ? [s.page(`top.ours.${how}`, {}, n.odd)] : []),
+      // Somebody did get in, not long ago.
+      ...sentence(a.past ? s.page('past.count', { n: a.past }) : ''),
       ...(tries?.total ? [triesLine(s, tries)] : []),
       ...sentence(
         n.fix

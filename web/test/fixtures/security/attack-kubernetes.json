@@ -1,6 +1,6 @@
 {
   "side": "kubernetes",
-  "startedAt": "2026-12-24T15:05:38.693Z",
+  "startedAt": "2026-12-24T15:05:38.650Z",
   "lookedAt": "2027-01-05T15:22:38.000Z",
   "machines": [
     {
@@ -327,45 +327,14 @@
   ],
   "findings": [
     {
-      "id": "3e4b7e3f-dacd-41b7-8f9c-9c4bd7da5b68",
-      "code": "mining_pool",
-      "level": "break-in",
-      "facts": {
-        "by": "sh",
-        "to": [
-          {
-            "at": "2027-01-05T15:08:25.752Z",
-            "addr": "198.51.100.7",
-            "name": "pool.example",
-            "open": true,
-            "port": 3333,
-            "what": "pool"
-          }
-        ],
-        "cpu": 97,
-        "hot": true,
-        "pod": "node-helper-7c4d9f8b5-q9w2e",
-        "kind": "Deployment",
-        "made": "2027-01-05T15:07:37.997Z",
-        "name": "node-helper",
-        "node": "worker-2",
-        "path": "/tmp/.x",
-        "since": "2027-01-05T15:08:13.752Z",
-        "container": "main",
-        "namespace": "shop"
-      },
-      "since": "2027-01-05T15:08:38.000Z",
-      "attack": "mining_pool worker-2 Deployment shop/node-helper /tmp/.x"
-    },
-    {
-      "id": "6abbf36a-215e-4b01-81d1-08c779f2f8a9",
+      "id": "97d90421-31f8-4755-addb-f9a7fe4a38f9",
       "code": "run_from_tmp",
       "level": "break-in",
       "facts": {
         "by": "sh",
         "to": [
           {
-            "at": "2027-01-05T15:08:25.752Z",
+            "at": "2027-01-05T15:08:25.353Z",
             "addr": "198.51.100.7",
             "name": "pool.example",
             "open": true,
@@ -382,7 +351,7 @@
         "node": "worker-2",
         "path": "/tmp/.x",
         "signs": ["dot", "pool"],
-        "since": "2027-01-05T15:08:13.752Z",
+        "since": "2027-01-05T15:08:13.353Z",
         "container": "main",
         "namespace": "shop"
       },
@@ -390,14 +359,45 @@
       "attack": "run_from_tmp worker-2 Deployment shop/node-helper /tmp/.x"
     },
     {
-      "id": "f2b92c8c-2920-4bdd-8b02-67accb84654b",
+      "id": "aa0b72c4-6959-4e46-86d7-5570bf44a523",
+      "code": "mining_pool",
+      "level": "break-in",
+      "facts": {
+        "by": "sh",
+        "to": [
+          {
+            "at": "2027-01-05T15:08:25.353Z",
+            "addr": "198.51.100.7",
+            "name": "pool.example",
+            "open": true,
+            "port": 3333,
+            "what": "pool"
+          }
+        ],
+        "cpu": 97,
+        "hot": true,
+        "pod": "node-helper-7c4d9f8b5-q9w2e",
+        "kind": "Deployment",
+        "made": "2027-01-05T15:07:37.997Z",
+        "name": "node-helper",
+        "node": "worker-2",
+        "path": "/tmp/.x",
+        "since": "2027-01-05T15:08:13.353Z",
+        "container": "main",
+        "namespace": "shop"
+      },
+      "since": "2027-01-05T15:08:38.000Z",
+      "attack": "mining_pool worker-2 Deployment shop/node-helper /tmp/.x"
+    },
+    {
+      "id": "dc843d6d-f14d-4803-a602-81d9ce08247e",
       "code": "mining",
       "level": "break-in",
       "facts": {
         "by": "sh",
         "to": [
           {
-            "at": "2027-01-05T15:08:25.752Z",
+            "at": "2027-01-05T15:08:25.353Z",
             "addr": "198.51.100.7",
             "name": "pool.example",
             "open": true,
@@ -414,7 +414,7 @@
         "node": "worker-2",
         "path": "/tmp/.x",
         "signs": ["pool", "hot"],
-        "since": "2027-01-05T15:08:13.752Z",
+        "since": "2027-01-05T15:08:13.353Z",
         "container": "main",
         "namespace": "shop"
       },
@@ -422,11 +422,11 @@
       "attack": "mining worker-2 Deployment shop/node-helper /tmp/.x"
     },
     {
-      "id": "acc36576-0d04-474e-aa89-19c6056ce3e5",
+      "id": "6700f182-bab2-474f-808e-ed46f9977045",
       "code": "reverse_shell",
       "level": "break-in",
       "facts": {
-        "at": "2027-01-05T15:05:37.752Z",
+        "at": "2027-01-05T15:05:37.353Z",
         "by": "node",
         "pod": "shop-api-5d9c7b6f4-x2k8p",
         "kind": "Deployment",
@@ -437,7 +437,7 @@
           "addr": "203.0.113.50",
           "port": 4444
         },
-        "since": "2027-01-05T15:05:37.752Z",
+        "since": "2027-01-05T15:05:37.353Z",
         "container": "api",
         "namespace": "shop"
       },
@@ -445,7 +445,7 @@
       "attack": "reverse_shell worker-2 Deployment shop/shop-api 203.0.113.50"
     },
     {
-      "id": "a2f972ab-54ab-4fab-9baa-e34c8cde0688",
+      "id": "7a58ed3e-c6fc-4d2b-b9c0-6c16a1112a0c",
       "code": "cron_downloads",
       "level": "odd",
       "facts": {
@@ -457,7 +457,7 @@
       "since": "2027-01-05T15:10:38.000Z"
     },
     {
-      "id": "ecb78e3e-5afe-41f4-bee5-1dfcb80779e4",
+      "id": "4f4dfe64-5e43-4dc8-9525-45260489a0f3",
       "code": "cluster_admin_new",
       "level": "odd",
       "facts": {
@@ -469,16 +469,16 @@
             "namespace": "shop"
           }
         ],
-        "createdAt": "2027-01-05T15:09:38.000Z"
+        "createdAt": "2027-01-05T15:09:38.001Z"
       },
-      "since": "2027-01-05T15:09:38.000Z"
+      "since": "2027-01-05T15:09:38.001Z"
     },
     {
-      "id": "912f80fd-e4ac-44f7-9761-169b757e95ee",
+      "id": "273965ff-62ea-475f-8aa6-cdc00b945abc",
       "code": "server_shell",
       "level": "odd",
       "facts": {
-        "at": "2027-01-05T15:05:37.752Z",
+        "at": "2027-01-05T15:05:37.353Z",
         "by": "node",
         "pod": "shop-api-5d9c7b6f4-x2k8p",
         "kind": "Deployment",
@@ -489,7 +489,7 @@
           "addr": "203.0.113.50",
           "port": 4444
         },
-        "since": "2027-01-05T15:05:37.752Z",
+        "since": "2027-01-05T15:05:37.353Z",
         "container": "api",
         "namespace": "shop"
       },
@@ -497,7 +497,7 @@
       "attack": "server_shell worker-2 Deployment shop/shop-api node"
     },
     {
-      "id": "8b6d4904-9ca1-4108-a67a-f165a6142d15",
+      "id": "120a16a7-5da1-405b-aa87-bac5a62a6ce0",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -513,7 +513,7 @@
       "since": "2026-12-24T15:02:38.001Z"
     },
     {
-      "id": "e1088f9a-5aed-41d1-8590-a880280f6d2b",
+      "id": "a23b9fc7-2ae2-4d5c-a1fe-4d16b26c9bab",
       "code": "package_exploited",
       "level": "fix",
       "facts": {
@@ -589,8 +589,8 @@
     }
   ],
   "incident": {
-    "id": "a6e8ec05-ead8-40ae-821e-aee7ac87ffeb",
-    "beganAt": "2027-01-05T15:05:37.752Z",
+    "id": "e047b9de-610d-4112-aaf9-1b33a6441238",
+    "beganAt": "2027-01-05T15:05:37.353Z",
     "openedAt": "2027-01-05T15:05:38.000Z",
     "items": [
       {
@@ -600,7 +600,7 @@
         "level": "break-in",
         "link": "sign",
         "facts": {
-          "at": "2027-01-05T15:05:37.752Z",
+          "at": "2027-01-05T15:05:37.353Z",
           "by": "node",
           "pod": "shop-api-5d9c7b6f4-x2k8p",
           "kind": "Deployment",
@@ -611,46 +611,13 @@
             "addr": "203.0.113.50",
             "port": 4444
           },
-          "since": "2027-01-05T15:05:37.752Z",
+          "since": "2027-01-05T15:05:37.353Z",
           "container": "api",
           "namespace": "shop"
         },
-        "at": "2027-01-05T15:05:37.752Z",
-        "found": "2027-01-05T15:05:38.000Z"
-      },
-      {
-        "id": "run_from_tmp worker-2 Deployment shop/node-helper /tmp/.x",
-        "code": "run_from_tmp",
-        "key": "worker-2 Deployment shop/node-helper /tmp/.x",
-        "level": "break-in",
-        "link": "sign",
-        "facts": {
-          "by": "sh",
-          "to": [
-            {
-              "at": "2027-01-05T15:08:25.752Z",
-              "addr": "198.51.100.7",
-              "name": "pool.example",
-              "open": true,
-              "port": 3333,
-              "what": "pool"
-            }
-          ],
-          "cpu": 97,
-          "hot": true,
-          "pod": "node-helper-7c4d9f8b5-q9w2e",
-          "kind": "Deployment",
-          "made": "2027-01-05T15:07:37.997Z",
-          "name": "node-helper",
-          "node": "worker-2",
-          "path": "/tmp/.x",
-          "signs": ["dot", "pool"],
-          "since": "2027-01-05T15:08:13.752Z",
-          "container": "main",
-          "namespace": "shop"
-        },
-        "at": "2027-01-05T15:08:13.752Z",
-        "found": "2027-01-05T15:08:38.000Z"
+        "at": "2027-01-05T15:05:37.353Z",
+        "found": "2027-01-05T15:05:38.000Z",
+        "finding": "6700f182-bab2-474f-808e-ed46f9977045"
       },
       {
         "id": "mining worker-2 Deployment shop/node-helper /tmp/.x",
@@ -662,7 +629,7 @@
           "by": "sh",
           "to": [
             {
-              "at": "2027-01-05T15:08:25.752Z",
+              "at": "2027-01-05T15:08:25.353Z",
               "addr": "198.51.100.7",
               "name": "pool.example",
               "open": true,
@@ -679,12 +646,13 @@
           "node": "worker-2",
           "path": "/tmp/.x",
           "signs": ["pool", "hot"],
-          "since": "2027-01-05T15:08:13.752Z",
+          "since": "2027-01-05T15:08:13.353Z",
           "container": "main",
           "namespace": "shop"
         },
-        "at": "2027-01-05T15:08:13.752Z",
-        "found": "2027-01-05T15:08:38.000Z"
+        "at": "2027-01-05T15:08:13.353Z",
+        "found": "2027-01-05T15:08:38.000Z",
+        "finding": "dc843d6d-f14d-4803-a602-81d9ce08247e"
       },
       {
         "id": "mining_pool worker-2 Deployment shop/node-helper /tmp/.x",
@@ -696,7 +664,7 @@
           "by": "sh",
           "to": [
             {
-              "at": "2027-01-05T15:08:25.752Z",
+              "at": "2027-01-05T15:08:25.353Z",
               "addr": "198.51.100.7",
               "name": "pool.example",
               "open": true,
@@ -712,12 +680,48 @@
           "name": "node-helper",
           "node": "worker-2",
           "path": "/tmp/.x",
-          "since": "2027-01-05T15:08:13.752Z",
+          "since": "2027-01-05T15:08:13.353Z",
           "container": "main",
           "namespace": "shop"
         },
-        "at": "2027-01-05T15:08:13.752Z",
-        "found": "2027-01-05T15:08:38.000Z"
+        "at": "2027-01-05T15:08:13.353Z",
+        "found": "2027-01-05T15:08:38.000Z",
+        "finding": "aa0b72c4-6959-4e46-86d7-5570bf44a523"
+      },
+      {
+        "id": "run_from_tmp worker-2 Deployment shop/node-helper /tmp/.x",
+        "code": "run_from_tmp",
+        "key": "worker-2 Deployment shop/node-helper /tmp/.x",
+        "level": "break-in",
+        "link": "sign",
+        "facts": {
+          "by": "sh",
+          "to": [
+            {
+              "at": "2027-01-05T15:08:25.353Z",
+              "addr": "198.51.100.7",
+              "name": "pool.example",
+              "open": true,
+              "port": 3333,
+              "what": "pool"
+            }
+          ],
+          "cpu": 97,
+          "hot": true,
+          "pod": "node-helper-7c4d9f8b5-q9w2e",
+          "kind": "Deployment",
+          "made": "2027-01-05T15:07:37.997Z",
+          "name": "node-helper",
+          "node": "worker-2",
+          "path": "/tmp/.x",
+          "signs": ["dot", "pool"],
+          "since": "2027-01-05T15:08:13.353Z",
+          "container": "main",
+          "namespace": "shop"
+        },
+        "at": "2027-01-05T15:08:13.353Z",
+        "found": "2027-01-05T15:08:38.000Z",
+        "finding": "97d90421-31f8-4755-addb-f9a7fe4a38f9"
       },
       {
         "id": "server_shell worker-2 Deployment shop/shop-api node",
@@ -726,7 +730,7 @@
         "level": "odd",
         "link": "linked",
         "facts": {
-          "at": "2027-01-05T15:05:37.752Z",
+          "at": "2027-01-05T15:05:37.353Z",
           "by": "node",
           "pod": "shop-api-5d9c7b6f4-x2k8p",
           "kind": "Deployment",
@@ -737,12 +741,13 @@
             "addr": "203.0.113.50",
             "port": 4444
           },
-          "since": "2027-01-05T15:05:37.752Z",
+          "since": "2027-01-05T15:05:37.353Z",
           "container": "api",
           "namespace": "shop"
         },
-        "at": "2027-01-05T15:05:37.752Z",
-        "found": "2027-01-05T15:05:38.000Z"
+        "at": "2027-01-05T15:05:37.353Z",
+        "found": "2027-01-05T15:05:38.000Z",
+        "finding": "273965ff-62ea-475f-8aa6-cdc00b945abc"
       },
       {
         "id": "cluster_admin_new  ServiceAccount shop/node-helper",
@@ -759,10 +764,11 @@
               "namespace": "shop"
             }
           ],
-          "createdAt": "2027-01-05T15:09:38.000Z"
+          "createdAt": "2027-01-05T15:09:38.001Z"
         },
-        "at": "2027-01-05T15:09:38.000Z",
-        "found": "2027-01-05T15:09:38.000Z"
+        "at": "2027-01-05T15:09:38.001Z",
+        "found": "2027-01-05T15:09:38.001Z",
+        "finding": "4f4dfe64-5e43-4dc8-9525-45260489a0f3"
       },
       {
         "id": "cron_downloads shop/node-helper-check runs",
@@ -777,7 +783,8 @@
           "namespace": "shop"
         },
         "at": "2027-01-05T15:10:38.000Z",
-        "found": "2027-01-05T15:10:38.000Z"
+        "found": "2027-01-05T15:10:38.000Z",
+        "finding": "7a58ed3e-c6fc-4d2b-b9c0-6c16a1112a0c"
       }
     ],
     "marks": {},

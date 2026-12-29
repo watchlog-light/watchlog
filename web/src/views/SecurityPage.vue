@@ -6,7 +6,7 @@ import type {
   SecurityTries,
   SecurityVisits,
 } from '@watchlog/api-types';
-import { couldLook, type SecurityArea } from '@watchlog/security-words';
+import { couldLook, type SecurityArea, type StoryStep } from '@watchlog/security-words';
 import { ChevronDown, Hourglass, Shield } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -80,6 +80,11 @@ const page = useLoader(async () => {
 });
 const cluster = computed(() => page.data.value?.cluster ?? null);
 const answer = computed(() => page.data.value?.answer ?? null);
+/** When what is shown was loaded, while a later try failed: then nothing here is green for sure. */
+const loadedAt = ref(0);
+watch(page.data, () => (loadedAt.value = Date.now()));
+const stale = computed(() => !!page.error.value && page.loaded.value);
+const calm = (mood: Mood): Mood => (stale.value && mood === 'ok' ? 'calm' : mood);
 
 /** No agent ever reported: there is nothing to look at yet, and nothing wrong. */
 const waiting = computed(
@@ -93,11 +98,12 @@ const rows = computed(() => (answer.value ? rowsFor(answer.value) : []));
 /** Who was turned away at SSH; it stands still while the page is paused. */
 const tries = shallowRef<SecurityTries | null>(null);
 /** One sentence on top; while an attack is on, the attack stands there instead. */
-const top = computed(() =>
-  answer.value && !answer.value.incident
-    ? headline(s.value, answer.value, rows.value, tries.value)
-    : null,
-);
+const top = computed(() => {
+  if (!answer.value || answer.value.incident) return null;
+  const its = headline(s.value, answer.value, rows.value, tries.value);
+  return { ...its, mood: calm(its.mood) };
+});
+const headlineAt = ref<HTMLElement | null>(null);
 const looked = computed(() => !!answer.value && couldLook(answer.value));
 const visits = shallowRef<SecurityVisits | null>(null);
 const lanes = computed(() => {
@@ -165,7 +171,11 @@ const motion = computed<Motion>(() =>
 const area = ref<SecurityArea | null>(null);
 const openRow = ref<string | null>(null);
 const updating = ref(false);
-const tiles = computed(() => (answer.value ? tilesOf(s.value, answer.value, rows.value) : []));
+const tiles = computed(() =>
+  answer.value
+    ? tilesOf(s.value, answer.value, rows.value).map((x) => ({ ...x, mood: calm(x.mood) }))
+    : [],
+);
 const shown = computed(() => rows.value.filter((r) => !area.value || r.area === area.value));
 const unseen = computed(() => (answer.value ? unseenOf(s.value, answer.value, area.value) : []));
 const rest = computed(() =>
@@ -200,9 +210,11 @@ const still = computed(() => {
   return its ?? null;
 });
 const menu = useAttackStore();
+// While an attack is on, its card sets the menu's number.
+watch(answer, (a) => {
+  if (a && !a.incident && cluster.value) menu.set(cluster.value.id, 0);
+});
 watch(attacked, (its, before) => {
-  // The card sets the menu's number itself; nothing is left of it once it is over.
-  if (!its && cluster.value) menu.set(cluster.value.id, 0);
   if (its && !before) {
     paused.value = false;
     openRow.value = null;
@@ -215,8 +227,24 @@ async function markStep(step: string, done: boolean) {
   await change('/security/incident/steps', { step, done }, 'attack.toast.step');
 }
 async function itWasUs() {
+  const id = cluster.value?.id;
   const got = await change('/security/incident/ours', {});
-  if (got) said('attack.toast.ours', got.ids);
+  if (!got) return;
+  said('attack.toast.ours', got.ids, id);
+  // The whole card is gone with its button.
+  await nextTick();
+  headlineAt.value?.focus({ preventScroll: true });
+}
+/** "Yes, it's ours" of one step: what it is about leaves the attack. */
+async function stepIsOurs(step: StoryStep) {
+  const id = cluster.value?.id;
+  const its = new Set(step.items);
+  const findings = attacked.value?.incident.items.flatMap((i) =>
+    i.finding && its.has(i.id) ? [i.finding] : [],
+  );
+  if (!findings?.length) return;
+  const got = await change('/security/ours', { findings, how: 'ours' }, 'attack.toast.step');
+  if (got) said('answers.toast.ours', got.ids, id);
 }
 
 // ---- "Yes, it's ours" (ADR-352) ----
@@ -231,8 +259,8 @@ async function change(
   path: string,
   body: Record<string, unknown>,
   refused = 'answers.full',
+  id = cluster.value?.id,
 ): Promise<{ ids: string[] } | null> {
-  const id = cluster.value?.id;
   if (!id || busy.value) return null;
   busy.value = true;
   try {
@@ -257,20 +285,23 @@ async function change(
 async function say(findings: Row['findings'], how: AnswerHow) {
   const kind = how === 'done' ? how : answersOf(findings)?.kind;
   const ids = (findings as SecurityAnswer['findings']).map((f) => f.id);
+  const id = cluster.value?.id;
   const got = await change('/security/ours', { findings: ids, how });
   if (!got || !kind) return;
   openRow.value = null;
   // The button that was pressed is gone with its row.
   list.value?.focus({ preventScroll: true });
-  said(`answers.toast.${kind}`, got.ids);
+  said(`answers.toast.${kind}`, got.ids, id);
 }
-const said = (key: string, ids: string[]) =>
+/** The note stays while another cluster is picked: Undo is for the one it was said of. */
+const said = (key: string, ids: string[], of: string | undefined) =>
   toast.show(t(`security.${key}`), 'info', {
     label: t('security.answers.undo'),
-    run: () => takeBack(ids),
+    run: () => takeBack(ids, of),
   });
-async function takeBack(ids: string[]) {
-  if (await change('/security/ours/undo', { ids })) toast.show(t('security.answers.undone'));
+async function takeBack(ids: string[], of = cluster.value?.id) {
+  if (await change('/security/ours/undo', { ids }, undefined, of))
+    toast.show(t('security.answers.undone'));
 }
 
 const DOT: Record<Mood, string> = {
@@ -309,7 +340,12 @@ watch(
   () => clusters.selectedId,
   async (_, before) => {
     if (!before) return; // the first selection: the page is loading it already
+    // What stands here is another cluster's: the skeleton, and an error if this one can't be had.
+    page.data.value = undefined;
+    page.loaded.value = false;
+    page.error.value = undefined;
     paused.value = false;
+    updating.value = false;
     visits.value = null;
     tries.value = null;
     feed.value = [];
@@ -344,7 +380,11 @@ onBeforeUnmount(() => clearInterval(ticking));
       v-if="page.error.value"
       :inline="page.loaded.value"
       :class="page.loaded.value ? 'mb-4' : ''"
-      :message="$t('security.error')"
+      :message="
+        stale
+          ? $t('security.stale', { time: momentWords(new Date(loadedAt).toISOString(), now) })
+          : $t('security.error')
+      "
       :retrying="page.loading.value"
       @retry="load"
     />
@@ -399,8 +439,10 @@ onBeforeUnmount(() => clearInterval(ticking));
         :motion="motion"
         :can="auth.canManage"
         :busy="busy"
+        :stale="stale"
         :refresh="load"
         @mark="markStep"
+        @mine="stepIsOurs"
         @ours="itWasUs"
       />
       <section
@@ -420,7 +462,9 @@ onBeforeUnmount(() => clearInterval(ticking));
           />
           <div class="min-w-0 flex-[1_1_300px]">
             <h2
-              class="text-[34px] leading-[1.12] font-[750] tracking-[-0.035em] text-balance max-md:text-[27px]"
+              ref="headlineAt"
+              tabindex="-1"
+              class="text-[34px] leading-[1.12] font-[750] tracking-[-0.035em] text-balance outline-none max-md:text-[27px]"
               data-testid="security-headline"
             >
               {{ top.title }}
@@ -652,7 +696,7 @@ onBeforeUnmount(() => clearInterval(ticking));
             </ul>
           </details>
           <SecurityOurs
-            v-if="answer.ours && !area"
+            v-if="answer.ours && (!area || attacked)"
             :class="
               shown.length || unseen.length || rest.list.length
                 ? 'border-t border-page-hairline'
@@ -664,7 +708,7 @@ onBeforeUnmount(() => clearInterval(ticking));
             :now="now"
             :can="auth.canManage"
             :busy="busy"
-            @undo="takeBack"
+            @undo="takeBack($event)"
           />
         </div>
       </section>

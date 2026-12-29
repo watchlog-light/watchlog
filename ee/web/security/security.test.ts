@@ -7,12 +7,14 @@ import type { AttackItem } from '@watchlog/security-words';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clock } from '@/lib/problem-words';
+import { speaker } from '@/lib/security';
 import { useAuthStore } from '@/stores/auth';
 import SecurityPage from '@/views/SecurityPage.vue';
 import { mockFetch, problem, USER, type Routes } from '../../../web/test/fetch-mock';
 import { createPlugins } from '../../../web/test/helpers';
 import attack from '../../../web/test/fixtures/security/attack.json';
 import attackAfter from '../../../web/test/fixtures/security/attack-after.json';
+import PastAttacks from './PastAttacks.vue';
 import { lastedOf, REPLAY_MS, replayAt, stopsOf } from './replay';
 
 const ATTACK = attack as unknown as SecurityAnswer;
@@ -171,6 +173,10 @@ describe('the page with Pro', () => {
       w.findAll(id('attack-circle')).filter((c) => c.attributes('aria-hidden') === 'true').length;
     expect(hidden()).toBeGreaterThan(0);
     expect(w.findAll(id('attack-step'))).toHaveLength(5);
+    // Their server is neither red nor green yet.
+    expect(w.get(id('attack-title')).text()).toBe('Before the attack');
+    expect(w.get(id('attack-dot')).attributes('data-mood')).toBe('calm');
+    expect(w.get(id('attack-frame')).attributes('data-held')).toBe('false');
     const titles = new Set<string>();
     for (let i = 0; i < 24; i++) {
       await run(500);
@@ -275,6 +281,34 @@ describe('the page with Pro', () => {
     await w.get(id('past-open')).trigger('click');
     expect(w.find('img').exists()).toBe(false);
     expect(w.text()).toContain('<img src=x');
+  });
+
+  it('an answer about another cluster changes nothing here, not even one that failed', async () => {
+    let fail: (why: Error) => void = () => undefined;
+    const list = { status: 200, headers: { 'content-type': 'application/json' } };
+    vi.stubGlobal('fetch', (path: string) =>
+      path.endsWith('=one')
+        ? new Promise((_, no) => (fail = no))
+        : Promise.resolve(new Response(JSON.stringify(past), list)),
+    );
+    const { pinia, router, i18n } = await createPlugins('/security');
+    const t = i18n.global.t as (k: string, v: object, n: number) => string;
+    const w = mount(PastAttacks, {
+      props: {
+        cluster: { id: 'one', name: 'one' },
+        side: 'servers',
+        count: 1,
+        s: speaker(t, NOW),
+        now: NOW,
+      },
+      global: { plugins: [pinia, router, i18n] },
+    });
+    await w.setProps({ cluster: { id: 'two', name: 'two' } });
+    await flushPromises();
+    fail(new TypeError('no network'));
+    await flushPromises();
+    expect(w.findAll(id('past-attack'))).toHaveLength(1);
+    expect(w.find(id('error-state')).exists()).toBe(false);
   });
 
   it('the demo shows them too', async () => {

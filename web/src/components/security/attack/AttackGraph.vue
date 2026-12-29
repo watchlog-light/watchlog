@@ -49,13 +49,15 @@ const lines = computed(() =>
     };
   }),
 );
-/** Their machine is red while they are in it or can come back. */
-const held = computed(() => !['out', 'stopped'].includes(props.shown.state));
-const FRAME = {
-  held: 'border-page-red/40 bg-sec-red-zone',
-  free: 'border-page-green/45 bg-sec-green-zone',
-};
-const frame = computed(() => FRAME[held.value ? 'held' : 'free']);
+/** Their machine is red while they are in it or can come back; before them it is only a machine. */
+const held = computed(() => !['before', 'out', 'stopped'].includes(props.shown.state));
+const frame = computed(() =>
+  held.value
+    ? 'border-page-red/40 bg-sec-red-zone'
+    : props.shown.state === 'before'
+      ? 'border-page-hairline bg-page-raised'
+      : 'border-page-green/45 bg-sec-green-zone',
+);
 
 type Shown = StoryCircle & { here: boolean };
 const groups = computed(() => {

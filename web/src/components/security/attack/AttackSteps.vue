@@ -25,6 +25,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   wait: [id: string];
   mark: [step: StoryStep, done: boolean];
+  /** What this step is about is ours. */
+  mine: [step: StoryStep];
   ours: [];
 }>();
 /** The step that is open; the page opens one too, from a circle. */
@@ -67,16 +69,36 @@ const label = (x: StoryStep) =>
         ? 'changed'
         : 'did';
 
+const headOf = (id: string | null) =>
+  [...(list.value?.querySelectorAll<HTMLElement>('[data-step]') ?? [])]
+    .find((el) => el.dataset.step === id)
+    ?.querySelector<HTMLElement>('button');
 /** Opens a step and brings it into view, for the button beside a circle. */
 async function show(id: string) {
   open.value = id;
   await nextTick();
-  const head = [...(list.value?.querySelectorAll<HTMLElement>('[data-step]') ?? [])].find(
-    (el) => el.dataset.step === id,
-  );
-  head?.querySelector<HTMLElement>('button')?.focus();
+  headOf(id)?.focus();
 }
 defineExpose({ show });
+
+/** The step whose answer was given: its button goes with the answer, and the focus to its name. */
+const said = ref<string | null>(null);
+function say(x: StoryStep, what: () => void) {
+  said.value = x.id;
+  what();
+}
+watch(
+  () => props.busy,
+  async (busy) => {
+    if (busy || said.value === null) return;
+    const id = said.value;
+    said.value = null;
+    await nextTick();
+    const at = document.activeElement;
+    if (at && at !== document.body) return;
+    (headOf(id) ?? headOf(open.value))?.focus({ preventScroll: true });
+  },
+);
 
 const PILL =
   'flex min-h-11.5 w-full items-center justify-center gap-2.5 rounded-full px-5 text-[15px] font-[650] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-page-text disabled:opacity-60';
@@ -216,18 +238,29 @@ const PILL =
                 ]"
                 :disabled="busy"
                 data-testid="attack-mark"
-                @click="emit('mark', x, true)"
+                @click="say(x, () => emit('mark', x, true))"
               >
                 {{ $t(`security.attack.steps.${x.sees ? 'other' : label(x)}`) }}
               </button>
               <p
-                v-else
+                v-else-if="!can || !x.ours || late(x)"
                 class="mt-2.5 text-14 leading-normal text-page-muted"
                 data-testid="attack-no-mark"
               >
                 {{ $t(`security.attack.steps.${can ? 'still' : 'viewer'}`) }}
               </p>
             </template>
+            <!-- What isn't known to be theirs may be yours. -->
+            <button
+              v-if="can && x.ours"
+              type="button"
+              :class="[PILL, 'mt-2.5 bg-page-pill text-page-text hover:bg-page-secondary-hover']"
+              :disabled="busy"
+              data-testid="attack-mine"
+              @click="say(x, () => emit('mine', x))"
+            >
+              {{ $t('security.answers.ours', 1) }}
+            </button>
           </template>
           <button
             v-else-if="can && x.how === 'marked'"
@@ -235,7 +268,7 @@ const PILL =
             class="mt-1.5 inline-flex min-h-11 items-center text-[15px] font-semibold text-page-body hover:text-page-text hover:underline disabled:opacity-60"
             :disabled="busy"
             data-testid="attack-unmark"
-            @click="emit('mark', x, false)"
+            @click="say(x, () => emit('mark', x, false))"
           >
             {{ $t('security.attack.steps.notYet') }}
           </button>

@@ -1,5 +1,6 @@
 {
   "error": "Security could not be loaded.",
+  "stale": "This could not be refreshed. What you see is from {time}.",
   "title": {
     "signs": "{n} sign of a break-in | {n} signs of a break-in",
     "quietLearning": "No sign of a break-in so far",
@@ -11,7 +12,8 @@
     "partly": "Nothing to fix where we could look",
     "learning": "Nothing to fix so far",
     "blind": "We can't look yet",
-    "nobody": "Nobody got in"
+    "nobody": "Nobody got in",
+    "now": "Nobody is inside now"
   },
   "top": {
     "tries": "{tries} try since yesterday. | {tries} tries since yesterday.",

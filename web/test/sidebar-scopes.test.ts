@@ -8,6 +8,7 @@
 // still reach every page; the switcher's Everything opens Vitals, or Uptime without a cluster.
 import type { Cluster } from '@watchlog/api-types';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
@@ -309,6 +310,36 @@ describe('inside a cluster', () => {
     useAttackStore().set(KIND.id, 0);
     await flushPromises();
     expect(w.find('[data-testid="nav-attack"]').exists()).toBe(false);
+  });
+
+  it('an answer that comes late changes nothing: another cluster, or the page, was first', async () => {
+    setActivePinia(createPinia());
+    const menu = useAttackStore();
+    const late: ((attacks: number) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise<Response>((done) =>
+          late.push((attacks) =>
+            done(
+              new Response(JSON.stringify({ attacks }), {
+                headers: { 'content-type': 'application/json' },
+              }),
+            ),
+          ),
+        ),
+    );
+    const [first, second] = [menu.load('one'), menu.load('two')];
+    late[1]!(0);
+    late[0]!(1);
+    await Promise.all([first, second]);
+    expect([menu.of('one'), menu.of('two')]).toEqual([0, 0]);
+    // The page has just seen that they are locked out.
+    const third = menu.load('three');
+    menu.set('three', 0);
+    late[2]!(1);
+    await third;
+    expect(menu.of('three')).toBe(0);
   });
 
   it('no attack, or no answer: Security has no number', async () => {
