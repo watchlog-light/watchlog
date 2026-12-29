@@ -7,9 +7,22 @@ import type {
   SecurityVisits,
 } from '@watchlog/api-types';
 import { couldLook, type SecurityArea, type StoryStep } from '@watchlog/security-words';
-import { ChevronDown, Hourglass, Shield } from '@lucide/vue';
+import {
+  Boxes,
+  ChevronDown,
+  DoorOpen,
+  FileText,
+  Globe,
+  Hourglass,
+  KeyRound,
+  Radio,
+  RefreshCw,
+  Shield,
+  SquareTerminal,
+} from '@lucide/vue';
 import {
   computed,
+  type Component,
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
@@ -165,28 +178,54 @@ const tab = ref<Tab>('now');
 const openRow = ref<string | null>(null);
 const updating = ref(false);
 const plainTab = computed(() => !SCENE_TABS.has(tab.value));
+// Every tab but "Right now" scopes the page to its own area, so a scene's list and its
+// "couldn't look" lines show that area's findings only — never another area's (ADR-359).
 const area = computed<SecurityArea | null>(() =>
-  plainTab.value ? (tab.value as SecurityArea) : null,
+  tab.value === 'now' ? null : (tab.value as SecurityArea),
 );
+/** The icon on each tab; the scene tabs come first, in this order. */
+const TAB_ICON: Record<Tab, Component> = {
+  now: Radio,
+  ports: DoorOpen,
+  logins: KeyRound,
+  containers: Boxes,
+  programs: SquareTerminal,
+  changes: FileText,
+  network: Globe,
+  updates: RefreshCw,
+};
+const SCENE_ORDER: Tab[] = ['ports', 'logins', 'containers'];
 const tiles = computed(() =>
   answer.value
     ? tilesOf(s.value, answer.value, rows.value).map((x) => ({ ...x, mood: calm(x.mood) }))
     : [],
 );
-/** The tabs: the sphere, then a tile for each area. While an attack is on there is no sphere. */
-const tabs = computed(() => [
-  ...(attacked.value
-    ? []
-    : [
-        {
-          tab: 'now' as Tab,
-          name: t('security.scene.now'),
-          say: nowSay.value,
-          mood: nowMood.value,
-        },
-      ]),
-  ...tiles.value.map((x) => ({ tab: x.area as Tab, name: x.name, say: x.say, mood: x.mood })),
-]);
+/** The tabs: "Right now", then the scene tabs (ports, logins, containers), then the plain areas.
+ *  While an attack is on there is no sphere, so "Right now" drops away. */
+const tabs = computed(() => {
+  const scene: typeof tiles.value = [];
+  const plain: typeof tiles.value = [];
+  for (const x of tiles.value) (SCENE_ORDER.includes(x.area as Tab) ? scene : plain).push(x);
+  scene.sort((a, b) => SCENE_ORDER.indexOf(a.area as Tab) - SCENE_ORDER.indexOf(b.area as Tab));
+  return [
+    ...(attacked.value
+      ? []
+      : [
+          {
+            tab: 'now' as Tab,
+            name: t('security.scene.now'),
+            say: nowSay.value,
+            mood: nowMood.value,
+          },
+        ]),
+    ...[...scene, ...plain].map((x) => ({
+      tab: x.area as Tab,
+      name: x.name,
+      say: x.say,
+      mood: x.mood,
+    })),
+  ];
+});
 const shown = computed(() => rows.value.filter((r) => !area.value || r.area === area.value));
 const unseen = computed(() => (answer.value ? unseenOf(s.value, answer.value, area.value) : []));
 const rest = computed(() =>
@@ -763,7 +802,12 @@ onBeforeUnmount(() => clearInterval(ticking));
             @keydown="onTabKey($event, i)"
           >
             <span class="flex items-center gap-2 text-16 font-[680] tracking-[-0.02em]">
-              <span :class="['size-2.5 flex-none rounded-full', DOT[x.mood]]" aria-hidden="true" />
+              <component
+                :is="TAB_ICON[x.tab]"
+                class="size-[18px] flex-none text-page-muted"
+                :stroke-width="2"
+                aria-hidden="true"
+              />
               {{ x.name }}
             </span>
             <span :class="['text-[14px] leading-snug font-[550]', INK[x.mood]]">{{
@@ -789,7 +833,11 @@ onBeforeUnmount(() => clearInterval(ticking));
                 :breached="!!breach"
                 :motion="motion"
                 @pick="pickDoorFromOrb"
-              />
+              >
+                <template #head>{{
+                  breach ? $t('security.scene.orb.gotPast') : $t('security.scene.orb.head')
+                }}</template>
+              </SecurityOrb>
               <SceneDoors
                 v-else-if="tab === 'ports'"
                 :doors="doors"

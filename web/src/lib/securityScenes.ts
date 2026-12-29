@@ -7,7 +7,7 @@
 import type { SecurityAnswer, SecurityLane, SecurityTries } from '@watchlog/api-types';
 import { AREAS, type SecurityArea, type SecurityFinding } from '@watchlog/security-words';
 import { clock } from './problem-words';
-import { guessedAt, laneName, type Row, type Speaker } from './security';
+import { guessedAt, laneName, laneService, type Row, type Speaker } from './security';
 
 /** The tabs, "Right now" first, then the seven areas. A scene stands behind the first four. */
 export type Tab = SecurityArea | 'now';
@@ -86,7 +86,7 @@ export function doorsOf(
         door: {
           id: lane.id,
           lane,
-          name: laneName(s, lane),
+          name: laneService(s, lane) || laneName(s, lane),
           port: lane.port,
           came: cameWord(s, lane, a, tries, live, counting, done.has(lane.id)),
           kind,

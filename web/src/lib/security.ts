@@ -444,15 +444,20 @@ const MOOD: Record<SecurityLane['state'], LaneMood> = {
   open: 'calm',
 };
 
+/** What answers on a lane, with no port: "SSH", "Redis", "Website" — for the door scene, which
+ *  shows the port on its own line. Empty when only the number is known. */
+export function laneService(s: Speaker, lane: SecurityLane): string {
+  const kind = lane.type ? null : kindKey(lane.kind);
+  return lane.type === 'Ingress'
+    ? 'Ingress'
+    : kind
+      ? s.say({ key: kind })
+      : lane.name.replace(/\.(service|socket)$/, '');
+}
+
 /** What a lane is called: what answers there, else who holds it, else its number. */
 export function laneName(s: Speaker, lane: SecurityLane): string {
-  const kind = lane.type ? null : kindKey(lane.kind);
-  const name =
-    lane.type === 'Ingress'
-      ? 'Ingress'
-      : kind
-        ? s.say({ key: kind })
-        : lane.name.replace(/\.(service|socket)$/, '');
+  const name = laneService(s, lane);
   return s.say(
     name
       ? { key: 'lane.at', values: { name, port: lane.port } }
