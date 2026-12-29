@@ -202,6 +202,21 @@ func TestWhoStartedOneThatIsLeftBehind(t *testing.T) {
 	}
 }
 
+// Perl opens the accounts' file by itself to look one up. Nothing makes it open a key.
+func TestWhatPerlOpensByItself(t *testing.T) {
+	m := newMachine(t)
+	m.Look()
+	perl := ebpf.Program{PID: 96, Ino: 6, Start: m.boot(), Names: []string{"perl", "bin", "usr"}, Depth: 3, Cgroup: webCgroup}
+	m.logs(ebpf.GuardRead, ebpf.GuardEvent{Program: perl, A: 1})
+	if all := m.told(); len(all) > 0 {
+		t.Errorf("%+v", all)
+	}
+	m.logs(ebpf.GuardRead, ebpf.GuardEvent{Program: perl, A: 2})
+	if p, _ := m.program("/usr/bin/perl"); len(p.Did) != 1 || p.Did[0].File != "ssh-key" {
+		t.Errorf("a key: %+v", p)
+	}
+}
+
 // What a container runtime clears away has logs' names too, but not their place.
 func TestWhatARuntimeClearsAway(t *testing.T) {
 	m := newMachine(t)

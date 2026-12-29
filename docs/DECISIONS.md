@@ -9164,7 +9164,8 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     a service, or a script it starts, gives neither the service nor its ports another name. In a container that is only seconds old it waits one look for
     the container's name. A port carries its old name along, so that it isn't new after the agent's update.
   - **Files with passwords and keys are known by their number,** never opened: `/etc/shadow`, private SSH keys, clouds' and clusters' credentials, and
-    a pod's token. What is told is which kind was read and by which program. Programs whose work it is are known by name.
+    a pod's token. What is told is which kind was read and by which program. Programs whose work it is are known by name, and so is Perl for `/etc/shadow`:
+    it opens that file by itself whenever a script of root's looks up an account, as debconf and needrestart do.
   - **What is sent** (report version 3): at most 60 programs for each machine, only those that are out of place, with the path without the home
     directory's name (ADR-345), the container, service or login, since when, and the addresses they talk to. A program that ended is told for
     a day more. Never a process number.

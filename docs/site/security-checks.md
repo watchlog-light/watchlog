@@ -475,7 +475,8 @@ isn't news. A Kubernetes job that reads its own token isn't shown: it got it to 
 
 - **The agent never opens these files.** It knows them by their number and sees that they were opened,
   and by which program. What is in them is read by nobody here.
-- **Can't see:** passwords that an app keeps in files of its own.
+- **Can't see:** passwords that an app keeps in files of its own, and a Perl script that reads
+  `/etc/shadow`: Perl opens that file by itself whenever it looks up an account.
 
 ### Programs that empty logs
 

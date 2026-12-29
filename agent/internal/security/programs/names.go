@@ -80,11 +80,13 @@ type secret struct {
 	readers *regexp.Regexp
 }
 
-// The kinds of files with passwords and keys, by the number the kernel gives back.
+// The kinds of files with passwords and keys, by the number the kernel gives back. Perl opens
+// shadow by itself whenever a script of root's looks up an account (getpwuid): needrestart, debconf
+// and adduser do, and nobody asked for a password.
 var secrets = map[uint32]secret{
 	1: {"shadow", regexp.MustCompile(`^(login|su|sudo|sudo-rs|su-rs|doas|runuser|pkexec|sshd|sshd-session|sshd-auth|passwd|chage|chpasswd|chgpasswd|chsh|chfn|gpasswd|newusers|user(add|del|mod)|` +
 		`group(add|del|mod|mems)|vipw|vigr|pwck|grpck|pwconv|pwunconv|grpconv|grpunconv|unix_chkpwd|unix_update|cron|crond|atd|systemd|systemd-.*|\(.*\)|` +
-		`polkit-agent-helper-1|accounts-daemon|nscd|sssd.*|vsftpd|proftpd|dovecot.*|auth|saslauthd|cockpit-.*|lightdm|gdm.*|sddm.*|xrdp.*|cupsd|smbd|logwatch|dpkg|rpm)$`)},
+		`polkit-agent-helper-1|accounts-daemon|nscd|sssd.*|vsftpd|proftpd|dovecot.*|auth|saslauthd|cockpit-.*|lightdm|gdm.*|sddm.*|xrdp.*|cupsd|smbd|logwatch|dpkg|rpm|perl.*)$`)},
 	2: {"ssh-key", regexp.MustCompile(`^(ssh|ssh-add|ssh-agent|ssh-keygen|ssh-keysign|ssh-copy-id|sshd|sshd-session|sshd-auth|scp|sftp|git|dropbear.*)$`)},
 	3: {"cloud", regexp.MustCompile(`^(aws|aws_completer|gcloud|gsutil|az|docker|dockerd|docker-.*|containerd|buildkitd|terraform|tofu|terragrunt|pulumi|packer|eksctl|rclone|restic|s3cmd|kubectl|helm|amazon-.*|google_.*|ssm-.*)$`)},
 	4: {"kube", regexp.MustCompile(`^(docker|docker-.*|kubectl|helm|k9s|kustomize|flux|argocd|k3s.*|kubelet|kubeadm|kube-.*|kubectx|kubens|stern|terraform|tofu|skaffold|tilt|velero|cilium|istioctl|linkerd|containerd.*|minikube|kind|eksctl)$`)},
