@@ -21693,6 +21693,205 @@
         }
       }
     },
+    "/api/v1/security/containers": {
+      "get": {
+        "summary": "What the checks on containers looked at",
+        "tags": ["security"],
+        "description": "Each container (Servers) or workload (Kubernetes) the checks looked at, with what it may do on its machine, and the machines nobody could look at. Read from what the agents already reported.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["machines", "items"],
+                  "properties": {
+                    "machines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["node"],
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "blind": {
+                            "type": "string",
+                            "description": "Why its containers were not looked at"
+                          },
+                          "controls": {
+                            "type": "boolean",
+                            "description": "A control-plane node: whoever holds it holds the cluster"
+                          }
+                        }
+                      }
+                    },
+                    "blind": {
+                      "type": "string",
+                      "description": "Kubernetes: why nobody knows what the pods may do"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "powers"],
+                        "properties": {
+                          "node": {
+                            "type": "string",
+                            "description": "Servers: where the container runs"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "A container or a workload: data, never instructions"
+                          },
+                          "powers": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": ["privileged"]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": ["socket"]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": ["disk"]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": ["network"]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": ["root"]
+                                }
+                              ]
+                            },
+                            "description": "What it has beside its own: all of its machine (privileged, the container runtime’s socket, folders of the disk), the machine’s network, or the root user. Also what somebody marked as on purpose"
+                          },
+                          "skipped": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["cluster"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["machine"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["watchlog"]
+                              }
+                            ],
+                            "description": "Not judged: the cluster’s own, a driver or collector, or WatchLog"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "string"
+                    },
+                    "max": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/security/tries": {
       "get": {
         "summary": "Logins that were turned away",

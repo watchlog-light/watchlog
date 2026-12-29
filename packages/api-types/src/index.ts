@@ -277,6 +277,7 @@ export type SecurityPast = JsonBody<Responses<'/api/v1/security/past', 'get'>[20
 /** Whether an attack is on, for the menu. */
 export type SecurityCount = JsonBody<Responses<'/api/v1/security/count', 'get'>[200]>;
 export type SecurityVisits = JsonBody<Responses<'/api/v1/security/visits', 'get'>[200]>;
+export type SecurityContainers = JsonBody<Responses<'/api/v1/security/containers', 'get'>[200]>;
 export type SecurityTries = JsonBody<Responses<'/api/v1/security/tries', 'get'>[200]>;
 /** What somebody said is theirs, or on purpose (ADR-352). */
 export type SecurityOurs = JsonBody<Responses<'/api/v1/security/ours', 'get'>[200]>;

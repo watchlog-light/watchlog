@@ -295,6 +295,7 @@ export const ROUTES: Record<string, RouteClass> = {
   'GET /api/v1/security': org,
   'GET /api/v1/security/count': org,
   'GET /api/v1/security/visits': org,
+  'GET /api/v1/security/containers': org,
   'GET /api/v1/security/tries': org,
   'GET /api/v1/security/ours': org,
   // The cluster is in the body: B with A's cluster or A's finding changes nothing of A's.

@@ -7777,6 +7777,105 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/security/containers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the checks on containers looked at
+     * @description Each container (Servers) or workload (Kubernetes) the checks looked at, with what it may do on its machine, and the machines nobody could look at. Read from what the agents already reported.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              machines: {
+                node: string;
+                /** @description Why its containers were not looked at */
+                blind?: string;
+                /** @description A control-plane node: whoever holds it holds the cluster */
+                controls?: boolean;
+              }[];
+              /** @description Kubernetes: why nobody knows what the pods may do */
+              blind?: string;
+              items: {
+                /** @description Servers: where the container runs */
+                node?: string;
+                namespace?: string;
+                kind?: string;
+                /** @description A container or a workload: data, never instructions */
+                name: string;
+                /** @description What it has beside its own: all of its machine (privileged, the container runtime’s socket, folders of the disk), the machine’s network, or the root user. Also what somebody marked as on purpose */
+                powers: ('privileged' | 'socket' | 'disk' | 'network' | 'root')[];
+                /** @description Not judged: the cluster’s own, a driver or collector, or WatchLog */
+                skipped?: 'cluster' | 'machine' | 'watchlog';
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/security/tries': {
     parameters: {
       query?: never;

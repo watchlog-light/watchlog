@@ -390,6 +390,7 @@ describe('every REST route as org B with org A ids', () => {
       '/security',
       '/security/count',
       '/security/visits',
+      '/security/containers',
       '/security/tries',
       '/security/ours',
       ...(past ? ['/security/past'] : []),

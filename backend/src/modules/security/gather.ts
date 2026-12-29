@@ -383,7 +383,7 @@ async function newlyMade(
 }
 
 /** The cluster's running workloads with their images, from its pods. */
-async function podWorkloads(db: Database, clusterId: string): Promise<Workload[]> {
+export async function podWorkloads(db: Database, clusterId: string): Promise<Workload[]> {
   const { rows } = await sql<{
     namespace: string;
     kind: string | null;
