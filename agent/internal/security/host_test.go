@@ -56,6 +56,11 @@ func TestReadOS(t *testing.T) {
 	if _, err := ReadOS(files(nil), proc); err == nil {
 		t.Error("no os-release, no error")
 	}
+	// Whoever builds a system writes there what they like; the backend takes words.
+	o, _ = ReadOS(files(map[string]string{"etc/os-release": "ID=\"My OS\"\nVERSION_ID=\"" + strings.Repeat("1", 99) + "\"\nPRETTY_NAME=\"a\x00b" + strings.Repeat("c", 999) + "\"\n"}), proc)
+	if o.ID != "my-os" || len([]rune(o.Version)) != 64 || !strings.HasPrefix(o.Name, "a?b") || len([]rune(o.Name)) != 128 {
+		t.Errorf("a system of somebody's own: %+v", o)
+	}
 }
 
 const ubuntuStatus = `Package: linux-image-6.8.0-31-generic

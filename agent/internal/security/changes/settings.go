@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // Settings are a program's settings as a hash of what they say, without comments and spacing, and
@@ -271,7 +273,13 @@ func (m *Machine) preload(s *State, looked map[string]string, now time.Time) {
 	}
 	looked[PartPreload] = ok
 	if len(libs) > 0 {
-		p := &Preload{ID: m.memory.hash("preload", strings.Join(libs, "\n")), File: short(home.ReplaceAllString(libs[0], "$1/*")), Known: true}
+		file := libs[0]
+		for _, h := range People(m.Root) {
+			if rest, in := strings.CutPrefix(file, h+"/"); in {
+				file = path.Join(path.Dir(h), "*", rest)
+			}
+		}
+		p := &Preload{ID: m.memory.hash("preload", strings.Join(libs, "\n")), File: short(home.ReplaceAllString(file, "$1/*")), Known: true}
 		for _, lib := range libs {
 			owned, _ := m.Packages.Owns(Resolve(m.Root, lib))
 			p.Known = p.Known && (owned || agents.MatchString(lib))
@@ -288,10 +296,7 @@ func (m *Machine) preload(s *State, looked map[string]string, now time.Time) {
 
 // short bounds a text that comes from the machine.
 func short(s string) string {
-	if len(s) > 200 {
-		return s[:200]
-	}
-	return s
+	return who.Cut(who.Text(s), 200)
 }
 
 // modules looks at the kernel's modules that aren't its own: out of its tree, or not signed.

@@ -47,8 +47,10 @@ type Report struct {
 	// (from version 2 on).
 	Logins  []logins.Login `json:"logins,omitempty"`
 	Changes *changes.State `json:"changes,omitempty"`
-	// Programs are those that are out of place, or did what only some may do (from version 3 on).
+	// Programs are those that are out of place, or did what only some may do (from version 3 on),
+	// and Watch is since when they have been watched.
 	Programs []programs.Program `json:"programs,omitempty"`
+	Watch    *programs.Watched  `json:"watch,omitempty"`
 }
 
 // Version is the report's version of this agent: 1 is open ports, containers and updates, 2 adds
@@ -167,7 +169,8 @@ type Container struct {
 	// Writes are the entries of known.SystemFolders it can write to.
 	Writes []string `json:"writes,omitempty"`
 	// From is the outside address that was connected to an open port of the machine that takes
-	// orders from anyone when the container was made, and Since when that was.
+	// orders from anyone when the container was made: the agent forgets it when it starts again.
+	// Since is when it was made.
 	From  *who.From `json:"from,omitempty"`
 	Since int64     `json:"since,omitempty"`
 	// Paused says that somebody froze it: what runs in it is there and does nothing.

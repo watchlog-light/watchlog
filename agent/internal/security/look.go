@@ -146,6 +146,7 @@ func (l *Looker) Look(ctx context.Context) Report {
 	if l.Programs != nil {
 		var looked map[string]string
 		r.Programs, looked = l.Programs.Look()
+		r.Watch = l.Programs.Watched()
 		maps.Copy(r.Looked, looked)
 	}
 	l.shut(&r)
@@ -480,7 +481,7 @@ func (l *Looker) containers(list []runtime.Facts) []Container {
 			continue
 		}
 		c := Container{Name: who.Name(f.Name), Project: who.Name(f.Project), Image: known.ImageSource(f.Image), Privileged: f.Privileged, HostNetwork: f.HostNetwork, Paused: f.Paused,
-			Root: f.PID > 0 && rootProcess(l.Proc, f.PID)}
+			Since: f.Created, Root: f.PID > 0 && rootProcess(l.Proc, f.PID)}
 		for _, m := range f.Mounts {
 			if s := known.RuntimeSocket(m.Source); s != "" {
 				c.Socket = s
@@ -493,9 +494,7 @@ func (l *Looker) containers(list []runtime.Facts) []Container {
 			}
 		}
 		sort.Strings(c.Writes)
-		if c.From = l.madeBy(f); c.From != nil {
-			c.Since = f.Created
-		}
+		c.From = l.madeBy(f)
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

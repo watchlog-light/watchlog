@@ -810,6 +810,19 @@ func TestAPathIsOnlyText(t *testing.T) {
 	}
 }
 
+func TestAHiddenName(t *testing.T) {
+	for file, want := range map[string]bool{
+		".x": true, "a/.b/c": true, ".tmp/x": true, ".tmpfile/x": true, "..x": true,
+		"x": false, "a.b/c": false,
+		// An AppImage's own mount, and the folder every program written in Rust makes.
+		".mount_NextclAbCdEf/usr/bin/nextcloud": false, ".tmpAb3dE9/rustup-init": false, ".tmpAb3dE9/.x": true,
+	} {
+		if got := dotted(file); got != want {
+			t.Errorf("%s: %v", file, got)
+		}
+	}
+}
+
 func TestNamesThatAreTheKernelsOwn(t *testing.T) {
 	for _, c := range []struct{ comm, first, want string }{
 		{"kworker/u8:3", "kworker/u8:3", "kworker"}, {"perl", "[kworker/0:0]", "kworker"}, {"x", "[ksoftirqd/1]", "ksoftirqd"},

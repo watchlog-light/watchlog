@@ -440,11 +440,15 @@ func (p *proc) tells(d Did) bool { return d.What != DidLeave || p.place.Boxed() 
 // asks for the machine's.
 func (p *proc) asks(t *To) bool { return t.What != ToCloud || p.place.Boxed() }
 
+// usualDots are hidden names that ordinary tools give their temporary folders: an AppImage's own
+// mount, and what every program written in Rust makes by default.
+var usualDots = regexp.MustCompile(`^\.(mount_.*|tmp[A-Za-z0-9]{6})$`)
+
 // dotted says whether a program or its folder has a name that ls doesn't show, below the
-// temporary folder; an AppImage's own mount has one too.
+// temporary folder.
 func dotted(file string) bool {
 	for part := range strings.SplitSeq(file, "/") {
-		if len(part) > 1 && part[0] == '.' && !strings.HasPrefix(part, ".mount_") {
+		if len(part) > 1 && part[0] == '.' && !usualDots.MatchString(part) {
 			return true
 		}
 	}
@@ -453,10 +457,11 @@ func dotted(file string) bool {
 
 // installed says whether the program's file came while a package manager was at work in its
 // container, and lies where packages go. That one ran there is no answer: the start script of
-// nginx's image asks it about a file.
+// nginx's image asks it about a file. How a file came that is older than the agent's watch nobody
+// can say, and what was odd about it then was told by the agent before.
 func (w *Watch) installed(p *proc) bool {
 	at := time.Unix(p.Changed, 0)
-	if p.Has(ebpf.ProgTemp) || len(p.Names) == 0 || !slices.ContainsFunc(w.installs[p.Cgroup], func(r span) bool {
+	if p.Has(ebpf.ProgTemp) || len(p.Names) == 0 || p.Changed >= w.watched.Since && !slices.ContainsFunc(w.installs[p.Cgroup], func(r span) bool {
 		return !at.Before(r.from.Add(-5*time.Second)) && !at.After(r.to.Add(brief))
 	}) {
 		return false

@@ -20,6 +20,7 @@ import (
 
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/procs"
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // firewallUnits are the firewalls a server can have as a systemd service, the managers first.
@@ -74,6 +75,9 @@ func ufwOn(root fs.FS) (on, there bool) {
 	return false, true
 }
 
+// noWord is what an ID in os-release isn't made of; whoever builds a system may write anything.
+var noWord = regexp.MustCompile(`[^a-z0-9._-]`)
+
 // ReadOS reads the distribution from os-release and the running kernel from procRoot.
 func ReadOS(root, proc fs.FS) (*OS, error) {
 	b, err := fs.ReadFile(root, "etc/os-release")
@@ -93,11 +97,11 @@ func ReadOS(root, proc fs.FS) (*OS, error) {
 		v = strings.Trim(strings.TrimSpace(v), `"'`)
 		switch k {
 		case "ID":
-			o.ID = strings.ToLower(v)
+			o.ID = who.Cut(noWord.ReplaceAllString(strings.ToLower(v), "-"), 64)
 		case "VERSION_ID":
-			o.Version = v
+			o.Version = who.Cut(who.Text(v), 64)
 		case "PRETTY_NAME":
-			o.Name = v
+			o.Name = who.Cut(who.Text(v), 128)
 		}
 	}
 	if k, err := fs.ReadFile(proc, "sys/kernel/osrelease"); err == nil {

@@ -167,7 +167,7 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 		var pkg bool
 		u.Since, pkg = r.see(u.ID, func() bool { return a.uid > 0 && a.uid < 1000 && brought() })
 		if u.Since > 0 {
-			u.Name, u.Pkg, u.By = a.name, pkg, r.by(u.ID, "etc/passwd", m.Wrote)
+			u.Name, u.Pkg, u.By = who.Name(a.name), pkg, r.by(u.ID, "etc/passwd", m.Wrote)
 		}
 		s.Users = append(s.Users, u)
 	}
@@ -186,7 +186,7 @@ func (m *Machine) people(s *State, looked map[string]string, now time.Time) {
 			if group == "uid0" {
 				file = "etc/passwd"
 			}
-			a.Name, a.By = name, r.by(a.ID, file, m.Wrote)
+			a.Name, a.By = who.Name(name), r.by(a.ID, file, m.Wrote)
 		}
 		s.Admins = append(s.Admins, a)
 	}
@@ -306,7 +306,7 @@ func (m *Machine) keys(s *State, looked map[string]string, now time.Time, all []
 				}
 				k.ID, k.Line, k.Root = m.memory.hash("key", a.name+"\x00"+k.Print), n+1, a.uid == 0
 				if k.Since, _ = r.see(k.ID, nil); k.Since > 0 {
-					k.Name, k.By = a.name, r.by(k.ID, file, m.Wrote)
+					k.Name, k.By = who.Name(a.name), r.by(k.ID, file, m.Wrote)
 					if base := path.Base(file); slices.Contains(homeKeys, ".ssh/"+base) && file == strings.TrimPrefix(path.Join(a.home, ".ssh", base), "/") {
 						k.File = base
 					}

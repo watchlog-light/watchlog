@@ -39,11 +39,25 @@ type Place struct {
 const MaxName = 253
 
 // Name is a name as it is told.
-func Name(s string) string {
-	if len(s) <= MaxName || utf8.RuneCountInString(s) <= MaxName {
+func Name(s string) string { return Cut(Text(s), MaxName) }
+
+// Cut is a text with at most so many letters.
+func Cut(s string, most int) string {
+	if len(s) <= most || utf8.RuneCountInString(s) <= most {
 		return s
 	}
-	return string([]rune(s)[:MaxName-1]) + "…"
+	return string([]rune(s)[:most-1]) + "…"
+}
+
+// Text is a text somebody on the machine may have chosen, with nothing a screen or a message would
+// take for more than text.
+func Text(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f || r >= 0x80 && r < 0xa0 || r >= 0x2028 && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r == 0xfffd {
+			return '?'
+		}
+		return r
+	}, strings.ToValidUTF8(s, "?"))
 }
 
 // Boxed says whether it is a container, on a server or in a cluster.

@@ -479,3 +479,41 @@ func TestAProgramThatStartsDuringALook(t *testing.T) {
 		t.Errorf("it runs: %+v", p)
 	}
 }
+
+// An agent that starts again has forgotten what it saw: it says since when it watches, and of a
+// file that is older than that it doesn't say that nobody installed it.
+func TestAfterItsOwnRestart(t *testing.T) {
+	before := newMachine(t)
+	if before.Watched() != nil {
+		t.Error("it watches before the first look")
+	}
+	before.told()
+	came := func(at time.Time) func(*ebpf.GuardEvent) {
+		return func(e *ebpf.GuardEvent) { e.Changed = at.Unix() }
+	}
+	before.pass(time.Hour)
+	before.starts(40, "/usr/bin/miner", ebpf.ProgUpper, boxCgroup, came(before.at))
+	before.pass(2 * time.Minute)
+	if p, ok := before.program("/usr/bin/miner"); !ok || !slices.Contains(p.Is, IsNew) {
+		t.Fatalf("a program its image doesn't have: %+v", p)
+	}
+	since := before.Watched()
+
+	m := newMachine(t)
+	m.at = before.at.Add(time.Minute)
+	m.running = before.running
+	m.told()
+	if now := m.Watched(); now.Since != m.at.Unix() || now.Since <= since.Since || now.Boot != epoch.Unix() || since.Boot != now.Boot {
+		t.Errorf("watched since %+v, before since %+v", now, since)
+	}
+	m.pass(2 * time.Minute)
+	m.starts(41, "/usr/bin/other", ebpf.ProgUpper, boxCgroup, came(m.at))
+	m.pass(2 * time.Minute)
+	var got []string
+	for _, p := range m.told() {
+		got = append(got, p.Path)
+	}
+	if !slices.Equal(got, []string{"/usr/bin/other"}) {
+		t.Errorf("told after the restart: %v", got)
+	}
+}

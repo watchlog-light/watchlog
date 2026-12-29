@@ -89,6 +89,7 @@ type Watch struct {
 	Boot func() time.Duration
 
 	mu       sync.Mutex
+	watched  Watched
 	procs    map[procID]*proc
 	sessions map[uint32]*session
 	installs map[uint64][]span // when package managers ran in a cgroup
@@ -202,7 +203,25 @@ func (w *Watch) begin() {
 		w.places, w.missing = map[uint64]placed{}, map[uint32]int{}
 		w.lists.names = map[netip.Addr]map[uint64]answered{}
 		w.busy = map[string]time.Time{}
+		now := w.now()
+		w.watched.Since = now.Unix()
+		if w.Boot != nil {
+			if up := w.Boot(); up > 0 {
+				w.watched.Boot = now.Add(-up).Unix()
+			}
+		}
 	}
+}
+
+// Watched is since when it has watched without a break; nil before the first look.
+func (w *Watch) Watched() *Watched {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.procs == nil {
+		return nil
+	}
+	at := w.watched
+	return &at
 }
 
 // Deaf says that the kernel's events don't come any more: from now on programs are only looked at.

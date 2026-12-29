@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/watchlog-light/watchlog/agent/internal/ebpf"
+	"github.com/watchlog-light/watchlog/agent/internal/security/who"
 )
 
 // Names are what a program's file name says, for the kernel's filter. A name proves nothing by
@@ -140,16 +141,9 @@ func (w *Watch) shown(p ebpf.Program) string {
 	return tell(file)
 }
 
-// tell is a path as it may leave the machine: without a person's name (ADR-345), and nothing a
-// screen or a message would take for more than text.
+// tell is a path as it may leave the machine: only text, without a person's name (ADR-345).
 func tell(p string) string {
-	p = strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f || r >= 0x80 && r < 0xa0 || r >= 0x2028 && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r == 0xfffd {
-			return '?'
-		}
-		return r
-	}, strings.ToValidUTF8(p, "?"))
-	p = home.ReplaceAllString(p, "${1}***/")
+	p = home.ReplaceAllString(who.Text(p), "${1}***/")
 	if r := []rune(p); len(r) > maxPath {
 		p = "/…" + string(r[len(r)-maxPath:])
 	}

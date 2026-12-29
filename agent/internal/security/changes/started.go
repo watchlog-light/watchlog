@@ -111,7 +111,7 @@ func (m *Machine) jobs(s *State, looked map[string]string, now time.Time) {
 				continue
 			}
 		}
-		add(Job{Name: l.Name, Source: l.Source, How: how}, l.When+" "+l.Command, l.File)
+		add(Job{Name: who.Name(l.Name), Source: who.Text(l.Source), How: how}, l.When+" "+l.Command, l.File)
 	}
 	for _, dir := range cronScripts {
 		entries, err := fs.ReadDir(m.Root, dir)
@@ -137,7 +137,7 @@ func (m *Machine) jobs(s *State, looked map[string]string, now time.Time) {
 			if how != fetch.Runs && how != fetch.Temp {
 				how = ""
 			}
-			add(Job{Name: e.Name(), Source: "/" + dir, How: how}, string(b), file)
+			add(Job{Name: who.Name(e.Name()), Source: "/" + dir, How: how}, string(b), file)
 		}
 	}
 	m.starts.Store(&starts)
@@ -161,6 +161,7 @@ func (m *Machine) units(s *State, looked map[string]string, now time.Time) {
 		starts = slices.Clone(*before) // those of cron, from this look
 	}
 	add := func(u Unit, id, file, text string) {
+		u.Name = who.Name(u.Name)
 		if own(u.Name) || len(found) == maxUnits {
 			return
 		}

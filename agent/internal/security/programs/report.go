@@ -98,6 +98,14 @@ type Did struct {
 	At   int64  `json:"at"`
 }
 
+// Watched is since when this agent has watched programs without a break, and when the machine
+// started (Unix seconds). What a program did, and the names it asked for, only the agent's memory
+// knows: after a restart of its own it can't tell whether that is over.
+type Watched struct {
+	Since int64 `json:"since"`
+	Boot  int64 `json:"boot,omitempty"`
+}
+
 const (
 	// MaxPrograms, maxTo and maxDid bound a report.
 	MaxPrograms = 60
