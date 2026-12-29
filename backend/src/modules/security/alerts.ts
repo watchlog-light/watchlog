@@ -83,6 +83,8 @@ type Signs = (SecurityFinding & { firstSeen: Date })[];
 interface Told {
   side: SecuritySide;
   machines: number;
+  /** The machines that stopped sending. */
+  silent?: string[];
 }
 
 /** An incident as a message says it: its story's headline, and the signs it is made of. */
@@ -92,7 +94,7 @@ export function attackText(items: AttackItem[], ctx: Told & { name: string }): B
     .filter((i) => i.link === 'sign' || i.link === 'linked')
     .map((i) => ({ code: i.code, level: i.level, facts: i.facts, firstSeen: new Date(i.found) }));
   const { signs, why, code, title } = breakInText(its, ctx);
-  const head = [story.text, ...(story.way ? [story.way] : [])];
+  const head = [story.text, ...[story.way, story.silent].flatMap((x) => (x ? [x] : []))];
   return {
     title: sayPhrase(story.title, render, dates),
     why: [sayLine(head, render, dates), signs === 1 ? `${title}. ${why}` : why].join('\n'),
@@ -138,10 +140,12 @@ const breakIn: RuleEvaluator = {
       .select('machines')
       .where('cluster_id', '=', cluster.id)
       .executeTakeFirst();
+    const machines = (state?.machines ?? []) as { node: string; blind?: string }[];
     const ctx = {
       side: cluster.kind === 'kubernetes' ? ('kubernetes' as const) : ('servers' as const),
       name: cluster.name,
-      machines: Array.isArray(state?.machines) ? state.machines.length : 0,
+      machines: machines.length,
+      silent: machines.flatMap((m) => (m.blind === 'silent' ? [m.node] : [])),
     };
     const text = incident ? attackText(incident.items, ctx) : breakInText(findings, ctx);
     const its = incident ? incident.items.filter((i) => i.link === 'sign') : findings;

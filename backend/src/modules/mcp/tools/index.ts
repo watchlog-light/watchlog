@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The MCP tools (ADR-128; the services of v0.3, ADR-135; probable cause, ADR-148; egress, ADR-189; What changed, ADR-202), in the order clients list them: the usual path of an
+// The MCP tools (ADR-128; the services of v0.3, ADR-135; probable cause, ADR-148; egress, ADR-189; What changed, ADR-202; Security, ADR-357), in the order clients list them: the usual path of an
 // investigation, from the clusters to one object's facts.
 import { getServerTool, listWorkloadsTool } from './servers.js';
 import { listCertificatesTool, listScheduledJobsTool } from './certsjobs.js';
@@ -16,6 +16,7 @@ import { getContainerLogsTool } from './logs.js';
 import { getPodTool } from './pods.js';
 import { getProblemsTool } from './problems.js';
 import { getRightSizingTool } from './rightsizing.js';
+import { getSecurityTool } from './security.js';
 import { getServiceMapTool } from './servicemap.js';
 import { getWhatChangedTool } from './whatchanged.js';
 import { getAllClustersTool } from './allclusters.js';
@@ -30,6 +31,7 @@ export const TOOLS: ToolDef[] = [
   listAlertsTool,
   explainAlertTool,
   explainProblemTool,
+  getSecurityTool,
   getWorkloadTool,
   getPodTool,
   getContainerLogsTool,

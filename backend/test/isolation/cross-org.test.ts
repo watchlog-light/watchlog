@@ -1008,6 +1008,55 @@ describe('every MCP tool', () => {
     await asB.close();
   });
 
+  it("security tool and routes by token (ADR-357): B with A's clusters gets an error and nothing of A; B's own, A's control", async () => {
+    const asB = await connect(B.apiToken.value);
+    const asA = await connect(A.apiToken.value);
+    const call = async (c: Client, args: Record<string, unknown>) => {
+      const r = await c.callTool({ name: 'get_security', arguments: args });
+      const t = (r.content as { type: string; text?: string }[])
+        .map((x) => x.text ?? '')
+        .join('\n');
+      return { isError: r.isError === true, text: t };
+    };
+    for (const cluster of [A.k8s.id, A.docker.id, 'zzalpha-k8s', 'zzalpha-fleet'])
+      for (const extra of [{}, { area: 'ports' }, { pastAttack: A.alertId }]) {
+        const args = { cluster, ...extra };
+        const b = await call(asB, args);
+        expect(b.isError, cluster).toBe(true);
+        expect(JSON.parse(b.text).error).toBe('No cluster with this name or id.');
+        expect(leaks(b.text, JSON.stringify(args)), cluster).toEqual([]);
+      }
+    for (const [o, c, other] of [
+      [B, asB, A],
+      [A, asA, B],
+    ] as const)
+      for (const cluster of [o.k8s.id, o.docker.id])
+        for (const area of [undefined, 'logins', 'containers']) {
+          const own = await call(c, { cluster, area });
+          expect(own.isError, own.text.slice(0, 300)).toBe(false);
+          expect(JSON.parse(own.text)).toHaveProperty('verdict');
+          expect(leaks(own.text, '', other), `${cluster} ${area}`).toEqual([]);
+          if (!area) expect(own.text).toContain(o.label);
+        }
+    await asA.close();
+    await asB.close();
+    for (const url of ['/security', '/security/tries'])
+      for (const [cluster, status] of [
+        [A.k8s.id, 404],
+        [A.docker.id, 404],
+        [B.docker.id, 200],
+      ] as const) {
+        const r = await w.app.inject({
+          method: 'GET',
+          url: `/api/v1${url}`,
+          query: { cluster },
+          headers: { authorization: `Bearer ${B.apiToken.value}` },
+        });
+        expect(r.statusCode, `${url} ${r.body.slice(0, 200)}`).toBe(status);
+        expect(leaks(r.body, cluster), url).toEqual([]);
+      }
+  });
+
   it("get_events' server filters (0.9.2): B with A's fleet gets an error and nothing of A; B's own, A's control", async () => {
     const asB = await connect(B.apiToken.value);
     const asA = await connect(A.apiToken.value);

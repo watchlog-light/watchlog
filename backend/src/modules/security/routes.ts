@@ -255,7 +255,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
         summary: 'Security of a cluster or fleet',
         description:
           'What the Security checks (SPEC §4.20) found and could not look at, as codes and facts, and the ports with what stands there.',
-        tags: ['security'],
+        tags: ['security', 'public'],
         querystring: query,
         response: { 200: SecurityS, ...responses },
       },
@@ -395,7 +395,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<{
         summary: 'Logins that were turned away',
         description:
           'The wrong logins at SSH of the last 24 hours by the hour, and the latest addresses with what they tried. Names outside a fixed public list are never sent by the agent: people type passwords there.',
-        tags: ['security'],
+        tags: ['security', 'public'],
         querystring: query,
         response: { 200: TriesS, ...responses },
       },

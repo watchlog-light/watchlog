@@ -18,7 +18,7 @@ import { bindOrg } from '../db/org-context.js';
 import { isInternalCall } from '../lib/internal-call.js';
 import { ProblemType, sendProblem } from '../lib/problem.js';
 import { SESSION_COOKIE } from '../modules/auth/sessions.js';
-import { isTokenPath, MCP_PATH, tokenAllows } from '../modules/api-tokens/scope.js';
+import { isTokenPath, MCP_PATH, tokenAllows, toolReads } from '../modules/api-tokens/scope.js';
 import { verifyAccessToken } from '../modules/oauth/grants.js';
 import { isAccessToken, mcpChallenge, type OAuthUrls } from '../modules/oauth/model.js';
 import { isMetricToken } from '../modules/own-metrics/tokens.js';
@@ -132,7 +132,8 @@ export function registerApiTokenAuth(app: FastifyInstance, opts: ApiTokenAuthOpt
     // No route: the 404 handler answers.
     if (
       route !== undefined &&
-      !tokenAllows(found.token.scope, { method: request.method, url: route, tags })
+      !tokenAllows(found.token.scope, { method: request.method, url: route, tags }) &&
+      !(isInternalCall(request) && toolReads({ method: request.method, url: route }))
     ) {
       reply.header('www-authenticate', 'Bearer error="insufficient_scope", scope="read"');
       return sendProblem(reply, 403, TOKEN_SCOPE_MESSAGE, ProblemType.tokenScope);

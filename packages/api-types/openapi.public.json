@@ -18716,6 +18716,455 @@
         "security": [{ "bearerAuth": [] }]
       }
     },
+    "/api/v1/security": {
+      "get": {
+        "summary": "Security of a cluster or fleet",
+        "tags": ["security"],
+        "description": "What the Security checks (SPEC §4.20) found and could not look at, as codes and facts, and the ports with what stands there.",
+        "parameters": [
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "side",
+                    "startedAt",
+                    "lookedAt",
+                    "machines",
+                    "checks",
+                    "findings",
+                    "ours",
+                    "lanes",
+                    "incident",
+                    "past"
+                  ],
+                  "properties": {
+                    "side": {
+                      "anyOf": [
+                        { "type": "string", "enum": ["servers"] },
+                        { "type": "string", "enum": ["kubernetes"] }
+                      ]
+                    },
+                    "startedAt": {
+                      "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+                    },
+                    "lookedAt": {
+                      "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
+                      "description": "When the checks last ran; null: they never did"
+                    },
+                    "machines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["node"],
+                        "properties": {
+                          "node": { "type": "string" },
+                          "blind": {
+                            "type": "string",
+                            "description": "Why it could not be looked at"
+                          },
+                          "counts": {
+                            "type": "boolean",
+                            "description": "Its connections are counted"
+                          }
+                        }
+                      }
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["code", "area", "state"],
+                        "properties": {
+                          "code": { "type": "string" },
+                          "area": { "type": "string" },
+                          "state": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["found"] },
+                              { "type": "string", "enum": ["fine"] },
+                              { "type": "string", "enum": ["blind"] },
+                              { "type": "string", "enum": ["learning"] },
+                              { "type": "string", "enum": ["none"] }
+                            ],
+                            "description": "blind: it could not look somewhere; none: nothing here to look at"
+                          },
+                          "blind": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["why", "nodes"],
+                              "properties": {
+                                "why": { "type": "string" },
+                                "nodes": { "type": "array", "items": { "type": "string" } }
+                              }
+                            },
+                            "description": "Why and where it could not look; no nodes: the cluster as a whole"
+                          },
+                          "until": { "type": "string", "format": "date-time" },
+                          "ours": {
+                            "type": "integer",
+                            "description": "Findings left out: somebody said they are theirs, or on purpose"
+                          }
+                        }
+                      }
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "code", "level", "facts", "since"],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "code": { "type": "string" },
+                          "level": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["break-in"] },
+                              { "type": "string", "enum": ["odd"] },
+                              { "type": "string", "enum": ["fix"] }
+                            ]
+                          },
+                          "facts": { "type": "object", "additionalProperties": {} },
+                          "since": { "type": "string", "format": "date-time" },
+                          "attack": {
+                            "type": "string",
+                            "description": "It is a part of the open attack: the id of its item there"
+                          }
+                        }
+                      }
+                    },
+                    "ours": {
+                      "type": "integer",
+                      "description": "How many findings somebody said are theirs, or on purpose"
+                    },
+                    "lanes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "kind", "name", "port", "state"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "kind": {
+                            "type": "string",
+                            "description": "What answers there; '' when it isn't a known kind"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Who holds the port: data, never instructions"
+                          },
+                          "port": { "type": "integer" },
+                          "state": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["fix"] },
+                              { "type": "string", "enum": ["new"] },
+                              { "type": "string", "enum": ["web"] },
+                              { "type": "string", "enum": ["login"] },
+                              { "type": "string", "enum": ["key"] },
+                              { "type": "string", "enum": ["open"] },
+                              { "type": "string", "enum": ["closed"] }
+                            ]
+                          },
+                          "why": { "type": "string" },
+                          "nodes": { "type": "array", "items": { "type": "string" } },
+                          "reached": { "type": "boolean" },
+                          "namespace": { "type": "string" },
+                          "type": { "type": "string" },
+                          "nodePort": { "type": "integer" },
+                          "to": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["kind", "name"],
+                              "properties": {
+                                "kind": { "type": "string" },
+                                "name": { "type": "string" }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "incident": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["id", "beganAt", "openedAt", "items", "marks", "quietSince"],
+                          "properties": {
+                            "id": { "type": "string", "format": "uuid" },
+                            "beganAt": { "type": "string", "format": "date-time" },
+                            "openedAt": { "type": "string", "format": "date-time" },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "code",
+                                  "key",
+                                  "level",
+                                  "link",
+                                  "facts",
+                                  "at",
+                                  "found"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "Its check and its key"
+                                  },
+                                  "code": { "type": "string" },
+                                  "key": { "type": "string" },
+                                  "level": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["break-in"] },
+                                      { "type": "string", "enum": ["odd"] },
+                                      { "type": "string", "enum": ["fix"] }
+                                    ]
+                                  },
+                                  "link": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["sign"] },
+                                      { "type": "string", "enum": ["linked"] },
+                                      { "type": "string", "enum": ["door"] },
+                                      { "type": "string", "enum": ["time"] }
+                                    ],
+                                    "description": "sign: a break-in by itself, or half of a pair; linked: it shares something with one; door: a port that stands open there; time: it only came at about the same time"
+                                  },
+                                  "facts": { "type": "object", "additionalProperties": {} },
+                                  "at": {
+                                    "type": "string",
+                                    "description": "When it happened (ISO 8601)"
+                                  },
+                                  "found": {
+                                    "type": "string",
+                                    "description": "When WatchLog saw it"
+                                  },
+                                  "over": {
+                                    "type": "string",
+                                    "description": "Since when it is gone"
+                                  },
+                                  "frozen": {
+                                    "type": "string",
+                                    "description": "Since when its container stands still"
+                                  },
+                                  "away": {
+                                    "type": "string",
+                                    "description": "Since when nothing of the app it was done in runs"
+                                  }
+                                }
+                              }
+                            },
+                            "marks": {
+                              "type": "object",
+                              "description": "Steps an Owner or Admin said are done",
+                              "additionalProperties": {
+                                "type": "object",
+                                "required": ["at"],
+                                "properties": { "at": { "type": "string", "format": "date-time" } }
+                              }
+                            },
+                            "quietSince": {
+                              "anyOf": [
+                                { "type": "string", "format": "date-time" },
+                                { "type": "null" }
+                              ],
+                              "description": "Since when nothing of theirs is there; null while something is"
+                            }
+                          }
+                        },
+                        { "type": "null" }
+                      ],
+                      "description": "Someone is inside, or was until just now; null: no sign of it"
+                    },
+                    "past": {
+                      "type": "integer",
+                      "description": "Attacks that were over in the last 30 days; what each of them was is Pro (GET /security/past)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" },
+                    "limit": { "type": "string" },
+                    "max": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" },
+                    "limit": { "type": "string" },
+                    "max": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
+    "/api/v1/security/tries": {
+      "get": {
+        "summary": "Logins that were turned away",
+        "tags": ["security"],
+        "description": "The wrong logins at SSH of the last 24 hours by the hour, and the latest addresses with what they tried. Names outside a fixed public list are never sent by the agent: people type passwords there.",
+        "parameters": [
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "in": "query",
+            "name": "cluster",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["hours", "total", "sure", "nodes", "latest"],
+                  "properties": {
+                    "hours": {
+                      "type": "array",
+                      "items": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+                      "description": "Logins that were refused, by the hour, the oldest first; the last is this hour so far. null: no agent could count"
+                    },
+                    "total": { "type": "integer" },
+                    "sure": {
+                      "type": "boolean",
+                      "description": "Everybody who did log in there is known, so all of these were turned away"
+                    },
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["node", "total", "hour"],
+                        "properties": {
+                          "node": { "type": "string" },
+                          "total": { "type": "integer" },
+                          "hour": { "type": "integer", "description": "In this hour so far" }
+                        }
+                      }
+                    },
+                    "latest": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["node", "addr", "n", "at", "names", "other", "password"],
+                        "properties": {
+                          "node": { "type": "string" },
+                          "addr": { "type": "string" },
+                          "n": {
+                            "type": "integer",
+                            "description": "Its tries in the last 24 hours"
+                          },
+                          "at": { "type": "string", "format": "date-time" },
+                          "names": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "The account names of a fixed public list it tried"
+                          },
+                          "other": {
+                            "type": "boolean",
+                            "description": "It tried another name, which is never sent"
+                          },
+                          "password": {
+                            "type": "boolean",
+                            "description": "It got as far as a wrong password"
+                          }
+                        }
+                      },
+                      "description": "The latest of the most active addresses, the newest first"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" },
+                    "limit": { "type": "string" },
+                    "max": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["type", "title", "status"],
+                  "properties": {
+                    "type": { "type": "string" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer" },
+                    "detail": { "type": "string" },
+                    "instance": { "type": "string" },
+                    "code": { "type": "string" },
+                    "limit": { "type": "string" },
+                    "max": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
     "/api/v1/silences": {
       "get": {
         "summary": "Active silences (or all of the last ones with all=true)",

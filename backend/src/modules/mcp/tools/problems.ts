@@ -2,6 +2,7 @@
 // get_problems (ADR-128): the dashboard's "Needs attention" list for one cluster.
 import { Type } from 'typebox';
 import type { ProblemClass } from '../../overview/classes.js';
+import { BREAK_IN_RULE } from '../../security/alerts.js';
 import type { ProblemKind } from '../../overview/about.js';
 import { reasonSentence } from './applications.js';
 import { clusterField, resolveCluster, type ClusterRef } from '../clusters.js';
@@ -105,7 +106,7 @@ export const getProblemsTool = defineTool({
     'What needs attention in one cluster right now: the dashboard\'s "Needs attention" list. Start here for "what is wrong?".',
     'On Kubernetes: crash-looping or OOM-killed pods, nodes not ready, failing connections and firing alerts. On a Server fleet: restarting, unhealthy or OOM-killed containers, silent hosts and firing alerts. On both: the certificates, scheduled jobs and monitored applications that need a look and the down Uptime monitors, also when no alert rule covers them.',
     `Returns health (ok, warning or critical), counts (questions apart from critical and warning), and up to ${MAX_PROBLEMS} problems, most severe first. Each has severity, class (what to do first: broken = something stopped or fails; slower = a number past its threshold while the thing works; soon = it runs out or expires; question = nothing is wrong, is this right?), kind (what it is about: application, workload, container, service, process, server, node, volume, job, certificate, monitor, destination, device, cluster), type (crashloop, oom, connections, nodes, other), reason (WatchLog's explanation), object (kind, namespace and name on Kubernetes; host and container name on Docker), detail (the dashboard's line, e.g. the last exit code), since, alertId and rule when an alert covers it, subject (what explain_problem takes) and likelyCause when one cause likely explains it (from fixed rules over collected data, no score: rule, headline as a code with its facts, since). A problem without likelyCause has only possible causes, no clear one, or was not worked out in time: explain_problem tells which. When the list is cut, pass \`namespace\` (Kubernetes) to narrow it.`,
-    "Next steps: explain_problem with a problem's subject for its probable cause and evidence; explain_alert for a problem with an alertId; get_pod for a pod or container; get_workload for a Deployment or a Compose service.",
+    "Next steps: explain_problem with a problem's subject for its probable cause and evidence; explain_alert for a problem with an alertId; get_security when the rule is security.break_in; get_pod for a pod or container; get_workload for a Deployment or a Compose service.",
     'Example question: "Why is my prod cluster red?"',
   ),
   input: Type.Object(
@@ -146,7 +147,10 @@ export const getProblemsTool = defineTool({
         class: x.class,
         kind: x.kind,
         type: x.type,
-        reason: reason(x, cluster.kind),
+        reason:
+          alert?.rule.key === BREAK_IN_RULE
+            ? 'Signs of a break-in: get_security says what happened and what stops it.'
+            : reason(x, cluster.kind),
         object: objectField(cluster.kind, x.object, alert?.labels),
         detail: message(detailOf(x)),
         since: x.since,

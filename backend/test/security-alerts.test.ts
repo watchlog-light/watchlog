@@ -220,9 +220,34 @@ describe.each([
     for (const min of [11, 12, 16.5, 17, 60, 600]) await t.cycle(min);
     expect((await t.sent()).map((m) => m.kind)).toEqual(['firing', 'renotify']);
 
+    // The machine they are on goes silent: what is told from then on says so.
+    const node = items.find((i) => i.link === 'sign')!.facts.node as string;
+    await t.db
+      .insertInto('security_state')
+      .values({
+        org_id: t.orgId,
+        cluster_id: t.clusterId,
+        looked_at: at(600),
+        machines: JSON.stringify([
+          { node, blind: 'silent' },
+          { node: 'elsewhere', blind: 'silent' },
+        ]),
+      })
+      .execute();
+    await set({ changed_at: at(620) });
+    await t.cycle(620);
+    const told = renderMessage((await t.sent()).at(-1)!.p, 'https://wl.example').items[0]!.why;
+    expect(told).toContain(`${node} stopped sending. We can't see whether they are still there.`);
+    expect(told).not.toContain('elsewhere');
+
     await set({ ended_at: at(700), how: 'done' });
     for (const min of [700, 700.5, 701, 800]) await t.cycle(min);
-    expect((await t.sent()).map((m) => m.kind)).toEqual(['firing', 'renotify', 'resolved']);
+    expect((await t.sent()).map((m) => m.kind)).toEqual([
+      'firing',
+      'renotify',
+      'renotify',
+      'resolved',
+    ]);
   });
 });
 

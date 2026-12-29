@@ -31,6 +31,7 @@ const TOOLS = [
   'get_problems',
   'get_recent_changes',
   'get_right_sizing',
+  'get_security',
   'get_server',
   'get_service_map',
   'get_workload',

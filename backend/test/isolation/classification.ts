@@ -620,6 +620,8 @@ export const MCP_TOOLS: Record<string, 'cluster' | 'id' | 'org'> = {
   // What changed (ADR-202): Cloud and the demo only; also asserted one by one in
   // cross-org.test.ts ("what changed tool"), and absent in community.test.ts.
   get_what_changed: 'cluster',
+  // Security (ADR-357): also asserted one by one in cross-org.test.ts ("security tool").
+  get_security: 'cluster',
   query_metric: 'cluster',
 };
 

@@ -15,6 +15,7 @@ import {
   type TestContext,
 } from '../../../backend/test/helpers.js';
 import { DAY, licenseKey, TEST_KEYS } from '../../../backend/test/license-keys.js';
+import { mcpClient } from '../../../backend/test/support/mcp.js';
 import { DAYS, MAX_ATTACKS } from '../src/security-past/routes.js';
 
 const MIN = 60_000;
@@ -144,6 +145,61 @@ describe('GET /api/v1/security/past', () => {
     }
     expect((await get('not-a-uuid', cookie)).statusCode).toBe(400);
     expect((await get(its.fleet)).statusCode).toBe(401);
+  });
+
+  it('MCP: the tool lists and tells them, though a token itself is refused here', async () => {
+    ctx = await createTestContext(
+      { license: { key: licenseKey(NOW, { features: ['pro'] }) } } as Partial<Config>,
+      trusted,
+    );
+    const cookie = await setupAdmin(ctx.app);
+    const its = await story(ctx.db, await orgOf());
+    // The worker has looked at both, a minute ago.
+    await ctx.db
+      .insertInto('security_state')
+      .values(
+        [its.fleet, its.k8s].map((cluster_id) => ({
+          cluster_id,
+          started_at: ago(10),
+          looked_at: new Date(NOW - MIN),
+        })),
+      )
+      .execute();
+    const mcp = await mcpClient(ctx, cookie);
+    try {
+      const { data } = await mcp.call('get_security', { cluster: 'web-fleet' });
+      expect(data.pastAttacks).toMatchObject({
+        count: 2,
+        days: DAYS,
+        list: [{ id: its.newer, names: { where: 'zzweb-2' } }, { id: its.older }],
+      });
+      const one = await mcp.call('get_security', { cluster: 'web-fleet', pastAttack: its.newer });
+      expect(one.isError, one.text).toBe(false);
+      expect(one.data.attack).toMatchObject({
+        state: 'over',
+        beganAt: ago(3).toISOString(),
+        happened: expect.arrayContaining([
+          { at: ago(3).toISOString(), what: 'They log in as {user}' },
+          { at: new Date(ago(3).getTime() + 6 * MIN).toISOString(), what: 'It is over' },
+        ]),
+        names: { user: 'zztest' },
+      });
+      // One of another cluster, and one that was their own work.
+      for (const pastAttack of [its.one, newId()]) {
+        const no = await mcp.call('get_security', { cluster: 'web-fleet', pastAttack });
+        expect(no.data.error).toBe('No past attack with this id in this cluster.');
+      }
+      const direct = await ctx.app.inject({
+        method: 'GET',
+        url: '/api/v1/security/past',
+        query: { cluster: its.fleet },
+        headers: { authorization: `Bearer ${mcp.token}` },
+      });
+      expect(direct.statusCode).toBe(403);
+      expect(direct.json().type).toBe('urn:watchlog:problem:token-scope');
+    } finally {
+      await mcp.close();
+    }
   });
 
   it(`tells how many there were, and lists the newest ${MAX_ATTACKS}`, async () => {

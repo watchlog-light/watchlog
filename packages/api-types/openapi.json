@@ -20869,7 +20869,7 @@
     "/api/v1/security": {
       "get": {
         "summary": "Security of a cluster or fleet",
-        "tags": ["security"],
+        "tags": ["security", "public"],
         "description": "What the Security checks (SPEC §4.20) found and could not look at, as codes and facts, and the ports with what stands there.",
         "parameters": [
           {
@@ -21680,7 +21680,7 @@
     "/api/v1/security/tries": {
       "get": {
         "summary": "Logins that were turned away",
-        "tags": ["security"],
+        "tags": ["security", "public"],
         "description": "The wrong logins at SSH of the last 24 hours by the hour, and the latest addresses with what they tried. Names outside a fixed public list are never sent by the agent: people type passwords there.",
         "parameters": [
           {

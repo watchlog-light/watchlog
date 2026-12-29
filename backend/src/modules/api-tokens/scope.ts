@@ -19,6 +19,15 @@ export const TOKEN_READ_POSTS: readonly { method: string; url: string; why: stri
 /** Readable with a token though not in the spec: the spec itself. */
 export const TOKEN_ALSO_READS: readonly string[] = ['/api/v1/openapi.json'];
 
+/**
+ * What an MCP tool reads for its token though the token can't call it itself (ADR-357): an
+ * Enterprise route. The public spec is the same with and without ee/, so it can't list one.
+ */
+export const TOOLS_ALSO_READ: readonly string[] = ['/api/v1/security/past'];
+/** Whether a tool's in-process read may use this route; its own checks of the user still run. */
+export const toolReads = (route: Pick<ScopedRoute, 'method' | 'url'>): boolean =>
+  READ_METHODS.has(route.method) && TOOLS_ALSO_READ.includes(route.url);
+
 const under = (url: string, prefix: string) => url === prefix || url.startsWith(`${prefix}/`);
 
 /** A route as the scope guard sees it: its method, its pattern and its schema's tags. */
