@@ -584,6 +584,7 @@ function named(value, nodes) {
 
 function whereOf(where, nodes, side) {
   if (where === 'kubectl' || where === 'own') return p(`where.${where}`);
+  if (where === 'compose') return p('where.compose', { names: nodes[0] ?? '' });
   if (nodes.length <= 1) return p('where.here', { names: nodes[0] ?? '' });
   return p('where.each', { machine: machine({ side }) });
 }

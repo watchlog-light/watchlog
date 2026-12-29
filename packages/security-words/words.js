@@ -416,6 +416,7 @@ export const SECURITY_WORDS = {
     each: 'Run this on each {machine}',
     kubectl: 'Run this where you use kubectl',
     own: 'Run this on your own computer',
+    compose: 'Run this on {names}, in the folder of its Compose file',
   },
   // What to do, one sentence or two before each command.
   step: {
@@ -600,19 +601,27 @@ export const SECURITY_WORDS = {
       "If it isn't yours, set them back where your Linux keeps them: netplan, NetworkManager or /etc/resolv.conf. Then restart systemd-resolved, if it runs: until then it keeps the wrong ones. Whoever answers for names can send this {machine} anywhere.",
     privileged_compose:
       'Take privileged: true out of its Compose file (or --privileged out of docker run) and start it again. If it needs one power, give it only that one with cap_add.',
+    privileged_service:
+      'Delete the line “privileged: true” from its Compose file first. If it then misses one power, give it only that one with cap_add.',
     privileged_cluster:
       'Try it in a test cluster first: if it needs one power, give it only that one under capabilities.',
     privileged_words:
       'Take privileged: true out of its securityContext. If it needs one power, give it only that one under capabilities.',
     socket_compose:
       'Take docker.sock out of its volumes. If it only needs to read, put a proxy in between that allows only that.',
+    socket_service:
+      'Delete the line with “docker.sock” from its Compose file first. If it only needs to read, put a proxy in between that allows only that.',
     socket_cluster: "Take the hostPath of the container runtime's socket out of its volumes.",
     folders_compose:
       'Mount {folders} read-only (:ro after the path), or mount only the folder it needs.',
+    folders_service:
+      'Put :ro after {folders} in its Compose file first, or mount only the folder it needs.',
     folders_cluster:
       'Set readOnly: true where it mounts {folders}, or mount only the folder it needs.',
     root_compose:
       'Set a user for it in the Compose file, such as user: "1000:1000". Try it first: some images only start as root.',
+    root_service:
+      'Set a user for it in its Compose file first, such as user: "1000:1000". Some images only start as root.',
     root_cluster: 'Try it in a test cluster first: some images only start as root.',
     root_cluster_words:
       'Set runAsNonRoot: true and runAsUser: 1000 in its securityContext. Try it in a test cluster first: some images only start as root.',
@@ -626,6 +635,8 @@ export const SECURITY_WORDS = {
     image_scale: 'Then scale it to 0.',
     network_compose:
       'Take network_mode: host out of its Compose file, and publish only the ports it needs.',
+    network_service:
+      'Delete the line “network_mode: host” from its Compose file first, and publish only the ports it needs.',
     network_cluster:
       "Take hostNetwork: true out of its pod, unless it needs the node's own network.",
     kernel_update: 'The server is offline while it restarts, so pick a quiet hour.',
@@ -966,7 +977,7 @@ export const SECURITY_WORDS = {
   unseen: {
     machine: "We can't look at {names}",
     all: "We can't look at any {machine}",
-    check: "We couldn't check: {names}",
+    check: "We couldn't look for: {names}",
   },
   // Why a check couldn't look, and what helps.
   blind: {
@@ -995,7 +1006,7 @@ export const SECURITY_WORDS = {
     partly: "The agent can't read every user's files there.",
     partly_fix:
       "On a node it runs with few rights, and homes on another machine's disk are left out. The rest is looked at.",
-    'no-systemd': "An agent that runs in Docker can't ask systemd on this Linux.",
+    'no-systemd': "An agent that runs in Docker can't see the services of this Linux.",
     'no-systemd_fix': 'Install the agent as a service instead of a container.',
     format: "The agent can't read this Linux's package database.",
     format_fix: 'We read the databases of Debian, Ubuntu and the Red Hat family.',

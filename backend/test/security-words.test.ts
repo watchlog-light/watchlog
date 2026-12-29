@@ -155,6 +155,44 @@ it('locks out only a plain account, and never root', () => {
     }
 });
 
+it('a container of a Compose file: what to change there, then the command that makes it so', () => {
+  const of = (code: string, facts: Record<string, unknown>) =>
+    rowsOf(
+      [
+        {
+          id: '1',
+          code,
+          level: 'fix',
+          found: '2026-12-29T00:00:00Z',
+          facts: { node: 'web-2', workload: 'shop-1', folders: ['/etc'], ...facts },
+        },
+      ],
+      { side: 'servers', machines: 3 },
+    )[0]!.fixes[0]!.steps[0]!;
+  const CODES = [
+    'container_privileged',
+    'container_docker_socket',
+    'container_host_disk',
+    'pod_host_network',
+    'container_root',
+  ];
+  for (const code of CODES) {
+    const step = of(code, { service: 'shop' });
+    expect(step.cmd, code).toBe("sudo docker compose up -d 'shop'");
+    expect(sayPhrase(step.where!, render, dates)).toBe(
+      'Run this on web-2, in the folder of its Compose file',
+    );
+    // The command alone changes nothing: what to change in the file comes first.
+    expect(sayPhrase(step.text, render, dates), code).toMatch(/Compose file first/);
+    // Not of a Compose file, or a name that isn't plain: in words, without a command.
+    for (const service of [undefined, ...BAD]) {
+      const { cmd, text } = of(code, { service });
+      expect(cmd, `${code} ${service}`).toBeUndefined();
+      expect(sayPhrase(text, render, dates).length).toBeGreaterThan(20);
+    }
+  }
+});
+
 it('every check belongs to an area, and no template is left without a use of its section', () => {
   for (const [code, c] of Object.entries(CHECKS)) {
     expect(AREAS, code).toContain(c.area);

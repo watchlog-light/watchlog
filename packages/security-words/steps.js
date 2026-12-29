@@ -89,6 +89,17 @@ function closeDoor(f) {
   }
 }
 
+/**
+ * A change in a container's Compose file, and the command that makes Compose do it. Only where
+ * whoever asks knows the container's service in that file (`service`); else in words alone.
+ */
+function compose(f, what, values = null) {
+  const service = quoted(f.service);
+  return service
+    ? step(`${what}_service`, values, `sudo docker compose up -d ${service}`, 'compose')
+    : step(`${what}_compose`, values);
+}
+
 /** A restart of a machine: of a cluster's node after its pods moved away. */
 function restart(side, f, update, cmd) {
   if (side === 'servers') return [step(update, { names: NODES }, cmd)];
@@ -654,7 +665,7 @@ const FIXES = {
     step('dns_back', { machine: MACHINE[side] }),
   ],
   container_privileged(f, side) {
-    if (side === 'servers') return [step('privileged_compose')];
+    if (side === 'servers') return [compose(f, 'privileged')];
     const containers = f.containers ?? [];
     const cmd =
       containers.length > 0 &&
@@ -664,19 +675,18 @@ const FIXES = {
       });
     return cmd ? [kubectl('privileged_cluster', null, cmd)] : [step('privileged_words')];
   },
-  container_docker_socket: (_f, side) => [
-    step(side === 'servers' ? 'socket_compose' : 'socket_cluster'),
+  container_docker_socket: (f, side) => [
+    side === 'servers' ? compose(f, 'socket') : step('socket_cluster'),
   ],
-  container_host_disk: (f, side) => [
-    step(side === 'servers' ? 'folders_compose' : 'folders_cluster', {
-      folders: (f.folders ?? []).join(', '),
-    }),
-  ],
+  container_host_disk(f, side) {
+    const values = { folders: (f.folders ?? []).join(', ') };
+    return [side === 'servers' ? compose(f, 'folders', values) : step('folders_cluster', values)];
+  },
   container_root(f, side) {
     const [first, ...rest] = f.workloads ?? [];
     const more =
       rest.length > 0 ? [step('one_at_a_time', { names: rest.map((w) => w.name).join(', ') })] : [];
-    if (side === 'servers') return [step('root_compose'), ...more];
+    if (side === 'servers') return [compose(f, 'root'), ...more];
     const cmd =
       first &&
       patchPods(
@@ -732,8 +742,8 @@ const FIXES = {
         : []),
     ];
   },
-  pod_host_network: (_f, side) => [
-    step(side === 'servers' ? 'network_compose' : 'network_cluster'),
+  pod_host_network: (f, side) => [
+    side === 'servers' ? compose(f, 'network') : step('network_cluster'),
   ],
   kernel_exploited(f, side) {
     const pm = manager(f.os);
