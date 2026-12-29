@@ -627,11 +627,17 @@ async function attack(side) {
     console.log(`${side}: "${r.title}" after ${r.found} s, all of it after ${r.whole} s`);
     if (process.env.LAB_PAUSE) await sleep(Number(process.env.LAB_PAUSE) * 1000);
 
-    // The page's steps, in their order: each command as a person runs it, then its tick.
-    for (const s of story.steps) {
+    // The page's steps, in their order: each command as a person runs it, then its tick. The page
+    // may say something else by then: a program that is back in a new pod is stopped otherwise.
+    const tried = new Set();
+    while (tried.size < 20) {
+      const s = (await storyNow(side))?.story.steps.find(
+        (x) => !x.done && x.kind !== 'move' && !tried.has(x.id),
+      );
+      if (!s) break;
+      tried.add(s.id);
       const did = { step: phrase(s.title), ...(s.cmd ? { cmd: s.cmd } : {}) };
       r.steps.push(did);
-      if (s.kind === 'move') continue;
       if (s.cmd) {
         const ran = await asPerson(a.vm, s.cmd);
         did.ok = ran.code === 0;
@@ -641,7 +647,9 @@ async function attack(side) {
       const since = Date.now();
       const done = await until(async () => {
         const now = await storyNow(side);
-        return now?.story.steps.find((x) => x.id === s.id)?.done;
+        const is = now?.story.steps.find((x) => x.id === s.id);
+        if (now && !is) did.replaced = true;
+        return did.replaced || is?.done;
       });
       did.ticked = done ? seconds(since) : null;
     }
@@ -655,8 +663,7 @@ async function attack(side) {
     // What only a person can do and say: they moved on.
     for (const s of last.steps.filter((x) => !x.done)) {
       const { status } = await step('steps', { step: s.id, done: true });
-      const did = r.steps.find((x) => x.step === phrase(s.title));
-      if (did) did.byHand = status === 204;
+      r.steps.push({ step: phrase(s.title), byHand: status === 204 });
     }
     await need(async () => {
       const now = await ask(side);
@@ -691,7 +698,13 @@ function tell(a) {
           s.step,
           s.cmd ? `\`${s.cmd}\`` : '',
           s.cmd ? (s.ok ? 'yes' : `**no**: ${s.output}`) : 'words',
-          s.byHand ? 'by hand' : s.ticked === undefined ? '' : `${s.ticked ?? '**never**'} s`,
+          s.byHand
+            ? 'by hand'
+            : s.replaced
+              ? `another step after ${s.ticked} s`
+              : s.ticked === undefined
+                ? ''
+                : `${s.ticked ?? '**never**'} s`,
         ]
           .map((c) => String(c).replaceAll('|', '\\|').replaceAll('\n', ' '))
           .join(' | '),
