@@ -245,6 +245,36 @@ func TestAShellOfAServer(t *testing.T) {
 	}
 }
 
+// A database makes a process for each connection, so the one that starts the shell is always new.
+// What a start script does belongs to the start, by as many processes as it likes.
+func TestAShellOfAServersNewWorker(t *testing.T) {
+	m := newMachine(t)
+	const shell = ebpf.ProgShell | ebpf.ProgByServer
+	began := func(pid uint32, ago time.Duration) {
+		dir := filepath.Join(m.Proc, fmt.Sprint(pid))
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		stat := fmt.Sprintf("%d (x) S 1 1 1 0 -1 0 0 0 0 0 5 5 0 0 20 0 1 0 %d 0 0", pid, (m.boot()-ago)/(time.Second/hertz))
+		if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	up := func(all ...ebpf.Up) func(*ebpf.GuardEvent) { return func(e *ebpf.GuardEvent) { e.Up = all } }
+	began(20, 30*time.Minute)
+	began(21, time.Second)
+	m.starts(50, "/bin/sh", shell, webCgroup, up(ebpf.Up{PID: 21, Exe: "postgres"}, ebpf.Up{PID: 20, Exe: "postgres"}, ebpf.Up{PID: 1, Exe: "systemd"}))
+	if p, ok := m.program("/bin/sh"); !ok || p.By != "postgres" {
+		t.Errorf("a query's shell: %+v", p)
+	}
+	began(30, time.Minute)
+	began(31, time.Second)
+	m.starts(51, "/bin/bash", shell, apiCgroup, up(ebpf.Up{PID: 31, Exe: "node"}, ebpf.Up{PID: 30, Exe: "node"}, ebpf.Up{PID: 20, Exe: "postgres"}))
+	if p, ok := m.program("/bin/bash"); ok {
+		t.Errorf("a start script's shell: %+v", p)
+	}
+}
+
 func TestWhatACalmMachineDoesIsNotTold(t *testing.T) {
 	m := newMachine(t)
 	m.starts(60, "/usr/lib/apt/methods/http", 0, webCgroup)

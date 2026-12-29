@@ -254,7 +254,7 @@ func (w *Watch) started(e ebpf.GuardEvent, now time.Time) {
 		w.installs[e.Cgroup] = now
 	}
 	const own = ebpf.ProgTemp | ebpf.ProgMemory | ebpf.ProgGone | ebpf.ProgMiner | ebpf.ProgScanner | ebpf.ProgUpper
-	tied, server := e.Has(ebpf.ProgSocket|ebpf.ProgShell), e.Has(ebpf.ProgShell|ebpf.ProgByServer) && len(e.Up) > 0 && !w.starting(e.Up[0].PID)
+	tied, server := e.Has(ebpf.ProgSocket|ebpf.ProgShell), e.Has(ebpf.ProgShell|ebpf.ProgByServer) && len(e.Up) > 0 && !w.starting(e.Up)
 	console := e.Has(ebpf.ProgShell | ebpf.ProgInside | ebpf.ProgTTY)
 	if !e.Any(own) && !tied && !server && !console {
 		return
@@ -273,8 +273,16 @@ func (w *Watch) started(e ebpf.GuardEvent, now time.Time) {
 const noSession = ^uint32(0)
 
 // starting says whether a server has only just started: its start script's shells belong to that.
-func (w *Watch) starting(pid uint32) bool {
-	age, ok := w.age(pid)
+// Many fork a worker for each visitor, so what counts is the one that all of them come from.
+func (w *Watch) starting(up []ebpf.Up) bool {
+	first := up[0]
+	for _, u := range up[1:] {
+		if u.Exe != first.Exe {
+			break
+		}
+		first = u
+	}
+	age, ok := w.age(first.PID)
 	return ok && age < settled
 }
 
