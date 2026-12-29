@@ -162,11 +162,59 @@ func TestAShellWithoutItsParent(t *testing.T) {
 		cgroup uint64
 		by     string
 		told   bool
-	}{60: {webCgroup, "systemd", true}, 61: {unknownCgroup, "systemd", false}, 62: {webCgroup, "xinetd", false}, 63: {webCgroup, "nginx", true}} {
-		m.starts(pid, fmt.Sprintf("/usr/bin/sh%d", pid), ebpf.ProgShell|ebpf.ProgSocket, c.cgroup, by(1, c.by), func(e *ebpf.GuardEvent) { e.Addr, e.Port, e.LPort = outside, 50000, 22 })
+	}{60: {webCgroup, "systemd", true}, 61: {unknownCgroup, "systemd", false}, 62: {webCgroup, "xinetd", false}, 63: {webCgroup, "nginx", true},
+		64: {webCgroup, "", true}, 65: {unknownCgroup, "", false}} {
+		m.starts(pid, fmt.Sprintf("/usr/bin/sh%d", pid), ebpf.ProgShell|ebpf.ProgSocket, c.cgroup, by(1, c.by), func(e *ebpf.GuardEvent) {
+			e.Addr, e.Port, e.LPort = outside, 50000, 22
+			if c.by == "" {
+				e.Up = nil
+			}
+		})
 		if _, there := m.program(fmt.Sprintf("/usr/bin/sh%d", pid)); there != c.told {
 			t.Errorf("by %s in %d: told %v", c.by, c.cgroup, there)
 		}
+	}
+}
+
+// A program whose own parent is over is given to one above it, which didn't start it: it is in the
+// session of whoever did, a docker exec for example. One that leads a session of its own may be
+// anybody's child.
+func TestWhoStartedOneThatIsLeftBehind(t *testing.T) {
+	m := newMachine(t)
+	for pid, stat := range map[int]string{70: "1 70 70", 71: "70 71 70", 72: "70 72 69", 73: "70 73 73", 74: "68 74 69"} {
+		m.shows(pid, "S", 0, 1, fmt.Sprintf("/usr/bin/p%d", pid))
+		line := fmt.Sprintf("%d (x) S %s 0 -1 0 0 0 0 0 5 5 0 0 20 0 1 0 100 0 0", pid, stat)
+		if err := os.WriteFile(filepath.Join(m.Proc, fmt.Sprint(pid), "stat"), []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for pid, want := range map[uint32]string{71: "p70", 72: "", 73: "p70"} {
+		l, there, err := m.ask(pid)
+		if err != nil || !there {
+			t.Fatalf("%d: %v %v", pid, there, err)
+		}
+		if got := l.Up; want == "" && len(got) > 0 || want != "" && (len(got) != 1 || got[0].Exe != want || got[0].PID != 70) {
+			t.Errorf("%d was started by %+v, not by %q", pid, got, want)
+		}
+	}
+	if l, _, _ := m.ask(74); len(l.Up) != 1 || l.Up[0].PID != 68 { // over by now, and nobody else took it yet
+		t.Errorf("%+v", l.Up)
+	}
+}
+
+// What a container runtime clears away has logs' names too, but not their place.
+func TestWhatARuntimeClearsAway(t *testing.T) {
+	m := newMachine(t)
+	m.Look()
+	runtime := ebpf.Program{PID: 95, Ino: 5, Start: m.boot(), Names: []string{"containerd", "bin", "usr"}, Depth: 3, Cgroup: webCgroup}
+	m.logs(ebpf.GuardDeleted, ebpf.GuardEvent{Program: runtime, File: "syslog", FileIno: 7001})
+	m.logs(ebpf.GuardDeleted, ebpf.GuardEvent{Program: runtime, File: "wtmp", FileIno: 7002})
+	if all := m.told(); len(all) > 0 {
+		t.Errorf("%+v", all)
+	}
+	m.logs(ebpf.GuardDeleted, ebpf.GuardEvent{Program: runtime, File: "wtmp", FileIno: 7003, A: 1})
+	if p, _ := m.program("/usr/bin/containerd"); len(p.Did) != 1 || p.Did[0].File != "wtmp" {
+		t.Errorf("one of the machine's own, which the agent hadn't seen yet: %+v", p)
 	}
 }
 

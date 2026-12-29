@@ -129,8 +129,12 @@ struct tcp_sock___guard {
 struct list_head {
 	struct list_head *next;
 } CORE;
+struct signal_struct___guard {
+	struct pid *pids[4]; /* by enum pid_type */
+} CORE;
 struct task_struct___guard {
 	struct mm_struct___guard *mm;
+	struct signal_struct___guard *signal;
 	struct files_struct *files;
 	struct nsproxy *nsproxy;
 	struct task_struct *group_leader;
@@ -723,6 +727,18 @@ __attribute__((noinline)) int program(__u32 slot, __u64 task)
 	return flags;
 }
 
+/* A program whose parent ended before it is given to the first process of its container, or to one
+ * above it that asked for such: that one didn't start it. It is still in the session of whoever did.
+ * One that leads a session of its own can't be told apart: its parent counts. */
+#define SESSION 3
+static __always_inline int left_behind(struct task_struct *p)
+{
+	struct task_struct *up = BPF_CORE_READ(p, real_parent);
+	struct pid *its = BPF_CORE_READ((struct task_struct___guard *)p, signal, pids[SESSION]);
+	return up && its != BPF_CORE_READ((struct task_struct___guard *)up, signal, pids[SESSION]) &&
+	       its != BPF_CORE_READ(leader_of(p), thread_pid);
+}
+
 static __always_inline struct task_struct *one_up(struct guard_up *u, struct task_struct *t)
 {
 	u->pid = 0;
@@ -766,7 +782,7 @@ __attribute__((noinline)) int identity(__u32 slot, __u64 task, __u32 flags)
 		e->session = BPF_CORE_READ((struct task_struct___guard *)p, sessionid);
 	e->pad = 0;
 	e->pad2 = 0;
-	p = one_up(&e->up[0], p);
+	p = one_up(&e->up[0], left_behind(p) ? 0 : p);
 	p = one_up(&e->up[1], p);
 	p = one_up(&e->up[2], p);
 	one_up(&e->up[3], p);
@@ -873,7 +889,7 @@ int BPF_PROG(on_start, struct task_struct *p, int old_pid, struct linux_binprm *
 	__u64 pino = pf ? BPF_CORE_READ(pf, f_inode, i_ino) : 0;
 	__u64 about = pino;
 	__u8 by = 0;
-	if (pf) {
+	if (pf && !left_behind(p)) {
 		char comm[16] = {};
 		BPF_CORE_READ_STR_INTO(&comm, parent, comm);
 		by = named(file_name(pf), comm);
@@ -1147,18 +1163,22 @@ int BPF_PROG(on_open, struct file *f)
 
 enum { NO_LOG, NAMED, SYSTEM };
 /* A system's log: its name is on the list and its folder /var/log or one below; or a journal. One
- * that is only NAMED like it may be, on a disk of its own: the agent knows it by its number. */
+ * that is only NAMED like it may be, on a disk or a part of one of its own: the agent knows it by its
+ * number. */
 static __always_inline int system_log(struct dentry *d)
 {
 	struct dentry *p = BPF_CORE_READ(d, d_parent);
 	if (word(BPF_CORE_READ(p, d_parent, d_name.name)) != W7('j', 'o', 'u', 'r', 'n', 'a', 'l') &&
 	    !listed(&logs, BPF_CORE_READ(d, d_name.name)))
 		return NO_LOG;
-	/* /var/log, /var/log/audit, /var/log/journal/<machine> */
+	/* /var/log, /var/log/audit, /var/log/journal/<machine>. The files of a container that a runtime
+	 * takes away lie in a folder of their own, and so does what else has a "var" further down. */
 	X4({
 		if (word(BPF_CORE_READ(p, d_name.name)) == W3('l', 'o', 'g') &&
-		    word(BPF_CORE_READ(p, d_parent, d_name.name)) == W3('v', 'a', 'r'))
-			return SYSTEM;
+		    word(BPF_CORE_READ(p, d_parent, d_name.name)) == W3('v', 'a', 'r')) {
+			p = BPF_CORE_READ(p, d_parent, d_parent);
+			return p == BPF_CORE_READ(p, d_parent) ? SYSTEM : NAMED;
+		}
 		p = BPF_CORE_READ(p, d_parent);
 	})
 	return NAMED;

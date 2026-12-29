@@ -313,7 +313,7 @@ func testGuard(t *testing.T, node bool) {
 		defer func() { _ = cmd.Wait() }()
 		first, pid := uint32(early.Process.Pid), uint32(cmd.Process.Pid) //nolint:gosec // pids
 		e := wait(t, "the shell", func(e GuardEvent) bool { return e.Kind == GuardStart && (e.PID == pid || e.PID == first) })
-		if e.PID != pid || !e.Has(ProgShell|ProgByServer) || e.Any(ProgSocket) {
+		if e.PID != pid || !e.Has(ProgShell|ProgByServer) || e.Any(ProgSocket) || e.Up[0].PID != uint32(os.Getpid()) { //nolint:gosec // a pid
 			t.Errorf("the shell (%d, not %d): %+v", pid, first, e.Program)
 		}
 		// One with a new thread for each visitor has run as long as its first.
@@ -341,6 +341,57 @@ t = threading.Thread(target=lambda: subprocess.run(["sh", "-c", "sleep 0.1; true
 		wait(t, "the shell of a server's thread", func(e GuardEvent) bool {
 			return e.Kind == GuardStart && e.Has(ProgShell|ProgByServer) && len(e.Up) > 0 && e.Up[0].PID == pid
 		})
+	})
+	t.Run("a shell whose own parent is over", func(t *testing.T) {
+		// What docker exec or kubectl exec leaves running goes to the container's first program.
+		// The stand-in plays that one, and a server.
+		if _, err := exec.LookPath("python3"); err != nil {
+			t.Skip("no python3 here")
+		}
+		path := put(t, "/tmp", "wl-adopts")
+		if err := g.SetNames(map[string]NameKind{filepath.Base(path): NameServer}); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.SetSettled(0); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(path, "-test.run=^TestGuardStandIn$") //nolint:gosec // a copy of this binary
+		cmd.Env = append(os.Environ(), "WATCHLOG_STAND_IN=adopt")
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		server := uint32(cmd.Process.Pid) //nolint:gosec // a pid
+		var left, its uint32
+		t.Cleanup(func() {
+			for _, pid := range []uint32{left, its} {
+				if pid > 1 {
+					_ = syscall.Kill(int(pid), syscall.SIGKILL)
+				}
+			}
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+		if _, err := fmt.Fscan(out, &left, &its); err != nil {
+			t.Fatal(err)
+		}
+		// One in the server's own session is the server's, however it came down to it.
+		e := wait(t, "the server's own", func(e GuardEvent) bool { return e.Kind == GuardStart && e.Has(ProgShell|ProgByServer) })
+		if e.PID != its || e.Up[0].PID != server {
+			t.Errorf("a shell of the server's session (%d, not %d): %+v", its, left, e.Program)
+		}
+		if !asks {
+			return
+		}
+		if l, ok := about(t, left); !ok || !l.Has(ProgShell) || len(l.Up) > 0 {
+			t.Errorf("the one left behind, asked: %+v", l.Program)
+		}
+		if l, ok := about(t, its); !ok || len(l.Up) == 0 || l.Up[0].PID != server {
+			t.Errorf("the server's own, asked: %+v", l.Program)
+		}
 	})
 	t.Run("an address on the list", func(t *testing.T) {
 		if err := g.SetMarks(7, []netip.AddrPort{there}); err != nil {
@@ -560,6 +611,20 @@ t = threading.Thread(target=lambda: subprocess.run(["sh", "-c", "sleep 0.1; true
 		if e := wait(t, "the log deleted", func(e GuardEvent) bool { return e.Kind == GuardDeleted }); e.File != "wl-guard.log" || e.A != 1 {
 			t.Errorf("deleted: %+v", e)
 		}
+		// What a container runtime clears away lies deeper: nobody's log but a container's.
+		deeper := filepath.Join(dir, "fs", "var", "log")
+		if err := os.MkdirAll(deeper, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(deeper, "wl-guard.log"), []byte("a line"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(filepath.Join(dir, "fs")); err != nil {
+			t.Fatal(err)
+		}
+		if e := wait(t, "a container's log deleted", func(e GuardEvent) bool { return e.Kind == GuardDeleted }); e.File != "wl-guard.log" || e.A != 0 {
+			t.Errorf("deleted deeper: %+v", e)
+		}
 		// Where the logs have a disk of their own, its root has no name: the agent decides.
 		if _, err := exec.LookPath("unshare"); err != nil {
 			return
@@ -713,6 +778,24 @@ func TestGuardStandIn(t *testing.T) {
 			time.Sleep(10 * time.Second)
 			_ = c.Close()
 		})
+	case "adopt": // it is given what others leave behind: first one of another session, then its own
+		if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		for _, session := range []bool{true, false} {
+			// No shell starts the shell: that one would be the server's.
+			cmd := exec.Command("python3", "-c", `import os, time
+pid = os.fork()
+if pid: print(pid, flush=True); os._exit(0)
+time.sleep(0.3)
+os.execvp("sh", ["sh", "-c", "sleep 10; true"])`)
+			cmd.SysProcAttr, cmd.Stdout, cmd.Stderr = &syscall.SysProcAttr{Setsid: session}, os.Stdout, os.Stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(600 * time.Millisecond) // it is told at once, if at all
+		}
+		time.Sleep(10 * time.Second)
 	case "fork":
 		fmt.Println(forked(netip.MustParseAddrPort(addr)))
 		time.Sleep(10 * time.Second)

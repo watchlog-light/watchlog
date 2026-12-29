@@ -421,13 +421,13 @@ func (w *Watch) is(p *proc) (is []string, counts, strong bool) {
 var instance = regexp.MustCompile(`@[0-9]+-`)
 
 // helped says whether a shell has a visitor's connection because the program that started it gives
-// it one: that is what inetd is for. systemd does it only in a unit made for that connection; else
-// it is only the parent of those whose own is gone.
+// it one: that is what inetd is for. systemd does it only in a unit made for that connection, and
+// where whoever started the shell is over, such a unit is all there is to ask.
 func (w *Watch) helped(p *proc) bool {
-	if !p.tied.In || len(p.Up) == 0 {
+	if !p.tied.In {
 		return false
 	}
-	if p.Up[0].Exe == "systemd" {
+	if len(p.Up) == 0 || p.Up[0].Exe == "systemd" {
 		return instance.MatchString(w.places[p.Cgroup].Name)
 	}
 	return helpers[p.Up[0].Exe]

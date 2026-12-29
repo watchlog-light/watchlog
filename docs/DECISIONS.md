@@ -9190,8 +9190,10 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     from where they always do may run an installer that deletes itself: that speaks against a program only from a new network, or without a login.
   - **What a package manager brought isn't a stranger:** the program's file has to have changed while one was at work in that container. That one ran there
     is not enough: nginx's image asks `apk` about a file at every start.
-  - **Only ever to check:** a web server or database that starts a shell (not in its first two minutes: start scripts do), a scanning tool, somebody who reads passwords or keys, wiped logs. Each is
-    what some administrator does today. A login that is nobody's news excuses the last two, except when the login log itself is wiped. A Job or CronJob that reads
+  - **Only ever to check:** a web server or database that starts a shell (not in its first two minutes: start scripts do; nor when the shell was only left to it, as
+    what `docker exec` or `kubectl exec` started is once that command is over: such a one is in neither its parent's session nor one of its own), a scanning tool,
+    somebody who reads passwords or keys, wiped logs (by the file's number, or a `/var/log` at the root of its disk: what a container runtime deletes with a
+    container's files lies deeper). Each is what some administrator does today. A login that is nobody's news excuses the last two, except when the login log itself is wiped. A Job or CronJob that reads
     its own access token isn't told: it got it to use it, and it has no door that somebody could come in by.
 - **What is normal is learned** for 7 days for each server and cluster, by what runs and what it does, not by path alone: numbers and random letters
   in a name don't make it new. A new workload's first day is learned too. Nothing that ran before the first look is a break-in by its file's

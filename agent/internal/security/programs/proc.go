@@ -135,6 +135,20 @@ func (w *Watch) covered() map[uint32]bool {
 // tempFolders are those anybody may write to and nothing stays in.
 var tempFolders = []string{"/tmp/", "/var/tmp/", "/dev/shm/", "/run/shm/", "/run/user/"}
 
+// leftBehind says whether the process above one only took it over from whoever started it, which is
+// over: one like that is in neither its parent's session nor one of its own.
+func (w *Watch) leftBehind(pid uint32, f []string) bool {
+	if f[3] == strconv.FormatUint(uint64(pid), 10) {
+		return false
+	}
+	up, err := strconv.ParseUint(f[1], 10, 32)
+	if err != nil {
+		return false
+	}
+	above, err := w.stat(uint32(up))
+	return err == nil && len(above) > 3 && above[3] != f[3]
+}
+
 // kthread is the kernel's mark of its own threads (PF_KTHREAD) in a process's flags.
 const kthread = 0x00200000
 
@@ -208,7 +222,7 @@ func (w *Watch) ask(pid uint32) (l ebpf.Looked, there bool, err error) {
 	case ebpf.NameShell:
 		l.Flags |= ebpf.ProgShell
 	}
-	if up, err := strconv.ParseUint(f[1], 10, 32); err == nil && up > 0 {
+	if up, err := strconv.ParseUint(f[1], 10, 32); err == nil && up > 0 && !w.leftBehind(pid, f) {
 		u := ebpf.Up{PID: uint32(up)}
 		if exe, err := w.readlink(w.file(u.PID, "exe")); err == nil {
 			u.Exe = filepath.Base(exe)
