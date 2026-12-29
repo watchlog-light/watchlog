@@ -4,37 +4,53 @@
 // and raises its own alerts; Security says the same things beside the rest, never a second time
 // as a message. What it did while Security was learning is normal.
 import type { SecurityCode, SecurityFacts } from '@watchlog/security-words';
-import { learnsUntil, systemic, type Judge, type Talker } from './judge.js';
+import {
+  isYoung,
+  learnsUntil,
+  machineLearnsUntil,
+  systemic,
+  type Judge,
+  type Talker,
+} from './judge.js';
 
 const CODES = ['raw_ip', 'large_upload', 'database_calls_out'] as const satisfies SecurityCode[];
 
 export function network(j: Judge) {
   const { look } = j;
   const { rawIp, uploads, databases } = look.outward;
-  const until = learnsUntil(look, look.programsAt);
+  const all = learnsUntil(look, look.programsAt);
+  // A server is learned on its own, as what runs on it is; a workload with its cluster.
+  const own = new Map(
+    look.side === 'servers'
+      ? look.machines.map((m) => [m.node, machineLearnsUntil(look, m.programsAt, look.programsAt)])
+      : [],
+  );
   for (const m of look.machines) {
     if (m.blind || !m.report || m.report.off) continue;
     for (const code of CODES) {
       const why = m.flows === 'ok' || (m.flows === 'no-bytes' && code !== 'large_upload');
-      if (why) j.learns(code, until);
+      if (why) j.learns(code, own.get(m.node) ?? all);
       else j.blind(code, m.flows === 'no-bytes' ? 'kernel' : 'no-ebpf', m.node);
     }
   }
+  const learning = (t: Talker) => look.now < (own.get(t.node ?? '') ?? all);
   if (rawIp === 'off') j.blind('raw_ip', 'rule-off');
-  else for (const t of rawIp) talks(j, 'raw_ip', t, until, { n: t.n });
+  else for (const t of rawIp) talks(j, 'raw_ip', t, learning(t), { n: t.n });
   if (uploads === 'off') j.blind('large_upload', 'rule-off');
-  else for (const t of uploads) talks(j, 'large_upload', t, until, { bytes: t.n });
-  for (const t of databases) talks(j, 'database_calls_out', t, until, {});
+  else for (const t of uploads) talks(j, 'large_upload', t, learning(t), { bytes: t.n });
+  // What a database fetches on its first day is how it is set up.
+  for (const t of databases)
+    talks(j, 'database_calls_out', t, learning(t) || isYoung(look, t.made), {});
 }
 
-function talks(j: Judge, code: SecurityCode, t: Talker, until: Date, more: SecurityFacts) {
+function talks(j: Judge, code: SecurityCode, t: Talker, usual: boolean, more: SecurityFacts) {
   // The cluster's own machinery and WatchLog's agents talk to their makers.
   if (t.namespace !== undefined && systemic(j.look, t.namespace)) return;
   const { own } = j.look;
   if (own.has([t.namespace ?? t.node, ...(t.namespace ? [t.kind] : []), t.name].join('/'))) return;
   const who = [t.kind, t.namespace ?? t.project, t.name].filter(Boolean).join(' ');
   const name = `${code} ${who} ${t.destination}`;
-  if (!j.isNew('talks', name, j.look.now < until)) return;
+  if (!j.isNew('talks', name, usual)) return;
   j.found(
     code,
     `${t.node ? `${t.node} ` : ''}${who} ${t.destination}:${t.port}`,

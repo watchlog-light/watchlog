@@ -173,7 +173,7 @@ describe('what Egress knows', () => {
     );
     await alert(t, 'egress.raw_ip', { node: 'web-1', container: 'old', ...to }, {}, 'resolved');
     const now = new Date();
-    const read = () => outwardOf(ctx.db, cluster(t), now, () => []);
+    const read = () => outwardOf(ctx.db, cluster(t), now, () => ({ images: [] }));
     const got = await read();
     expect(got.rawIp).toMatchObject([
       { node: 'web-1', kind: 'service', name: 'app.service', port: 4444, n: 60 },
@@ -191,22 +191,12 @@ describe('what Egress knows', () => {
     expect((await read()).uploads).toBe('off');
   });
 
-  it('what a database began to call after its first day', async () => {
+  it('what a database began to call, also when it never called anything before', async () => {
     const t = await setup('kubernetes');
     const now = Date.now();
     const db = { namespace: 'shop', workload_kind: 'StatefulSet', workload: 'orders-db' };
+    const young = { namespace: 'shop', workload_kind: 'StatefulSet', workload: 'search' };
     const api = { namespace: 'shop', workload_kind: 'Deployment', workload: 'api' };
-    for (const source of [db, api])
-      await ctx.db
-        .insertInto('egress_sources')
-        .values({
-          org_id: t.cluster.org_id,
-          cluster_id: t.id,
-          source: JSON.stringify(source),
-          first_seen: new Date(now - 20 * DAY),
-          last_seen: new Date(now),
-        })
-        .execute();
     const row = (source: object, destination: string, days: number, more: object = {}) => ({
       org_id: t.cluster.org_id,
       cluster_id: t.id,
@@ -223,17 +213,22 @@ describe('what Egress knows', () => {
       .insertInto('egress_destinations')
       .values([
         row(db, 'paste.example', 1),
-        row(db, 'packages.example', 19.5), // its first day
+        row(young, 'plugins.example', 0.1),
         row(db, 'old.example', 9),
         row(db, 'ntp.example', 1, { first_seen_before: true }),
         row(db, '10.0.0.0/8', 1, { destination_class: 'private_network' }),
         row(api, 'payments.example', 1),
       ])
       .execute();
-    const images = (w: { name: string }) => (w.name === 'api' ? ['node:24'] : ['postgres:17']);
-    const got = await outwardOf(ctx.db, cluster(t), new Date(now), images);
-    expect(got.databases.map((d) => `${d.namespace}/${d.name} ${d.destination}`)).toEqual([
-      'shop/orders-db paste.example',
+    const made = new Date(now - 3 * 3_600_000);
+    const about = (w: { name: string }) => ({
+      images: w.name === 'api' ? ['node:24'] : ['postgres:17'],
+      ...(w.name === 'search' ? { made } : {}),
+    });
+    const got = await outwardOf(ctx.db, cluster(t), new Date(now), about);
+    expect(got.databases.map((d) => [`${d.namespace}/${d.name}`, d.destination, d.made])).toEqual([
+      ['shop/search', 'plugins.example', made],
+      ['shop/orders-db', 'paste.example', undefined],
     ]);
   });
 });

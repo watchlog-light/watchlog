@@ -14,10 +14,10 @@ import { DAY_MS, KNOWN_AFTER_DAYS, type Outward, type Talker } from './judge.js'
 const STORES = new Set<string>(['redis', 'postgres', 'mysql', 'mongodb', 'elasticsearch']);
 /** At most this many of each are shown: more is Egress's page. */
 const MAX = 200;
-/** What a database does on its first day is how it is set up. */
-const FIRST_DAY_MS = DAY_MS;
 
-type Who = Pick<Talker, 'node' | 'kind' | 'name' | 'namespace' | 'project'>;
+export type Who = Pick<Talker, 'node' | 'kind' | 'name' | 'namespace' | 'project'>;
+/** What is known of something that sends: its images, and when it was made if that was today. */
+export type About = (who: Who) => { images: string[]; made?: Date };
 
 /** Who sends, from an alert's labels (sourceLabels in egress/rules.ts). */
 function whoOf(l: Record<string, string>): Who | null {
@@ -51,12 +51,12 @@ interface AlertRow {
   started_at: Date;
 }
 
-/** `imagesOf` says which images something runs, for what only an image tells to be a database. */
+/** `about` says which images something runs: only an image tells that a container is a database. */
 export async function outwardOf(
   db: Database,
   cluster: ClusterRow,
   now: Date,
-  imagesOf: (who: Who) => string[],
+  about: About,
 ): Promise<Outward> {
   const [rules, firing, connected] = await Promise.all([
     sql<{ key: string }>`
@@ -75,14 +75,12 @@ export async function outwardOf(
        ORDER BY a.started_at, a.id
        LIMIT ${sql.lit(MAX)}`.execute(db),
     sql<{ source: SourceIdentity; destination: string; port: number; first_seen: Date }>`
-      SELECT d.source, d.destination, d.port, d.first_seen
-        FROM egress_destinations d
-        JOIN egress_sources s ON s.cluster_id = d.cluster_id AND s.source = d.source
-       WHERE d.cluster_id = ${cluster.id} AND NOT d.first_seen_before AND d.pattern IS NULL
-         AND d.destination_class IN ('name', 'public_network', 'internet')
-         AND d.first_seen >= ${new Date(now.getTime() - KNOWN_AFTER_DAYS * DAY_MS)}
-         AND d.first_seen > s.first_seen + make_interval(secs => ${sql.lit(FIRST_DAY_MS / 1000)})
-       ORDER BY d.first_seen DESC
+      SELECT source, destination, port, first_seen
+        FROM egress_destinations
+       WHERE cluster_id = ${cluster.id} AND NOT first_seen_before AND pattern IS NULL
+         AND destination_class IN ('name', 'public_network', 'internet')
+         AND first_seen >= ${new Date(now.getTime() - KNOWN_AFTER_DAYS * DAY_MS)}
+       ORDER BY first_seen DESC
        LIMIT 2000`.execute(db),
   ]);
   const on = new Set(rules.rows.map((r) => r.key));
@@ -117,9 +115,10 @@ export async function outwardOf(
     databases: connected.rows
       .flatMap((d) => {
         const who = whoOf(labelsOf(d.source));
-        return who && isStore(who, imagesOf(who))
-          ? [{ ...who, destination: d.destination, port: d.port, since: d.first_seen }]
-          : [];
+        if (!who) return [];
+        const { images, made } = about(who);
+        const at = { destination: d.destination, port: d.port, since: d.first_seen };
+        return isStore(who, images) ? [{ ...who, ...at, ...(made ? { made } : {}) }] : [];
       })
       .slice(0, MAX),
   };

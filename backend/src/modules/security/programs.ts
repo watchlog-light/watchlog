@@ -12,9 +12,9 @@ import {
 } from '@watchlog/security-words';
 import { isPublicAddress, networkOf } from './address.js';
 import {
-  DAY_MS,
   FIRST_LOOK_MS,
   iso,
+  isYoung,
   machineLearnsUntil,
   newerPart,
   partial,
@@ -487,16 +487,10 @@ class Weighed {
   private born = (where: Place) =>
     this.boxed(where) ? this.j.look.born.get(whereOf(where)) : undefined;
 
-  /** A new workload does everything for the first time: its first day is how it is. */
+  /** Whether it does everything for the first time; not one that somebody made from outside. */
   private young(where: Place): boolean {
-    const { look } = this.j;
-    if (!this.boxed(where)) return false;
-    // Not one that somebody made from outside.
     const maker = where.namespace === undefined && this.boxes.get(where.name ?? '')?.from?.addr;
-    if (maker && isPublicAddress(maker)) return false;
-    const born = this.born(where);
-    const day = Math.max(Math.min(look.learningDays * DAY_MS, DAY_MS), FIRST_LOOK_MS);
-    return !!born && look.now.getTime() - born.getTime() < day;
+    return !(maker && isPublicAddress(maker)) && isYoung(this.j.look, this.born(where));
   }
 
   private deployed = (where: Place) =>

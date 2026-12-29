@@ -283,17 +283,27 @@ export async function gather(
     return times.length > 0 ? new Date(Math.min(...times)) : null;
   };
   const images = new Map(workloads.map((w) => [`${w.namespace}/${w.kind}/${w.name}`, w.images]));
-  const outward = await outwardOf(db, cluster, now, (who) =>
-    who.namespace !== undefined
-      ? (images.get(`${who.namespace}/${who.kind}/${who.name}`) ?? [])
-      : machines.flatMap((m) =>
-          (m.report?.containers ?? [])
-            // A Compose service is named without its project and number.
-            .filter((c) => (who.project ? c.project === who.project : m.node === who.node))
-            .filter((c) => c.name === who.name || (!!who.project && c.name.includes(who.name)))
-            .map((c) => c.image ?? ''),
-        ),
-  );
+  const outward = await outwardOf(db, cluster, now, (who) => {
+    if (who.namespace !== undefined) {
+      const at = `${who.namespace}/${who.name}`;
+      return {
+        images: images.get(`${who.namespace}/${who.kind}/${who.name}`) ?? [],
+        made: born.get(`${who.kind} ${at}`),
+      };
+    }
+    const its = machines.flatMap((m) =>
+      (m.report?.containers ?? [])
+        // A Compose service is named without its project and number.
+        .filter((c) => (who.project ? c.project === who.project : m.node === who.node))
+        .filter((c) => c.name === who.name || (!!who.project && c.name.includes(who.name))),
+    );
+    // One more replica of an old service doesn't make it new.
+    const made = its.map((c) => born.get(`container ${c.name}`));
+    return {
+      images: its.map((c) => c.image ?? ''),
+      ...(made.every((d) => d) ? { made: made[0] } : {}),
+    };
+  });
   return {
     side: kubernetes ? 'kubernetes' : 'servers',
     now,

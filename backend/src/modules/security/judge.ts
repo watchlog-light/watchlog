@@ -94,13 +94,15 @@ export interface Talker {
   since: Date;
   /** Connections in ten minutes, or bytes in an hour. */
   n?: number;
+  /** When it was made itself, if that was in the last day. */
+  made?: Date;
 }
 
 /** What Egress says that Security shows too (network.ts); `off`: its rule is turned off. */
 export interface Outward {
   rawIp: Talker[] | 'off';
   uploads: Talker[] | 'off';
-  /** Where databases began to connect to in the last days, their learning left out. */
+  /** Where databases began to connect to in the last days. */
   databases: Talker[];
 }
 
@@ -229,6 +231,12 @@ export function machineLearnsUntil(look: Look, start: Date | null, cluster: Date
         );
   return own > all ? own : all;
 }
+
+/** A new workload does everything for the first time: its first day is how it is set up. */
+export const isYoung = (look: Look, made: Date | undefined) =>
+  !!made &&
+  look.now.getTime() - made.getTime() <
+    Math.max(Math.min(look.learningDays * DAY_MS, DAY_MS), FIRST_LOOK_MS);
 
 /**
  * Whether something new has been there long enough to be normal by now. What came shortly before
