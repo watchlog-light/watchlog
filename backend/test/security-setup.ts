@@ -55,12 +55,12 @@ export async function setup(
     });
     return res.statusCode;
   };
-  const beat = async (node: string, mode: string, version = '1.32.0') => {
+  const beat = async (node: string, mode: string, version = '1.32.0', capabilities = {}) => {
     const res = await app.inject({
       method: 'POST',
       url: '/ingest/v1/heartbeat',
       headers: headers(node),
-      payload: { agent_version: version, mode, node, capabilities: {}, series: 1 },
+      payload: { agent_version: version, mode, node, capabilities, series: 1 },
     });
     expect(res.statusCode).toBe(200);
   };
