@@ -992,7 +992,8 @@ ${container(
   "-c archive_mode=on -c 'archive_command=true %p' -c archive_timeout=30",
 )}
 cp --remove-destination /bin/bash /usr/local/bin/lab-nightly
-echo 'exec 3<>/dev/tcp/${out(19)}/8443; for i in $(seq 35); do head -c 4000000 /dev/zero >&3; sleep 1; done' > /opt/lab/run/lab-nightly.sh
+[ -p /opt/lab/run/never ] || mkfifo /opt/lab/run/never
+echo 'exec 3<>/dev/tcp/${out(19)}/8443 4<>/opt/lab/run/never; for i in {1..35}; do printf %4000000s >&3; read -t 1 -u 4 x; done; exit 0' > /opt/lab/run/lab-nightly.sh
 printf '[Service]\\nType=oneshot\\nExecStart=/usr/local/bin/lab-nightly /opt/lab/run/lab-nightly.sh\\n' > /run/systemd/system/lab-nightly.service
 systemctl daemon-reload; systemctl start --no-block lab-nightly`,
     // Other rows change /etc while it reads: that is no failure of a backup.
