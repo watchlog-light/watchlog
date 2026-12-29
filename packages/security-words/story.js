@@ -211,7 +211,7 @@ function draw(items, ctx) {
         i,
       );
       if (i.code === 'reverse_shell') c.title = p('thing.shell');
-      c.target = { ...c.target, ...f };
+      c.target = { ...c.target, ...f, to: addressesOf(c.items) };
     }
   }
   // What each of them came from: another program of theirs, its place, a login, a job or a service.
@@ -295,6 +295,22 @@ function draw(items, ctx) {
       line(from, out);
     }
   return { circles, lines: [...lines.values()], began };
+}
+
+/**
+ * Whom a program talks to, by all that was found of it. An agent that started again has forgotten
+ * that an address is a pool's: what the finding before knew of it still holds. Whether something is
+ * connected is said by what sees it now.
+ */
+function addressesOf(items) {
+  const all = new Map();
+  for (const i of [...items].sort((a, b) => Number(!!b.unseen) - Number(!!a.unseen)))
+    for (const t of i.facts.to ?? []) {
+      const id = `${t.addr} ${t.port}`;
+      const before = all.get(id);
+      all.set(id, { ...before, ...t, at: earliest([before?.at, t.at]), open: t.open });
+    }
+  return [...all.values()];
 }
 
 const NEAR_MS = 10 * 60_000;
@@ -758,7 +774,7 @@ function look(c, ctx, { left, doneSteps }) {
     case 'others':
       return c.live ? ['bad', 'attacked'] : ['gone', 'left_alone'];
     case 'address':
-      return [c.live ? 'odd' : 'gone', 'talks_to'];
+      return c.live ? ['odd', 'talks_to'] : ['gone', 'talked_to'];
     default: {
       const [i] = its;
       const thing = THINGS[i.code];
@@ -848,7 +864,12 @@ export function storyOf(all, ctx) {
 
   // What is drawn: seven at most, each beside the nearest one that is drawn too.
   const live = new Set(lines.filter((l) => l.live).flatMap((l) => [l.from, l.to]));
-  for (const c of circles.values()) c.live = live.has(c.id) || (c.side === 'right' && running);
+  // Somebody outside is still talked to while what talks to them runs, connected this minute or not.
+  const goesOn = (id) => circles.get(id).items.some(goes);
+  for (const c of circles.values())
+    c.live =
+      live.has(c.id) ||
+      (c.side === 'right' && (goesOn(c.id) || lines.some((l) => l.to === c.id && goesOn(l.from))));
   const doneSteps = new Set();
   for (const c of circles.values()) {
     const its = steps.filter((s) => s.circle === c.id);

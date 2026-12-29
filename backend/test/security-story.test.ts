@@ -185,6 +185,29 @@ describe('the attack on a server', () => {
     expect(storyOf(unseen, { ...SERVERS, marks }).state).toBe('out');
   });
 
+  it('keeps what was known of an address when an agent that started again has forgotten it', () => {
+    // An agent knows a pool by the name a program asked for, and a connection asks only once.
+    const T = day('03:00:00.000');
+    const forgot = serverAttack().map((i) =>
+      i.code === 'mining'
+        ? { ...i, unseen: true }
+        : i.code === 'run_from_tmp'
+          ? { ...i, facts: { ...i.facts, to: [{ addr: '198.51.100.7', port: 3333, at: T }] } }
+          : i,
+    );
+    const frozen = forgot.map((i) => (/^(run|mining)/.test(i.code) ? { ...i, frozen: T } : i));
+    const outside = (items: AttackItem[]) =>
+      told(items, SERVERS).circles.filter((c) => c.startsWith('right'));
+    expect(outside(forgot)).toEqual(['right 4 bad: Mining pool, gets the coins']);
+    // Their container could start another one, but nothing talks to the pool now.
+    expect(told(frozen, SERVERS).says).toContain('Someone is inside web-2');
+    expect(outside(frozen)).toEqual(['right 4 gone: Mining pool, gets nothing now']);
+    // One that nobody knew by a name.
+    const unknown = (items: AttackItem[]) => outside(items.filter((i) => i.code !== 'mining'));
+    expect(unknown(forgot)).toEqual(['right 4 odd: 198.51.100.7, it talks to this']);
+    expect(unknown(frozen)).toEqual(['right 4 gone: 198.51.100.7, it talked to this']);
+  });
+
   it('begins its replay before anything had happened, and claims nothing there', () => {
     const now = day('02:40:00.000');
     expect(storyOf(serverAttack(), { ...SERVERS, now }).state).toBe('before');

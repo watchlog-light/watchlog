@@ -772,6 +772,7 @@ export const SECURITY_WORDS = {
     attacked: 'attacked from here',
     left_alone: 'left alone now',
     talks_to: 'it talks to this',
+    talked_to: 'it talked to this',
     back_in: 'lets them back in',
     restarts: 'starts it again',
     downloads: 'runs what it downloads',
