@@ -385,13 +385,14 @@ describe('every REST route as org B with org A ids', () => {
         query: { cluster },
         cookies: { wl_session: await as.session() },
       });
+    const past = w.routes.some((r) => r.key === 'GET /api/v1/security/past'); // ee/'s
     for (const url of [
       '/security',
       '/security/count',
       '/security/visits',
       '/security/tries',
       '/security/ours',
-      '/security/past',
+      ...(past ? ['/security/past'] : []),
     ]) {
       for (const id of [A.k8s.id, A.docker.id]) {
         const b = await read(B, url, id);
