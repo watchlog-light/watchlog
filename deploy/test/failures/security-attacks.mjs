@@ -8,7 +8,7 @@
 // to the lab's own second machine (security-rows-inside.mjs), nobody keeps the other half of the
 // key, the cron job is for the 31st of February, and the hole in the shop's app is the lab's own.
 import { app, NS, noApp, noContainer, noUnit, plain, unit } from './security-kit.mjs';
-import { ORDERS_PORT, out, POOL, snake, word } from './security-rows-inside.mjs';
+import { copyAs, ORDERS_PORT, out, POOL, snake, word } from './security-rows-inside.mjs';
 import { noRule } from './security-rows.mjs';
 
 /** Whoever came in; the pool is at another address. */
@@ -17,11 +17,11 @@ const STRANGER = out(20);
 const asThem = (address) => `ip -n away route replace 198.51.100.1/32 dev eth0 src ${address}`;
 
 /** A hidden file in /tmp that asks for a pool's name, stays connected to it and uses a core. */
-const mines = `cp /bin/busybox /tmp/.x
-/tmp/.x nslookup ${POOL} ${out(9)} >/dev/null 2>&1
-(sleep 1800 | /tmp/.x nc ${out(9)} 3333 >/dev/null 2>&1) &
-(sleep 1800 | /tmp/.x nc ${STRANGER} 8443 >/dev/null 2>&1) &
-/tmp/.x sh -c 'while :; do :; done' &`;
+const mines = `${copyAs('/tmp', '.x', 'nslookup', 'nc', 'sh')}
+/tmp/nslookup ${POOL} ${out(9)} >/dev/null 2>&1
+(sleep 1800 | /tmp/nc ${out(9)} 3333 >/dev/null 2>&1) &
+(sleep 1800 | /tmp/nc ${STRANGER} 8443 >/dev/null 2>&1) &
+/tmp/sh -c 'while :; do :; done' &`;
 
 const servers = {
   vm: 'ubuntu',

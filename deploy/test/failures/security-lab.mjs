@@ -650,6 +650,7 @@ async function attack(side) {
       return now?.story.state === 'out' ? now.story : null;
     }, 3);
     r.out = phrase(last.title);
+    console.log(`${side}: "${r.out}"`);
     if (process.env.LAB_PAUSE) await sleep(Number(process.env.LAB_PAUSE) * 1000);
     // What only a person can do and say: they moved on.
     for (const s of last.steps.filter((x) => !x.done)) {

@@ -519,7 +519,7 @@ const inPod = (name, script) =>
 /** A program that goes on when the command that started it is over. */
 const goesOn = (cmd) => `({ ${cmd}; } >/dev/null 2>&1 </dev/null &)`;
 /** A copy of busybox in a folder, with the tools it is there: what runs is that one file. */
-const copyAs = (folder, file, ...tools) =>
+export const copyAs = (folder, file, ...tools) =>
   `mkdir -p ${folder}; cp /bin/busybox ${folder}/${file}; ${tools.map((t) => `ln -sf ${file} ${folder}/${t}`).join('; ')}`;
 /** The pods the steps delete come back from their image, which puts the row back too. */
 const fresh = (...names) =>
@@ -982,7 +982,9 @@ systemctl daemon-reload; systemctl start --no-block lab-nightly`,
     rocky: `printf '[Service]\\nType=oneshot\\nExecStart=/usr/bin/tar -cf /dev/null /etc\\n' > /run/systemd/system/lab-nightly.service
 systemctl daemon-reload; systemctl start lab-nightly`,
     debian: `cp --remove-destination /bin/sleep /usr/local/bin/lab-daemon; ${unit('lab-daemon', '/usr/local/bin/lab-daemon 30d')}`,
+    // Its pod is made anew: what a run before this one installed in it, no agent remembers.
     node: `${apply(...PODS)}
+kubectl -n ${NS} rollout restart deployment/lab-watches >/dev/null
 for n in ${PODS.map((p) => p.metadata.name).join(' ')}; do kubectl -n ${NS} rollout status deployment/$n --timeout=240s >/dev/null; done`,
   }[vm]
 }`;
