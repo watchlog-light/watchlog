@@ -194,9 +194,11 @@ export function reachOf(
     };
   });
   const risk = (c: Cell) => c.reach === 'theirs' || c.findings.length > 0;
+  const power = (c: Cell) => FARTHEST.indexOf(strongest(c.powers) ?? 'root');
   const byRisk = (x: Cell, y: Cell) =>
     Number(risk(y)) - Number(risk(x)) ||
     RANK.indexOf(x.reach) - RANK.indexOf(y.reach) ||
+    Number(risk(x)) * (power(x) - power(y)) ||
     x.name.localeCompare(y.name) ||
     x.id.localeCompare(y.id);
   cells.sort(byRisk);

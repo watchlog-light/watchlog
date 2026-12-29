@@ -264,11 +264,11 @@ export const DRAWN_KUBE: Scene = page(
           ['worker-4', 11],
         ],
         {
-          'control-plane': [
-            { name: 'ci-runner', namespace: 'ci', kind: 'Deployment', powers: ['disk'] },
-          ],
           'worker-2': [
             { name: 'log-shipper', namespace: 'ops', kind: 'Deployment', powers: ['privileged'] },
+          ],
+          'worker-4': [
+            { name: 'ci-runner', namespace: 'ci', kind: 'Deployment', powers: ['disk'] },
           ],
         },
       ),

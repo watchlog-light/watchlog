@@ -347,7 +347,14 @@ describe('the containers', () => {
     const say = (x: Scene, name: string) => reachHead(s, reach(x), named(x, name));
     expect(say(DRAWN, 'backup')).toBe('They would control all of web-2');
     expect(say(DRAWN_KUBE, 'log-shipper')).toBe('They would control all of worker-2');
-    expect(say(DRAWN_KUBE, 'ci-runner')).toBe('They would control everything');
+    expect(say(DRAWN_KUBE, 'ci-runner')).toBe('They would control all of worker-4');
+    // On a node that runs the cluster itself, all of the node is all of the cluster.
+    const ruled = structuredClone(DRAWN_KUBE);
+    ruled.runs!.containers.machines.find((m) => m.node === 'worker-4')!.controls = true;
+    expect(say(ruled, 'ci-runner')).toBe('They would control everything');
+    // The one that reaches farthest first, then the one with the strongest power.
+    expect(reach(DRAWN_KUBE).risky.map((c) => c.name)).toEqual(['log-shipper', 'ci-runner']);
+    expect(reach(ruled).risky.map((c) => c.name)).toEqual(['ci-runner', 'log-shipper']);
     const { ordinary } = reach(DRAWN);
     expect(reachHead(s, reach(DRAWN), ordinary!)).toBe('They would control one container');
   });
