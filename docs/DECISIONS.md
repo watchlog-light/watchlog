@@ -9437,3 +9437,27 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: SPEC §3.1's third principle said that nothing that was ever free becomes paid. For a new organisation the fourth and fifth node did, so
   the principle now says what we keep: nobody loses what they have. The same sentence goes from the website. Old release notes and decisions keep their
   amounts; they were true when written. A subscription made at an older price would keep it: prices are looked up by their id, and none is ever changed.
+
+## ADR-363: "Start with Pro" leads to paying
+
+- Date: 2026-12-30 · Status: accepted (the owner). Adds to ADR-362 (what is paid, and when), ADR-311 (the first pages) and ADR-175 (sign-up and sign-in)
+- Context: "Start free" and "Start with Pro" on the website both opened the sign-up page and ended on the same welcome page. Whoever had chosen Pro was
+  never asked to pay, and had to find Settings › Plan & billing alone.
+- Decision:
+  - **One more step for whoever chose Pro:** `/welcome/pro`, "How many servers do you have?", with the number and the term from the website's slider. One
+    press opens the payment page. The amount on the button is what that page shows as due today, an earlier month's credit taken off.
+  - **The choice travels as the address of that step,** in the `redirect` every sign-in page already carries: `/signup?plan=pro&servers=4&term=monthly`
+    becomes `/welcome/pro?servers=4&term=monthly` for GitHub, Google, the password, "check your email", "Sign in" and the second factor. The three values are
+    read in one place, strictly: the plan only `pro`, 1 to 60 servers, two words for the term; anything else counts as not given. Two holes on the way are closed:
+    the OAuth callback dropped the way at the second factor and when the provider refused, and the two gates (verify the email, set up two-factor sign-in) opened the home page.
+  - **The payment page goes back to a page with a name,** never to an address from the browser. `POST /plan/checkout` takes `returnTo`, `billing` or `welcome`, and the
+    billing service has the addresses. Paid: the welcome page with "Pro is on". Not paid: the step with the same number and "Nothing was charged."
+  - **Nothing on that page guesses.** Until the payment's event has arrived the welcome page says "Turning Pro on…" and asks again by itself; it never says Free.
+  - **"Not now" is a full answer.** It goes to the welcome page on Free, and nothing brings the step back by itself.
+  - **Never a second subscription, never a dead end.** Already on Pro (paid or given) or Enterprise, and anyone who isn't an Owner, go to Plan & billing. With billing
+    off: the welcome page. With billing out of reach: the usual message on the step, and "Not now" still works.
+  - **Two-factor sign-in stays required for an Owner who pays** (ADR-175). It comes right after the first payment, and its page now says that Pro is on and that this
+    is the one step left. Turned down: a few days' grace. An account that can spend money and see every server is the one worth protecting from its first minute.
+  - Plan & billing's rule for the number holds here too: by the month never fewer than run now, by the year what one commits to.
+- Counted in the funnel: the step seen, the payment page opened, paid, "Not now". The staff's Paths page shows them, and where somebody stopped.
+- Self-hosted: none of it exists. The routes are Cloud's, and `/plan` isn't registered there.

@@ -15,9 +15,13 @@ Anyone can sign up at [cloud.watchlog.io](https://cloud.watchlog.io/signup), wit
 
 **Your password** needs at least 10 characters and must not be in a list of leaked passwords. The sign-up page checks both as you type and says under the field what is wrong; there are no rules about symbols or capitals. The check never sends your password anywhere: the page sends the first 5 characters of its hash and compares the rest itself. Your browser or password manager can suggest a strong one and save it for you.
 
-Signing up needs no card and no company details. You get an organization named after your email address (rename it in Settings) with you as its Owner, on the Cloud Free plan. We send an email with a 6-digit code and a link to confirm your address: type the code where WatchLog asks for it (it works for 15 minutes), or open the link (24 hours). You can start before you confirm, but after 7 days an unconfirmed account can only confirm.
+Signing up needs no card and no company details. You get an organization named after your email address (rename it in Settings) with you as its Owner, on the Cloud Free plan.
 
-**Two-factor sign-in** (an authenticator app, TOTP, with 10 recovery codes) is optional for every account and can be turned on in Settings › Security. It is required for the Owners of an organization that pays for Pro.
+**If you chose "Start with Pro" on the website,** the page after signing up asks how many servers you have and opens Stripe's page to pay for them. **Not now** on that page starts you on Free, and nothing asks again on its own.
+
+We send an email with a 6-digit code and a link to confirm your address: type the code where WatchLog asks for it (it works for 15 minutes), or open the link (24 hours). You can start before you confirm, but after 7 days an unconfirmed account can only confirm.
+
+**Two-factor sign-in** (an authenticator app, TOTP, with 10 recovery codes) is optional for every account and can be turned on in Settings › Security. It is required for the Owners of an organization that pays for Pro: after your first payment, WatchLog asks you to set it up before you go on.
 
 ## Your first minutes
 
@@ -89,7 +93,12 @@ A node is counted by what WatchLog itself sees: the node or server named on the 
 
 ## Paying for Pro
 
-An Owner upgrades in Settings › Plan & billing. **Upgrade** opens Stripe's own Checkout page, monthly or annual; **Manage billing** opens Stripe's customer portal for cards, invoices, a VAT number and cancelling. Card details never reach WatchLog's servers, and nothing is ever charged without a card you add yourself.
+There are two ways to Pro, both for an Owner, and both open Stripe's own Checkout page, monthly or annual:
+
+- **From the website:** "Start with Pro" on the [pricing page](https://watchlog.io/pricing) keeps the number of servers and the term you chose there. After signing up, or signing in, you see them once more with the amount, and **Pay** opens Stripe's page.
+- **In WatchLog:** Settings › Plan & billing, **Upgrade**.
+
+If you leave Stripe's page without paying, nothing is charged and you come back to where you were. **Manage billing** in Settings › Plan & billing opens Stripe's customer portal for cards, invoices, a VAT number and cancelling. Card details never reach WatchLog's servers, and nothing is ever charged without a card you add yourself.
 
 - **Monthly:** $5 for each node or server, paid in advance. There is no minimum: one server is $5, ten are $50. [How a month is paid](#how-a-month-is-paid) has the rule and an example.
 - **Annual:** $50 a year for each node or server you commit to, paid in advance, two months less than paying monthly. You can commit to one. What runs above that number is billed at the end of each month at $5.
@@ -99,7 +108,7 @@ An Owner upgrades in Settings › Plan & billing. **Upgrade** opens Stripe's own
 
 ### How a month is paid
 
-- **Today** you pay for what runs today: with 4 servers, $20. Settings › Plan & billing says the amount before you pay, and Stripe's page shows the same. You can pay for more, not for less.
+- **Today** you pay for what runs today: with 4 servers, $20. If nothing runs yet, you say how many you have; a guess is fine, because the next invoice settles it. WatchLog says the amount before you pay, and Stripe's page shows the same. You can pay for more than runs, not for less.
 - **During the month** nothing is charged when you add servers.
 - **At each renewal** you pay for the next month in advance, for the count of the month that ended. If that month counted more or fewer than you had paid for, the same invoice settles it: $5 for each one more, $5 back for each one fewer.
 - **If more comes back than the next month costs,** the rest stays as credit for your next invoices. If you cancel and come back later, it is taken off what you pay that day.

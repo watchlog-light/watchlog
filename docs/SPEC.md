@@ -1296,6 +1296,7 @@ The onboarding flow is the most important part of the product. Every step has a 
 - Cloudflare Turnstile on signup, password sign-in and reset; signups limited per IP and email domain; disposable domains refused.
 - Optional TOTP 2FA with recovery codes, required for Owners of paid orgs (ADR-175).
 - After signup → straight to "Add your first cluster". The signup creates an org (renamable) on the Free plan; a user may belong to several orgs.
+- **"Start with Pro" on the site** (ADR-363) → `/signup?plan=pro&servers=4&term=monthly` → after signup, sign-in, OAuth or 2FA: `/welcome/pro`, "How many servers do you have?" → Stripe Checkout with that number, the amount on the button being what is due today → `/welcome` with "Pro is on"; unpaid → the same step with "Nothing was charged."; "Not now" → `/welcome` on Free. Already on Pro, or not an Owner → Plan & billing. Cloud only.
 
 ## 10.2 Add cluster wizard — target ≤ 3 min
 
@@ -1337,6 +1338,7 @@ Events stored in `funnel_events` (server-side where possible, client-side throug
 | `first_alert_sent` | First real notification |
 | `day7_active` | Cluster still sending data 7 days after first heartbeat (daily job) |
 | `email_verified`, `second_cluster_added`, `teammate_invited`, `application_connected`, `mcp_first_call`, `sample_opened`, `pro_started` | As named (ADR-179) |
+| `pro_step_seen`, `checkout_opened`, `pro_paid`, `pro_not_now` | "How many servers do you have?" seen; Stripe's page opened (props: from, interval); the first payment succeeded; "Not now" pressed (ADR-363) |
 
 An internal admin page (`/admin/funnel` in the Cloud admin, which grows from the waitlist's admin panel) shows conversion between steps per week; the product exposes it through an internal admin API on the Compose network only (ADR-179).
 
