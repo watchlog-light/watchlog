@@ -1,8 +1,8 @@
 {
   "debian.json": "1777995bd385fa6f8e73e504c82ed371f78e389d87a587888f44f2458c007fe6",
-  "exploited.json": "a026e567ecef8ec58096d6d20012662f97dd8bfc1e3e9235ebd19899bff3f9d3",
+  "exploited.json": "ea6ca184688cfb959af8a8b74e0ff0b591ce95c01c5b50a3a81f730f87e98d03",
   "lifetimes.json": "c4c9bf2efae485f930ed42fcaac2f09210c47d5a6f7c3aeac60bbb9c11f0763e",
   "redhat.json": "c5a907c17d23146a418374688a579636037c2d604f1ef70c125675bbf7db6dbb",
-  "tor.json": "eb61a8240fbb8b69c44fca5c1af24d514606e3c448ddb96504b6e5ed539ba287",
+  "tor.json": "7a660821afab0682831fb93df17743c27fb8da1b75b0ed7a52abab37f4c69539",
   "ubuntu.json": "0efad5ba634fcb478ea822c7a32f617e62610623c9df2dc0d4596b99cb2e0bbc"
 }
