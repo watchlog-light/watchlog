@@ -16,7 +16,7 @@ week. Nothing is sent to an AI, and the same data always gives the same answer.
 
 **What changed is part of Pro** in [WatchLog Cloud](cloud.md), and on a self-hosted install with
 an [Enterprise licence](license.md) key (since 0.15.0). Cloud Free and the self-hosted Community
-edition see an upgrade page in its place (below); everything else stays free on every plan,
+edition see an upgrade page in its place (below); everything else is on every plan,
 including alerts, the service map, probable cause and [Egress watch](egress.md).
 
 ## How the usual range is learned
