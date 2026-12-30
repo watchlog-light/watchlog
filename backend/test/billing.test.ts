@@ -107,7 +107,7 @@ describe('Plan & billing, through the billing service', () => {
     const { call } = await cloud();
     const s = await call('GET', '/plan/billing');
     expect(s.statusCode).toBe(200);
-    expect(s.json()).toEqual({ available: false, ...state() });
+    expect(s.json()).toEqual({ available: false, ...state(), credit: 0 });
     const beta = await call('POST', '/plan/beta');
     expect(beta.statusCode).toBe(503);
     expect(beta.json().code).toBe('billing-unavailable');
@@ -128,7 +128,11 @@ describe('Plan & billing, through the billing service', () => {
     });
     const { call, orgId } = await cloud(b.url);
     expect((await call('GET', '/plan')).json()).toMatchObject({ plan: 'free' });
-    expect((await call('GET', '/plan/billing')).json()).toEqual({ available: true, ...state() });
+    expect((await call('GET', '/plan/billing')).json()).toEqual({
+      available: true,
+      ...state(),
+      credit: 0,
+    });
 
     const res = await call('POST', '/plan/beta');
     expect(res.statusCode, res.body).toBe(200);
@@ -234,6 +238,12 @@ describe('Plan & billing, through the billing service', () => {
     expect(await sent({ interval: 'annual' })).toBe(4);
     expect(await sent({ interval: 'annual', nodes: 2 })).toBe(2);
     expect(await sent({ interval: 'annual', nodes: 10 })).toBe(10);
+  });
+
+  it('passes on the credit that lowers a first payment', async () => {
+    const b = await fakeBilling(() => ({ status: 200, json: state({ live: true, credit: 10 }) }));
+    const { call } = await cloud(b.url);
+    expect((await call('GET', '/plan/billing')).json().credit).toBe(10);
   });
 
   it('says how many servers the month is paid for, and null from an older billing service', async () => {

@@ -49,6 +49,8 @@ export const BillingStateSchema = Type.Object({
       cancelAtPeriodEnd: Type.Boolean(),
     }),
   ),
+  /** What a new subscription's first payment is lowered by: credit from earlier months, in dollars. */
+  credit: Type.Number(),
   beta: Nullable(Type.Object({ startedAt: Type.String(), betaUntil: Nullable(Type.String()) })),
   dunning: Nullable(
     Type.Object({ since: Type.String(), downgradeAt: Type.String(), downgraded: Type.Boolean() }),
@@ -60,6 +62,7 @@ const UNAVAILABLE = {
   live: false,
   customer: false,
   subscription: null,
+  credit: 0,
   beta: null,
   dunning: null,
 };
@@ -72,6 +75,7 @@ const view = (s: BillingState) => ({
     ...s.subscription,
     paidNodes: s.subscription.paidNodes ?? null,
   },
+  credit: s.credit ?? 0,
   beta: s.beta,
   dunning: s.dunning,
 });

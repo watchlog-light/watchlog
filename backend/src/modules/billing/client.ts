@@ -16,6 +16,8 @@ export interface BillingState {
     cancelAtPeriodEnd: boolean;
   } | null;
   beta: { startedAt: string; betaUntil: string | null } | null;
+  /** Dollars of credit that lower a new subscription's first payment (from 1.37.0). */
+  credit?: number;
   dunning: { since: string; downgradeAt: string; downgraded: boolean } | null;
 }
 
