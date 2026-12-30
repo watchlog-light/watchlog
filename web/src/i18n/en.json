@@ -5249,9 +5249,14 @@
         "countsInvites": "Open invites count too",
         "proRetention": "Pro: 30 days",
         "retentionPro": "The longest Cloud keeps",
-        "proLimits": "Unlimited clusters and nodes · 30 days of data · up to 10 users · your metrics: 200 series per node",
-        "proComing": "SLO reports: coming to Pro",
-        "proSupport": "Email support within 2 business days",
+        "proItems": {
+          "whatChanged": "What changed before it broke",
+          "vitals": "Vitals: everything on one map",
+          "replay": "Replay any attack",
+          "switches": "{devices} switches count as 1 server",
+          "history": "30 days of history",
+          "people": "10 people, email support"
+        },
         "estimateFor": "Estimate for",
         "payFor": "Pay for",
         "count": {

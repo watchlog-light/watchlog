@@ -128,6 +128,16 @@ describe('Plan & billing while billing is off (the beta)', () => {
       await wrapper.get('[data-testid="interval-annual"]').trigger('click');
     }
     expect(wrapper.text()).not.toMatch(/minimum/i);
+    // What Pro gives: the website's six things, and nothing that isn't built yet.
+    expect(wrapper.findAll('[data-testid="pro-items"] li').map((li) => li.text())).toEqual([
+      'What changed before it broke',
+      'Vitals: everything on one map',
+      'Replay any attack',
+      '3 switches count as 1 server',
+      '30 days of history',
+      '10 people, email support',
+    ]);
+    expect(wrapper.text()).not.toMatch(/coming|SLO/i);
     await wrapper.get('[data-testid="interval-monthly"]').trigger('click');
     // Three network devices count as one server, said where the count is explained.
     expect(wrapper.get('[data-testid="how-counted"]').text()).toContain(
@@ -138,7 +148,6 @@ describe('Plan & billing while billing is off (the beta)', () => {
     expect(start.text()).toBe('Start Pro, free during beta');
     expect(start.attributes('disabled')).toBeUndefined();
     expect(wrapper.get('[data-testid="pro-action"]').text()).toContain('No card needed');
-    expect(wrapper.get('[data-testid="pro-card"]').text()).toContain('coming to Pro');
     expect(wrapper.get('[data-testid="invoices-later"]').text()).toBe(
       'Available when billing starts',
     );

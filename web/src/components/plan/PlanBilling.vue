@@ -22,8 +22,9 @@ import { usePlanStore } from '@/stores/plan';
 // counted. While the billing service says it is off (the live switch), an Owner starts the
 // beta's free Pro;
 // once it's live, Upgrade opens Stripe Checkout and Manage billing the Customer Portal, both
-// through the product's routes to the billing service. The Phase 6 features say "coming to
-// Pro" (ADR-173).
+// through the product's routes to the billing service. The Pro card lists the six things the
+// website's Pro card lists, and nothing that isn't built (ADR-362).
+const PRO_ITEMS = ['whatChanged', 'vitals', 'replay', 'switches', 'history', 'people'] as const;
 const { t } = useI18n();
 const plan = usePlanStore();
 const auth = useAuthStore();
@@ -342,10 +343,10 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
             </button>
           </div>
         </div>
-        <ul class="list-disc pl-4.5 text-14 leading-loose text-text-muted">
-          <li>{{ $t('cloud.plan.billing.proLimits') }}</li>
-          <li>{{ $t('cloud.plan.billing.proComing') }}</li>
-          <li>{{ $t('cloud.plan.billing.proSupport') }}</li>
+        <ul class="list-disc pl-4.5 text-14 leading-loose text-text-muted" data-testid="pro-items">
+          <li v-for="item in PRO_ITEMS" :key="item">
+            {{ $t(`cloud.plan.billing.proItems.${item}`, { devices: pr?.devicesPerNode ?? 3 }) }}
+          </li>
         </ul>
         <div class="flex flex-col gap-2 border-t border-border pt-4">
           <label for="estimate-nodes" class="flex justify-between text-14 text-text">

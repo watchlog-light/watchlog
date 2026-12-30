@@ -274,7 +274,7 @@ describe('Settings › Plan & billing', () => {
     wrapper.unmount();
   });
 
-  it('Cloud: the tab shows the plan, the meters, how nodes are counted; Phase 6 is "coming to Pro"', async () => {
+  it('Cloud: the tab shows the plan, the meters, how nodes are counted, and only what Pro has', async () => {
     mockFetch({ 'GET /api/v1/plan': [{ status: 200, body: FREE }] });
     const { wrapper } = await mountWith(SettingsPage, '/settings?tab=billing');
     await flushPromises();
@@ -287,7 +287,7 @@ describe('Settings › Plan & billing', () => {
     expect(wrapper.get('[data-testid="meter-clusters"]').text()).toContain('1 / 1');
     expect(wrapper.get('[data-testid="meter-users"]').text()).toContain('Pro: up to 10');
     expect(wrapper.get('[data-testid="meter-retention"]').text()).toContain('3 days');
-    expect(wrapper.get('[data-testid="pro-card"]').text()).toContain('coming to Pro');
+    expect(wrapper.get('[data-testid="pro-card"]').text()).not.toMatch(/coming|SLO/i);
     expect(wrapper.get('[data-testid="how-counted"]').text()).toContain('95th percentile');
     // Without an answer from the billing service, no action (cloud-billing.test.ts has them),
     // and no notice that Pro is free: only billing itself can say the beta is on.
