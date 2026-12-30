@@ -9425,6 +9425,9 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   service were away for longer than the provider waits, the renewal would charge the old number and the difference would go on the next invoice.
   Turned down: a metered price with a separate deposit (two amounts to explain on Checkout, and a deposit to give back), and changing the number before the
   renewal (the last hours of the month would be missing, and a missed moment would charge the wrong number).
+- **Plan & billing's Pro card** lists the six things the website's Pro card lists: What changed, Vitals, the replay of an attack, three switches as one server,
+  30 days of history, and ten people with email support. It named limits, and a feature that isn't built, "coming to Pro" (ADR-173), but not what people
+  pay for. A feature is on the card once it exists.
 - What the product does: `usage.billable` on `GET /plan` is what would be paid for now (the higher of the last two hours' counts and of the agents heard in the
   last hour), and Checkout is opened for at least that many on the monthly plan, whatever the request says. Plan & billing says the sum before Checkout does.
 - What a $5 bill leaves: ADR-215's reason for the minimum was the payment fee. Our own $5 card payments cost between $0.34 (a card from our own
