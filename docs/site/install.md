@@ -22,7 +22,7 @@ helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.3
   --namespace watchlog --create-namespace
 ```
 
-1. Wait for the pods: `kubectl -n watchlog get pods`.
+1. Wait until it runs, a minute or two: `kubectl -n watchlog rollout status deploy/watchlog-backend`.
 2. Open the UI: `kubectl -n watchlog port-forward svc/watchlog-web 8080`, then go to http://localhost:8080.
 3. Enter the one-time setup code from `kubectl -n watchlog logs deploy/watchlog-backend -c backend | grep "setup code"` and create your admin account. To skip this step, install with `--set admin.email=you@example.com --set admin.password=...`.
 
@@ -47,10 +47,10 @@ To expose the UI permanently, enable the chart's Ingress (`ingress.enabled`, `in
 
 ### More clusters and Server fleets
 
-One WatchLog holds as many Kubernetes clusters and Server fleets as you run, side by side, with no limit in Community. In the UI, go to **Settings → Clusters → Add cluster**:
+One WatchLog holds as many Kubernetes clusters and Server fleets as you run, side by side, with no limit in Community. In the UI, go to **Settings → Clusters → Add cluster or fleet**:
 
-- **Kubernetes:** run the `helm install` command it shows in the new cluster. It installs only the agents (chart `watchlog-agent`), with a token for that cluster.
-- **Servers:** run the command it shows on each server of the new fleet: one command, a deb or rpm, or `docker run`. A fleet holds any number of servers. See [Linux servers](servers.md).
+- **Kubernetes cluster:** run the `helm install` command it shows in the new cluster. It installs only the agents (chart `watchlog-agent`), with a token for that cluster.
+- **Server fleet:** run the command it shows on each server of the new fleet: one command, a deb or rpm, or `docker run`. A fleet holds any number of servers. See [Linux servers](servers.md).
 
 The cluster switcher at the top of the sidebar moves between them. In Pro, [Vitals](all-clusters.md) shows all of them on one page.
 
@@ -80,7 +80,7 @@ docker compose logs backend | grep "setup code"
 
 Open `WATCHLOG_PUBLIC_URL`, enter the code and create your admin account. Only port 8080 is published. For anything beyond a trusted network, put a TLS-terminating proxy in front.
 
-**2. The agents.** In the UI, go to **Settings → Clusters → Add cluster → Servers**, then run the command it shows on every server, including this one if it runs workloads. Each server's services, processes and containers appear within a minute. See [Linux servers](servers.md).
+**2. The agents.** In the UI, go to **Settings → Clusters → Add cluster or fleet → Server fleet**, then run the command it shows on every server, including this one if it runs workloads. Each server's services, processes and containers appear within a minute. See [Linux servers](servers.md).
 
 ### HTTPS in front, on any port
 
