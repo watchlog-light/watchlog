@@ -5,32 +5,12 @@
 # a growing pause, and every attempt's output is printed. The caller has logged in to the
 # registry (helm for the push, Docker's credentials for cosign); no token comes in here.
 #   scripts/release/push-charts.sh <folder with .tgz files> <oci://registry/path>
-# RETRY_PAUSES (seconds, default "5 15 30") sets the pauses, and so the number of attempts.
 set -euo pipefail
 
 dir=$1
 repo=$2
-read -ra pauses <<<"${RETRY_PAUSES:-5 15 30}"
-
-# Runs a command until it succeeds; its output is printed each time and left in $out. After
-# the last attempt, returns the command's own exit code.
-retry() {
-  local what=$1 attempt=0 code
-  shift
-  while true; do
-    attempt=$((attempt + 1))
-    code=0
-    out=$("$@" 2>&1) || code=$?
-    printf '%s\n' "$out"
-    [ "$code" = 0 ] && return 0
-    if [ "$attempt" -gt "${#pauses[@]}" ]; then
-      echo "::error::$what failed $attempt times (exit $code): $(tail -n 1 <<<"$out")"
-      return "$code"
-    fi
-    echo "$what failed (attempt $attempt, exit $code); again in ${pauses[attempt - 1]} s"
-    sleep "${pauses[attempt - 1]}"
-  done
-}
+# shellcheck source=scripts/release/retry.sh
+. "$(dirname "$0")/retry.sh"
 
 shopt -s nullglob
 charts=("$dir"/*.tgz)

@@ -451,36 +451,11 @@ jobs:
       - uses: ./.github/actions/cosign
       - name: Tag the multi-platform images and sign them
         run: |
-          publish() {
-            local image=$1 sources=() tags=() raw platforms attest digest f
-            for f in digests/"$image"-*; do sources+=("$REGISTRY/$image@$(cat "$f")"); done
-            tags=(-t "$REGISTRY/$image:$VERSION")
-            [ "$DRYRUN" = true ] || tags+=(-t "$REGISTRY/$image:latest")
-            docker buildx imagetools create "${tags[@]}" "${sources[@]}"
-            raw=$(docker buildx imagetools inspect --raw "$REGISTRY/$image:$VERSION")
-            platforms=$(jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")' <<<"$raw")
-            attest=$(jq '[.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length' <<<"$raw")
-            [ "$platforms" = amd64,arm64 ] && [ "$attest" = 2 ] || { echo "$image: platforms '$platforms', $attest attestation manifests"; return 1; }
-            digest=$(docker buildx imagetools inspect "$REGISTRY/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-            echo "$REGISTRY/$image@$digest" > "ref-$image"
-            echo "$image:$VERSION = $digest (linux/amd64, linux/arm64, provenance and SBOM for each)"
-          }
-          # The six images are joined in parallel, then signed by one cosign process (two at
-          # once collide on cosign's local TUF cache).
-          images=(agent cluster-agent integrations prober backend web)
-          pids=()
-          for image in "${images[@]}"; do
-            publish "$image" > "publish-$image.log" 2>&1 &
-            pids+=("$!")
-          done
-          fail=0
-          for pid in "${pids[@]}"; do wait "$pid" || fail=1; done
-          for image in "${images[@]}"; do echo "::group::$image"; cat "publish-$image.log"; echo "::endgroup::"; done
-          [ "$fail" = 0 ] || exit 1
-          refs=()
-          for image in "${images[@]}"; do refs+=("$(cat "ref-$image")"); done
-          cosign sign --yes "${refs[@]}"
-          grep -h ' = sha256:' publish-*.log | sed 's/$/, signed/' >> "$GITHUB_STEP_SUMMARY"
+          latest=()
+          [ "$DRYRUN" = true ] || latest=(latest)
+          scripts/release/publish-images.sh digests "$REGISTRY" "$VERSION" "${latest[@]}" | tee publish.log
+          grep -h '^[a-z-]*:.* = sha256:' publish.log | sed 's/$/, signed/' >> "$GITHUB_STEP_SUMMARY"
+        shell: bash # with pipefail: tee doesn't hide a failure
       - name: Push the charts to GHCR as OCI artifacts and sign them
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

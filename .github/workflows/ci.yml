@@ -264,8 +264,8 @@ jobs:
         run: node --test scripts/release/telegram-notify.test.mjs
       - name: Test images come from our own copies (ADR-342)
         run: node --test scripts/ci/test-images.test.mjs
-      - name: Chart push retries
-        run: node --test scripts/release/push-charts.test.mjs
+      - name: Publishing the images and charts, with retries
+        run: node --test scripts/release/publish-images.test.mjs scripts/release/push-charts.test.mjs
       - name: Helm charts lint and render
         run: |
           helm lint --strict deploy/helm/watchlog-agent \

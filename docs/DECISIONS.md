@@ -9448,7 +9448,7 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     press opens the payment page. The amount on the button is what that page shows as due today, an earlier month's credit taken off.
   - **The choice travels as the address of that step,** in the `redirect` every sign-in page already carries: `/signup?plan=pro&servers=4&term=monthly`
     becomes `/welcome/pro?servers=4&term=monthly` for GitHub, Google, the password, "check your email", "Sign in" and the second factor. The three values are
-    read in one place, strictly: the plan only `pro`, 1 to 60 servers, two words for the term; anything else counts as not given. Two holes on the way are closed:
+    read in one place, strictly: the plan only `pro`, 1 to 9,999 servers, two words for the term; anything else counts as not given. Two holes on the way are closed:
     the OAuth callback dropped the way at the second factor and when the provider refused, and the two gates (verify the email, set up two-factor sign-in) opened the home page.
   - **The payment page goes back to a page with a name,** never to an address from the browser. `POST /plan/checkout` takes `returnTo`, `billing` or `welcome`, and the
     billing service has the addresses. Paid: the welcome page with "Pro is on". Not paid: the step with the same number and "Nothing was charged."
