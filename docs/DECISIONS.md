@@ -9474,3 +9474,14 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   CI's checkout has no tags, so the test asks the remote for that one tag; when it can't, it accepts either of the two.
 - Consequences: a commit pushed between a release's tag and its publication, about 25 minutes, fails that test. Nothing should be pushed then: it would also
   cancel the CI run the release waits for. The install guide inside a tag names the release before it, so the GitHub release links to the guide on `main`.
+
+## ADR-365: WatchLog Cloud is no longer called a beta
+
+- Date: 2026-12-30 · Status: accepted (the owner). Amends ADR-173 (Cloud opens as a beta) and ADR-205 (one offer for Pro)
+- Context: Cloud opened as a beta by invite, with Pro at no cost. Since then anyone can sign up, and Pro is paid since 2026-11-18. The README, the Cloud guide's
+  first paragraph, the website's terms and its security page still said "beta", and the Cloud guide spoke of the beta as past further down.
+- Decision: no text a visitor or a customer reads calls Cloud a beta. What the word stood for is said in plain words where it matters: Cloud is new, it may
+  change, and it has no service level agreement.
+- The mode with billing off (`BILLING_LIVE=false`) stays, for an installation that runs Cloud without it. Its texts in the panel now say "free for now" and "until
+  billing starts". The names inside stay (`source: 'beta'`, `POST /plan/beta`, `beta_until`): they are stored in databases and called by the billing service.
+- Release notes, older decisions and the phases in the SPEC keep the word; it was true when they were written.

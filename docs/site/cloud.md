@@ -5,7 +5,7 @@ description: WatchLog run for you: signing up, the setup wizard, plans and limit
 
 # WatchLog Cloud
 
-WatchLog Cloud is the same WatchLog as the self-hosted Community edition, run for you at cloud.watchlog.io. You install the agents on your Kubernetes clusters or Linux servers; we run the backend, keep the data, upgrade it and back it up. Cloud is in **beta**: it is new, and it may change.
+WatchLog Cloud is the same WatchLog as the self-hosted Community edition, run for you at cloud.watchlog.io. You install the agents on your Kubernetes clusters or Linux servers; we run the backend, keep the data, upgrade it and back it up. Cloud is new, and it may change.
 
 If you'd rather run everything yourself, the [Community edition](install.md) is free, open source and has no limits.
 
@@ -121,7 +121,7 @@ If you leave Stripe's page without paying, nothing is charged and you come back 
 
 The invoice itself starts with the number you paid for before and adds the change as lines of its own, so 4 and then 6 servers reads: 4 servers, 2 more next month, 2 more last month.
 
-**If you started Pro during the beta,** when it was free: it stays free until the date in the notice the Owners got by email, 14 days ahead. To keep Pro after that date, upgrade before it; otherwise the organization moves to Free and its data stays until its history runs out.
+**If you started Pro while it was free,** it stays free until the date in the notice the Owners got by email, 14 days ahead. To keep Pro after that date, upgrade before it; otherwise the organization moves to Free and its data stays until its history runs out.
 
 ## How long data is kept
 

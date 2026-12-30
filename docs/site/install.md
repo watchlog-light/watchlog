@@ -80,7 +80,7 @@ docker compose logs backend | grep "setup code"
 
 Open `WATCHLOG_PUBLIC_URL`, enter the code and create your admin account. Only port 8080 is published. For anything beyond a trusted network, put a TLS-terminating proxy in front.
 
-**2. The agents.** In the UI, go to **Settings → Clusters → Add cluster or fleet → Server fleet**, then run the command it shows on every server, including this one if it runs workloads. Each server's services, processes and containers appear within a minute. See [Linux servers](servers.md).
+**2. The agents.** In the UI, go to **Settings → Clusters → Add a cluster or fleet → Server fleet**, then run the command it shows on every server, including this one if it runs workloads. Each server's services, processes and containers appear within a minute. See [Linux servers](servers.md).
 
 ### HTTPS in front, on any port
 

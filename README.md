@@ -60,7 +60,7 @@ In `.env`, set `WATCHLOG_DB_PASSWORD` and `WATCHLOG_SECRET_KEY` (`openssl rand -
 docker compose up -d && docker compose logs backend | grep "setup code"
 ```
 
-Open your `WATCHLOG_PUBLIC_URL` and enter the code. Then give each server its agent, with the command from **Settings → Clusters → Add cluster or fleet → Server fleet**.
+Open your `WATCHLOG_PUBLIC_URL` and enter the code. Then give each server its agent, with the command from **Settings → Clusters → Add a cluster or fleet → Server fleet**.
 
 ## What it answers
 
@@ -150,7 +150,7 @@ It is built to stay within 64 MB of memory and 1 % of one core per machine. What
 
 **Community** is what you install above: free, for as many servers and clusters as you run, with every security check. It keeps metrics for 15 days, or as long as you set.
 
-**Pro** is WatchLog Cloud (beta), which we run for you: it adds [What changed](docs/site/what-changed.md) before something broke, [Vitals](docs/site/all-clusters.md) (all your clusters and fleets on one map), the replay of an attack and [network devices](docs/site/network.md), and keeps 30 days. **Enterprise** turns the same features on in your own installation, with a [licence key](docs/site/license.md) that works offline.
+**Pro** is WatchLog Cloud, which we run for you: it adds [What changed](docs/site/what-changed.md) before something broke, [Vitals](docs/site/all-clusters.md) (all your clusters and fleets on one map), the replay of an attack and [network devices](docs/site/network.md), and keeps 30 days. **Enterprise** turns the same features on in your own installation, with a [licence key](docs/site/license.md) that works offline.
 
 Cloud has a free plan for 3 servers, and only Cloud has [uptime checks and status pages](docs/site/uptime.md). The live demo shows paid features too. [Plans and prices](https://watchlog.io/pricing/).
 
@@ -170,7 +170,7 @@ Take something else if
 
 ## Docs, help and contributing
 
-- **Start:** [Install](docs/site/install.md) · [Linux servers](docs/site/servers.md) · [Configuration](docs/site/configuration.md) · [WatchLog Cloud (beta)](docs/site/cloud.md) · [Enterprise licence](docs/site/license.md) · [FAQ](docs/site/faq.md)
+- **Start:** [Install](docs/site/install.md) · [Linux servers](docs/site/servers.md) · [Configuration](docs/site/configuration.md) · [WatchLog Cloud](docs/site/cloud.md) · [Enterprise licence](docs/site/license.md) · [FAQ](docs/site/faq.md)
 - **When something breaks:** [Probable cause](docs/site/probable-cause.md) · [Alerts](docs/site/alerts.md) · [Logs on demand](docs/site/logs.md) · [What changed (Pro)](docs/site/what-changed.md) · [Vitals (Pro)](docs/site/all-clusters.md)
 - **Security:** [Security checks](docs/site/security-checks.md) · [What the agent can access](docs/site/security.md) · [Egress watch](docs/site/egress.md)
 - **What you run:** [Redis](docs/site/integrations/redis.md) · [PostgreSQL](docs/site/integrations/postgres.md) · [MySQL and MariaDB](docs/site/integrations/mysql.md) · [MongoDB](docs/site/integrations/mongodb.md) · [Nginx](docs/site/integrations/nginx.md) · [Traefik](docs/site/integrations/traefik.md) · [RabbitMQ](docs/site/integrations/rabbitmq.md) · [Kafka](docs/site/integrations/kafka.md) · [PHP-FPM](docs/site/integrations/php-fpm.md) · [Certificates and scheduled jobs](docs/site/certificates-and-jobs.md) · [Right-sizing](docs/site/right-sizing.md) · [Network devices (Pro)](docs/site/network.md) · [Uptime and status pages (Cloud)](docs/site/uptime.md)
