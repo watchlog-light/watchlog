@@ -102,7 +102,7 @@ An Owner upgrades in Settings › Plan & billing. **Upgrade** opens Stripe's own
 - **Today** you pay for what runs today: with 4 servers, $20. Settings › Plan & billing says the amount before you pay, and Stripe's page shows the same. You can pay for more, not for less.
 - **During the month** nothing is charged when you add servers.
 - **At each renewal** you pay for the next month in advance, for the count of the month that ended. If that month counted more or fewer than you had paid for, the same invoice settles it: $5 for each one more, $5 back for each one fewer.
-- **If more comes back than the next month costs,** the rest stays as credit for your next invoices.
+- **If more comes back than the next month costs,** the rest stays as credit for your next invoices. If you cancel and come back later, it is taken off what you pay that day.
 
 | You paid for 4, and the month counted | The invoice at the renewal                              | Total |
 | ------------------------------------- | ------------------------------------------------------- | ----- |
