@@ -27,13 +27,13 @@ One agent shows you what runs, what broke and why, and what is open to attackers
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/readme/film-still-dark.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/film-still-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/film-dark.webp">
-  <img src="docs/images/readme/film-light.webp" width="1280" alt="Five pages of the live demo in 20 seconds: the open problems; why the new version of pricing won't start, with the command that goes back to the version before; the service map with the failed calls in red; the ports a stranger can reach; and an attack on a server, with the steps to stop it.">
+  <img src="docs/images/readme/film-light.webp" width="1280" alt="Five pages of the live demo in 20 seconds: the open problems; why the new version of pricing won't start, with the command that goes back to the version before; the service map with the failed calls in red; a cluster's open ports, with who can reach them; and an attack on a server, with the steps to stop it.">
 </picture>
 </a>
 
 ## Install in five minutes
 
-This installs WatchLog itself. It needs Kubernetes 1.26 and Helm 3.8, or a Linux host with Docker Compose v2. The [install guide](docs/site/install.md) has the rest.
+This installs WatchLog itself. It needs Kubernetes 1.26 or newer with Helm 3.8, or a Linux host with Docker Compose v2. The [install guide](docs/site/install.md) has the rest.
 
 ### Kubernetes
 
@@ -44,7 +44,7 @@ kubectl -n watchlog rollout status deploy/watchlog-backend
 kubectl -n watchlog port-forward svc/watchlog-web 8080
 ```
 
-Open http://localhost:8080 and enter the setup code from `kubectl -n watchlog logs deploy/watchlog-backend -c backend | grep "setup code"`. The chart brings the agents along: your cluster appears within a minute.
+Open http://localhost:8080. In a second terminal, get the setup code: `kubectl -n watchlog logs deploy/watchlog-backend -c backend | grep "setup code"`. The chart brings the agents along: your cluster appears within a minute.
 
 ### Linux servers, with Docker Compose
 
@@ -52,17 +52,21 @@ Open http://localhost:8080 and enter the setup code from `kubectl -n watchlog lo
 mkdir watchlog && cd watchlog
 curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/compose.yaml
 curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/.env.example
-# set WATCHLOG_DB_PASSWORD and WATCHLOG_SECRET_KEY (openssl rand -hex 32 for each), WATCHLOG_PUBLIC_URL in .env
+```
+
+In `.env`, set `WATCHLOG_DB_PASSWORD` and `WATCHLOG_SECRET_KEY` (`openssl rand -hex 32` for each), `WATCHLOG_PUBLIC_URL` (this host's address, such as `http://10.0.0.5:8080`) and `WATCHLOG_VERSION=1.37.1`. Then:
+
+```bash
 docker compose up -d && docker compose logs backend | grep "setup code"
 ```
 
-Open your `WATCHLOG_PUBLIC_URL` and enter the code. Then give each server its agent, with the command from **Settings → Clusters → Add cluster or fleet → Server fleet**. Its services, processes and containers appear within a minute.
+Open your `WATCHLOG_PUBLIC_URL` and enter the code. Then give each server its agent, with the command from **Settings → Clusters → Add cluster or fleet → Server fleet**.
 
 ## What it answers
 
 ### Why did it break?
 
-Every problem and alert gets its likely cause in one sentence, with the evidence under it: "web fails because api was scaled to 0: nothing answers its calls." It comes from [50 fixed rules](docs/site/probable-cause.md), so the same facts give the same answer, and no AI guesses. When no rule explains it, WatchLog says so and shows what it checked.
+WatchLog looks for the cause of every problem and alert, and says it in one sentence, with the evidence under it: "web fails because api was scaled to 0: nothing answers its calls." [50 fixed rules](docs/site/probable-cause.md) decide, so the same facts give the same answer, and no AI guesses. When none explains it, WatchLog says so and shows what it checked.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/problems-dark.webp">
@@ -71,7 +75,7 @@ Every problem and alert gets its likely cause in one sentence, with the evidence
 
 ### Did somebody get in?
 
-When somebody is inside, one page shows how they came in, what they run and whom they talk to, and the steps to stop them, in order. Behind it are [63 checks](docs/site/security-checks.md), 60 on servers and 61 on Kubernetes. WatchLog only reads: you run the commands. It doesn't replace a firewall, updates or a security team.
+If so, one page shows how they came in, what they run, whom they talk to, and the steps to stop them. Behind it are [63 checks](docs/site/security-checks.md); most run on both servers and Kubernetes. WatchLog only reads: you run the commands. It doesn't replace a firewall, updates or a security team.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/attack-dark.webp">
@@ -80,7 +84,7 @@ When somebody is inside, one page shows how they came in, what they run and whom
 
 ### What is open to strangers?
 
-On a quiet day the same page shows your machines in a sphere, and its openings are your ports. It names the one an attacker would use first, such as a Redis without a password, and says [how to close it](docs/site/security-checks.md#the-page-tab-by-tab).
+On a quiet day the same page draws your machines as a sphere. Each opening is a port, with who can reach it: here, only your own network. If one is dangerous, such as a Redis without a password, WatchLog says [how to close it](docs/site/security-checks.md#the-page-tab-by-tab).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sphere-dark.webp">
@@ -89,7 +93,7 @@ On a quiet day the same page shows your machines in a sphere, and its openings a
 
 ### Who talks to whom?
 
-An eBPF service map draws every connection between your workloads, with the failed and slow ones, and outside services by name. You change no code and add no sidecar. It needs Linux 5.8 with BTF and cgroup v2; on an older kernel everything else works, and [the page says why](docs/site/faq.md#which-kernels-support-the-service-map) the map is empty.
+An eBPF service map draws the connections between your workloads, the failed and slow ones too, and names outside services. You change no code and add no sidecar. It needs Linux 5.8 or newer with BTF and cgroup v2. On [older kernels](docs/site/faq.md#which-kernels-support-the-service-map) everything else works, and the map shows only what your Services say.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/map-dark.webp">
@@ -107,7 +111,7 @@ Redis, PostgreSQL, MySQL and MariaDB, MongoDB, Nginx, Traefik, RabbitMQ, Kafka a
 
 ### Can I ask it?
 
-Yes, from Claude, ChatGPT, Cursor and other assistants, through a read-only [MCP server](docs/site/mcp.md). Three questions we asked the live demo, and it answered well: "What's wrong with my cluster?", "Why is Postgres slow right now?" and "What in this cluster talks to the internet?" WatchLog Cloud is also in [Claude's connector directory](https://claude.ai/directory/connectors/watchlog).
+Yes, from Claude, ChatGPT, Cursor and other assistants, through a read-only [MCP server](docs/site/mcp.md). Try these on the live demo: "What's wrong with my cluster?", "Why is Postgres slow right now?" and "What in this cluster talks to the internet?" ChatGPT and claude.ai must reach your WatchLog over the internet. WatchLog Cloud is in [Claude's connector directory](https://claude.ai/directory/connectors/watchlog).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/mcp-dark.webp">
@@ -117,10 +121,10 @@ Yes, from Claude, ChatGPT, Cursor and other assistants, through a read-only [MCP
 ### And the rest
 
 - [Alerts](docs/site/alerts.md) from the first day, to Slack, Telegram, email and webhooks.
-- [Certificates and scheduled jobs](docs/site/certificates-and-jobs.md): what expires, what failed and what didn't run.
+- [Certificates and scheduled jobs](docs/site/certificates-and-jobs.md): what expires, what failed, what didn't run.
 - [Your own metrics](docs/site/your-metrics.md), on dashboards you build.
 - [Logs on demand](docs/site/logs.md): a container's last lines, streamed and never stored.
-- [Right-sizing](docs/site/right-sizing.md): requests and limits beside what each container uses.
+- [Right-sizing](docs/site/right-sizing.md): requests and limits beside real use.
 - [Egress watch](docs/site/egress.md): what talks to the internet, and what is new.
 - [REST API](docs/site/api.md), read-only, for your scripts.
 
@@ -134,21 +138,21 @@ Yes, from Claude, ChatGPT, Cursor and other assistants, through a read-only [MCP
 | For Security: open ports, SSH, firewall and sudo settings, packages, logins, accounts | Passwords and private keys                                  |
 | A container's last log lines, when you ask or when it crashed; it stores none of them | Your databases' own data: monitoring rights only            |
 
-It changes nothing. What Docker and Kubernetes answer can hold environment values too: the agent drops them, and never stores or sends one.
+It changes nothing. Answers from Docker and Kubernetes can contain environment values: the agent drops them, and never stores or sends them.
 
 **Its rights.** On Kubernetes it runs as uid 0 with every capability dropped except `BPF` and `PERFMON`, for eBPF; the host's files are mounted read-only. On a server it has its own user and [five capabilities](docs/site/security.md), and joins the `docker` group, which can control Docker; `--no-docker` leaves that out.
 
 **Without the service map** it needs less. On Kubernetes, `watchlog-agent.agent.networkFlows.enabled=false` runs it as an ordinary user with no capability; on a server, `WATCHLOG_EBPF=false` loads no eBPF program.
 
-Its budget is 64 MB of memory and 1 % of one core per machine. What it reads goes to your own WatchLog server and nowhere else. [Every permission, and why](docs/site/security.md).
+It is built to stay within 64 MB of memory and 1 % of one core per machine. What it reads goes only to the WatchLog server you choose: your own, or Cloud. [Every permission, and why](docs/site/security.md).
 
 ## Free and paid
 
-**Community** is what you install above: free, for as many servers and clusters as you run, with every security check.
+**Community** is what you install above: free, for as many servers and clusters as you run, with every security check. It keeps metrics for 15 days, or as long as you set.
 
-**Pro** is WatchLog Cloud (beta), which we run for you: it adds [What changed](docs/site/what-changed.md) before something broke, [Vitals](docs/site/all-clusters.md) (all your clusters and fleets on one map), the replay of an attack, [network devices](docs/site/network.md) and 30 days of history. **Enterprise** turns the same features on in your own installation, with a [licence key](docs/site/license.md) that works offline.
+**Pro** is WatchLog Cloud (beta), which we run for you: it adds [What changed](docs/site/what-changed.md) before something broke, [Vitals](docs/site/all-clusters.md) (all your clusters and fleets on one map), the replay of an attack and [network devices](docs/site/network.md), and keeps 30 days. **Enterprise** turns the same features on in your own installation, with a [licence key](docs/site/license.md) that works offline.
 
-Cloud has a free plan too, and only Cloud has [uptime checks and status pages](docs/site/uptime.md). [Plans and prices](https://watchlog.io/pricing/).
+Cloud has a free plan for 3 servers, and only Cloud has [uptime checks and status pages](docs/site/uptime.md). The live demo shows paid features too. [Plans and prices](https://watchlog.io/pricing/).
 
 ## Is it for you?
 
@@ -167,10 +171,10 @@ Take something else if
 ## Docs, help and contributing
 
 - **Start:** [Install](docs/site/install.md) · [Linux servers](docs/site/servers.md) · [Configuration](docs/site/configuration.md) · [WatchLog Cloud (beta)](docs/site/cloud.md) · [Enterprise licence](docs/site/license.md) · [FAQ](docs/site/faq.md)
-- **When something breaks:** [Probable cause](docs/site/probable-cause.md) · [Alerts and notifications](docs/site/alerts.md) · [Container logs on demand](docs/site/logs.md) · [What changed (Pro)](docs/site/what-changed.md) · [Vitals (Pro)](docs/site/all-clusters.md)
+- **When something breaks:** [Probable cause](docs/site/probable-cause.md) · [Alerts](docs/site/alerts.md) · [Logs on demand](docs/site/logs.md) · [What changed (Pro)](docs/site/what-changed.md) · [Vitals (Pro)](docs/site/all-clusters.md)
 - **Security:** [Security checks](docs/site/security-checks.md) · [What the agent can access](docs/site/security.md) · [Egress watch](docs/site/egress.md)
-- **What you run:** [Redis](docs/site/integrations/redis.md) · [PostgreSQL](docs/site/integrations/postgres.md) · [MySQL and MariaDB](docs/site/integrations/mysql.md) · [MongoDB](docs/site/integrations/mongodb.md) · [Nginx](docs/site/integrations/nginx.md) · [Traefik](docs/site/integrations/traefik.md) · [RabbitMQ](docs/site/integrations/rabbitmq.md) · [Kafka](docs/site/integrations/kafka.md) · [PHP-FPM](docs/site/integrations/php-fpm.md) · [Certificates and scheduled jobs](docs/site/certificates-and-jobs.md) · [Right-sizing hints](docs/site/right-sizing.md) · [Network devices (Pro)](docs/site/network.md) · [Uptime and status pages (Cloud)](docs/site/uptime.md)
-- **Connect and build:** [Ask your cluster (MCP)](docs/site/mcp.md) · [REST API](docs/site/api.md) · [Your metrics and dashboards](docs/site/your-metrics.md) · [Specification](docs/SPEC.md) · [Architecture decisions](docs/DECISIONS.md)
+- **What you run:** [Redis](docs/site/integrations/redis.md) · [PostgreSQL](docs/site/integrations/postgres.md) · [MySQL and MariaDB](docs/site/integrations/mysql.md) · [MongoDB](docs/site/integrations/mongodb.md) · [Nginx](docs/site/integrations/nginx.md) · [Traefik](docs/site/integrations/traefik.md) · [RabbitMQ](docs/site/integrations/rabbitmq.md) · [Kafka](docs/site/integrations/kafka.md) · [PHP-FPM](docs/site/integrations/php-fpm.md) · [Certificates and scheduled jobs](docs/site/certificates-and-jobs.md) · [Right-sizing](docs/site/right-sizing.md) · [Network devices (Pro)](docs/site/network.md) · [Uptime and status pages (Cloud)](docs/site/uptime.md)
+- **Connect and build:** [MCP server](docs/site/mcp.md) · [REST API](docs/site/api.md) · [Your metrics](docs/site/your-metrics.md) · [Specification](docs/SPEC.md) · [Architecture decisions](docs/DECISIONS.md)
 
 Ask in [Discussions](https://github.com/watchlog-light/watchlog/discussions). [Report a fault](https://github.com/watchlog-light/watchlog/issues/new?template=bug_report.yml) or [propose something](https://github.com/watchlog-light/watchlog/issues/new?template=feature_request.yml) as an issue. Report a security hole [in private](SECURITY.md).
 
@@ -205,7 +209,7 @@ flowchart LR
   agents -->|"every 15 s"| backend
   collector --> backend
   worker --> out["Slack, Telegram,<br/>email, webhooks"]
-  out ~~~ room[" "]
+  out ~~~ room["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
   style room fill:none,stroke:none
 ```
 
