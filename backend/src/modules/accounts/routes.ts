@@ -1325,7 +1325,10 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
         secure: request.secureCookie,
       });
       const back = s?.intent === 'link' ? '/settings/security' : '/signin';
-      const fail = (code: string) => reply.redirect(`${back}?error=${code}`, 302);
+      // Where the sign-in was going goes along to the pages in between (ADR-363).
+      const onward = s?.intent === 'signin' && s.next ? encodeURIComponent(s.next) : null;
+      const fail = (code: string) =>
+        reply.redirect(`${back}?error=${code}${onward ? `&redirect=${onward}` : ''}`, 302);
       const client = oauthClient(config.accounts, p);
       if (!client) return fail('oauth-disabled');
       if (!s || s.provider !== p || !stateMatches(s, request.query.state))
@@ -1448,7 +1451,7 @@ export const accountRoutes: FastifyPluginAsyncTypebox<AccountRouteOptions> = asy
       if (mfa) {
         await dropCurrent(request);
         await startMfaSession(systemDb, request, reply, userId);
-        return reply.redirect('/signin/2fa', 302);
+        return reply.redirect(`/signin/2fa${onward ? `?redirect=${onward}` : ''}`, 302);
       }
       await signIn(request, reply, userId);
       return reply.redirect(s.next ?? '/', 302);

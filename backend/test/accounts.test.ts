@@ -1065,8 +1065,15 @@ describe('GitHub and Google sign-in', () => {
     return { res, url: new URL(res.headers.location as string), state: cookieOf(res, 'wl_oauth')! };
   }
 
-  async function callback(provider: string, code: string, opts: { cookie?: string } = {}) {
-    const s = await start(provider, opts.cookie, opts.cookie ? { intent: 'link' } : {});
+  async function callback(
+    provider: string,
+    code: string,
+    opts: { cookie?: string; next?: string } = {},
+  ) {
+    const s = await start(provider, opts.cookie, {
+      ...(opts.cookie ? { intent: 'link' } : {}),
+      ...(opts.next ? { next: opts.next } : {}),
+    });
     return ctx.app.inject({
       method: 'GET',
       url: `/api/v1/auth/oauth/${provider}/callback`,
@@ -1204,6 +1211,11 @@ describe('GitHub and Google sign-in', () => {
     expect(again.headers.location).toBe('/signin/2fa');
     expect(cookieOf(again)).toBeUndefined();
     expect(cookieOf(again, 'wl_mfa')).toBeDefined();
+    // Where the sign-in was going goes along: to the code's page, and back to sign-in when the
+    // provider says no (ADR-363).
+    const next = '/welcome/pro?servers=4&term=monthly';
+    const asked = await callback('google', 'g-carol', { next });
+    expect(asked.headers.location).toBe(`/signin/2fa?redirect=${encodeURIComponent(next)}`);
   });
 
   it('the password reset form never reaches accounts made with GitHub', async () => {

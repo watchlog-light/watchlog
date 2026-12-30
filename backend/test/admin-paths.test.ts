@@ -123,6 +123,46 @@ describe('Paths (ADR-311)', () => {
       expect.arrayContaining([throwaway.userId, test.userId]),
     );
 
+    // The way to Pro (ADR-363): four counts, and where it stopped.
+    const pro = async (who: string, events: [string, number, Record<string, string>?][]) =>
+      account(`${who}-${run}@kettle.io`, [['signup_completed', 0], ...events]);
+    const [step, opened, paid, notNow] = [
+      await pro('step', [['pro_step_seen', 5]]),
+      await pro('opened', [
+        ['pro_step_seen', 5],
+        ['checkout_opened', 20, { from: 'welcome', interval: 'annual' }],
+      ]),
+      await pro('paid', [
+        ['pro_step_seen', 5],
+        ['checkout_opened', 20, { from: 'welcome', interval: 'monthly' }],
+        ['pro_started', 80, { source: 'billing' }],
+        ['pro_paid', 80],
+      ]),
+      await pro('notnow', [
+        ['pro_step_seen', 5],
+        ['pro_not_now', 9],
+      ]),
+    ];
+    const later = (await staff('GET', '/internal/admin/paths?days=30')).json();
+    const grew = (k: string) => later.counters[k] - body.counters[k];
+    expect([grew('proStep'), grew('proOpened'), grew('proPaid'), grew('proNotNow')]).toEqual([
+      4, 2, 1, 1,
+    ]);
+    const stopped = (u: { userId: string }) =>
+      later.rows.find((r: { userId: string }) => r.userId === u.userId).stoppedAt;
+    expect(stopped(step)).toBe('Chose Pro, stopped at "How many servers?"');
+    expect(stopped(opened)).toBe("Opened the payment page, didn't pay");
+    expect(stopped(paid)).not.toMatch(/pay|Pro/);
+    expect(stopped(notNow)).not.toMatch(/pay|Pro/);
+    const way = (await staff('GET', `/internal/admin/paths/${paid.userId}`)).json().timeline;
+    expect(way.map((e: { label: string }) => e.label)).toEqual(
+      expect.arrayContaining([
+        'Chose Pro: saw "How many servers?"',
+        'Opened the payment page',
+        'Paid: Pro is on',
+      ]),
+    );
+
     // One account's timeline.
     const one = await staff('GET', `/internal/admin/paths/${real.userId}`);
     expect(one.statusCode, one.body).toBe(200);

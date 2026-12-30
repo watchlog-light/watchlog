@@ -250,6 +250,8 @@ describe('the internal admin API', () => {
     expect(partner).toMatchObject({ actor_name: `WatchLog staff (${STAFF})`, actor_id: null });
     expect(partner!.details).toMatchObject({ plan: 'pro', planBefore: 'free' });
     expect(await events(A.orgId, 'pro_started')).toHaveLength(1);
+    // Given, not paid for (ADR-363).
+    expect(await events(A.orgId, 'pro_paid')).toHaveLength(0);
   });
 
   it('suspends an org: its ingest answers 402; unsuspending lets it send again', async () => {
@@ -692,6 +694,9 @@ describe('a plan change takes the new plan’s limits (0.9.6): an org set to Pro
     let r = await billing({ plan: 'pro', source: 'billing' });
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ plan: 'pro', source: 'billing', ...PRO, proFeatures: true });
+    // Billing writes Pro once the first payment has succeeded: counted as paid, once (ADR-363).
+    await billing({ plan: 'pro', source: 'billing' });
+    expect(await events(B.orgId, 'pro_paid')).toHaveLength(1);
     const seen = await plan();
     expect(seen).toMatchObject({ plan: 'pro', source: 'billing' });
     expect(seen.limits).toEqual({ ...PRO, applications: null, monitors: 50, monitorIntervalS: 60 });

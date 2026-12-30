@@ -180,6 +180,8 @@ export async function buildInternalApp(
       // The funnel (ADR-179): the first Pro, once per org (the beta's comes from the product).
       if (saved.plan === 'pro' && deps.funnel) {
         await deps.funnel.record({ name: 'pro_started', orgId: id, props: { source: b.source } });
+        // Billing writes Pro once the first payment has succeeded, never before (ADR-362).
+        if (b.source === 'billing') await deps.funnel.record({ name: 'pro_paid', orgId: id });
       }
       return entitlementView(saved);
     },

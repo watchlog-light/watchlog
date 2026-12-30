@@ -216,6 +216,40 @@ describe('Plan & billing, through the billing service', () => {
     expect(b.seen.at(-1)!.body).toEqual({ interval: 'monthly', nodes: 1, email, orgName });
   });
 
+  it('Checkout goes back to a page with a name, never to an address (ADR-363)', async () => {
+    const b = await fakeBilling(() => ({
+      status: 200,
+      json: { url: 'https://checkout.stripe.com/c/pay/cs_test_1' },
+    }));
+    const { c, call, orgId, orgName, email } = await cloud(b.url);
+    const body = { interval: 'monthly', nodes: 4 };
+    expect(
+      (await call('POST', '/plan/checkout', { ...body, returnTo: 'welcome' })).statusCode,
+    ).toBe(200);
+    expect(b.seen.at(-1)!.body).toEqual({ ...body, email, orgName, returnTo: 'welcome' });
+    await call('POST', '/plan/checkout', { ...body, returnTo: 'billing' });
+    expect(b.seen.at(-1)!.body).toEqual({ ...body, email, orgName });
+    const before = b.seen.length;
+    for (const returnTo of ['https://evil.example', '//evil.example', '/welcome', '', 7])
+      expect(
+        (await call('POST', '/plan/checkout', { ...body, returnTo })).statusCode,
+        String(returnTo),
+      ).toBe(400);
+    expect(b.seen).toHaveLength(before);
+    // The payment page counts each time it opens, with where from and the term.
+    const counted = await c.db
+      .selectFrom('funnel_events')
+      .select('props')
+      .where('org_id', '=', orgId)
+      .where('name', '=', 'checkout_opened')
+      .orderBy('ts')
+      .execute();
+    expect(counted.map((e) => e.props)).toEqual([
+      { from: 'welcome', interval: 'monthly' },
+      { from: 'billing', interval: 'monthly' },
+    ]);
+  });
+
   it('the first month is paid for what runs now: never fewer, more if the Owner says so', async () => {
     const b = await fakeBilling(() => ({
       status: 200,

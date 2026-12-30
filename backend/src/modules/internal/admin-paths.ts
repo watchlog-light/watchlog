@@ -83,6 +83,11 @@ const Counters = Type.Object({
   picked: Type.Integer(),
   firstResult: Type.Integer(),
   cameBack: Type.Integer(),
+  /** The way to Pro (ADR-363): the step seen, Stripe's page opened, paid, "Not now". */
+  proStep: Type.Integer(),
+  proOpened: Type.Integer(),
+  proPaid: Type.Integer(),
+  proNotNow: Type.Integer(),
 });
 
 const TimelineEntry = Type.Object({
@@ -280,6 +285,11 @@ export function pathOf(
       return 'Copied the command, nothing connected';
     }
     if (start === 'later') return 'Chose to set it up later';
+    if (has(events, 'pro_step_seen') && !has(events, 'pro_paid') && !has(events, 'pro_not_now')) {
+      return has(events, 'checkout_opened')
+        ? "Opened the payment page, didn't pay"
+        : 'Chose Pro, stopped at "How many servers?"';
+    }
     const seen = first(events, 'welcome_seen') ?? first(events, 'get_started_seen');
     if (seen) {
       // A stay is only told when it is known: the last time the person was there (the
@@ -372,6 +382,23 @@ export function timelineOf(
         break;
       case 'welcome_seen':
         add(e.ts, 'Saw onboarding', null, 'plain');
+        break;
+      case 'pro_step_seen':
+        add(e.ts, 'Chose Pro: saw "How many servers?"', null, 'plain');
+        break;
+      case 'checkout_opened':
+        add(
+          e.ts,
+          'Opened the payment page',
+          e.props.interval === 'annual' ? 'Yearly' : 'Monthly',
+          'strong',
+        );
+        break;
+      case 'pro_paid':
+        add(e.ts, 'Paid: Pro is on', null, 'strong');
+        break;
+      case 'pro_not_now':
+        add(e.ts, 'Said "Not now, start free"', null, 'plain');
         break;
       case 'get_started_seen':
         add(e.ts, 'Opened Get started', null, 'plain');
@@ -632,7 +659,17 @@ export function adminPathRoutes(
         eventsOf([...new Set(list.map((a) => a.orgId))]),
         emailsOf(list.map((a) => a.userId)),
       ]);
-      const counters = { signedUp: 0, verified: 0, picked: 0, firstResult: 0, cameBack: 0 };
+      const counters = {
+        signedUp: 0,
+        verified: 0,
+        picked: 0,
+        firstResult: 0,
+        cameBack: 0,
+        proStep: 0,
+        proOpened: 0,
+        proPaid: 0,
+        proNotNow: 0,
+      };
       let hidden = 0;
       const rows: PathRow[] = [];
       for (const a of list) {
@@ -646,6 +683,10 @@ export function adminPathRoutes(
         if (p.picked) counters.picked++;
         if (p.firstResult) counters.firstResult++;
         if (p.cameBack) counters.cameBack++;
+        if (has(ev, 'pro_step_seen')) counters.proStep++;
+        if (has(ev, 'checkout_opened')) counters.proOpened++;
+        if (has(ev, 'pro_paid')) counters.proPaid++;
+        if (has(ev, 'pro_not_now')) counters.proNotNow++;
         rows.push({
           userId: a.userId,
           orgId: a.orgId,

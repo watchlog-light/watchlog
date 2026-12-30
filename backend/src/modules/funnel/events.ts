@@ -23,6 +23,11 @@ export const SERVER_FUNNEL_EVENTS = {
   application_connected: 'org',
   mcp_first_call: 'org',
   pro_started: 'org',
+  // Going to Pro (ADR-363): the page's own two are among the client events.
+  /** Stripe's payment page opened (props: from billing or welcome, interval). */
+  checkout_opened: 'many',
+  /** The first payment succeeded: Pro came from billing. */
+  pro_paid: 'org',
   first_week_channel: 'user',
   first_week_teammate: 'user',
   first_week_application: 'user',
@@ -64,6 +69,10 @@ export const CLIENT_FUNNEL_EVENTS = {
   /** The install page's amber box after 2 minutes without a connection (props: kind). */
   not_connected_shown: 'many',
   get_started_seen: 'user',
+  /** "How many servers do you have?", the step after "Start with Pro" (ADR-363). */
+  pro_step_seen: 'user',
+  /** Its "Not now, start free". */
+  pro_not_now: 'user',
   /** A signed-in page opened from a link in our email (props: which, the link's marker). */
   email_link_followed: 'many',
 } as const satisfies Record<string, FunnelOnce>;

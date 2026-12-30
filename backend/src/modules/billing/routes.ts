@@ -182,6 +182,15 @@ export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = asy
              * them); annual, the committed count. Without it, the nodes running now.
              */
             nodes: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000 })),
+            /**
+             * The page Stripe goes back to: Plan & billing, or the welcome step a new account came
+             * from (ADR-363). A name, never an address.
+             */
+            returnTo: Type.Optional(
+              Type.Union([Type.Literal('billing'), Type.Literal('welcome')], {
+                default: 'billing',
+              }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -190,14 +199,23 @@ export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = asy
     },
     async (request, reply) =>
       through(reply, async (b) => {
-        const { interval, nodes: wanted } = request.body;
-        const running = Math.max(1, await billableNow(db, request.user!.org.id));
-        return b.checkout(request.user!.org.id, {
+        const { interval, nodes: wanted, returnTo = 'billing' } = request.body;
+        const orgId = request.user!.org.id;
+        const running = Math.max(1, await billableNow(db, orgId));
+        const page = await b.checkout(orgId, {
           interval,
           nodes: interval === 'annual' ? (wanted ?? running) : Math.max(running, wanted ?? 0),
           email: request.user!.email,
           orgName: request.user!.org.name,
+          ...(returnTo === 'billing' ? {} : { returnTo }),
         });
+        await recordFunnelEvent(request.server, {
+          name: 'checkout_opened',
+          orgId,
+          userId: request.user!.id,
+          props: { from: returnTo, interval },
+        });
+        return page;
       }),
   );
 

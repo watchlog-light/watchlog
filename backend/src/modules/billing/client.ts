@@ -44,12 +44,22 @@ export class BillingRefused extends Error {
 /** Not configured, unreachable, or an answer the product doesn't know. */
 export class BillingUnavailable extends Error {}
 
+/** The page Checkout goes back to: the billing service has the addresses, the caller a name. */
+export const CHECKOUT_RETURN = ['billing', 'welcome'] as const;
+export type CheckoutReturn = (typeof CHECKOUT_RETURN)[number];
+
 export interface BillingClient {
   state(orgId: string): Promise<BillingState>;
   startBeta(orgId: string): Promise<BillingState>;
   checkout(
     orgId: string,
-    body: { interval: 'monthly' | 'annual'; nodes: number; email: string; orgName: string },
+    body: {
+      interval: 'monthly' | 'annual';
+      nodes: number;
+      email: string;
+      orgName: string;
+      returnTo?: CheckoutReturn;
+    },
   ): Promise<{ url: string }>;
   portal(orgId: string): Promise<{ url: string }>;
 }
