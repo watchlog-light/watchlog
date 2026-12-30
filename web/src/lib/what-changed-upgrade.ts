@@ -3,6 +3,7 @@
 // Which button it offers, the price as the plans config gives it, the org's own last alerts,
 // and the live demo's example (static: the demo's own scenario, never another org's data).
 import type { Alert, WhatChanged, WhatChangedRow } from '@watchlog/api-types';
+import type { PlanInfo } from '@/api/cloud';
 
 /**
  * The page's button:
@@ -32,6 +33,28 @@ export function money(amount: number, currency: string, locale = 'en'): string {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(amount);
+}
+
+/** The word for what the org runs: "node" when all of it is Kubernetes, else "server". */
+export type PaidUnit = 'node' | 'server';
+export function paidUnit(plan: PlanInfo | null | undefined): PaidUnit {
+  const u = plan?.usage;
+  return u && u.kubernetesNodes > 0 && u.dockerHosts === 0 ? 'node' : 'server';
+}
+
+/** The least Pro's first month is paid for: what runs now, and at least one (ADR-362). */
+export function runningNow(plan: PlanInfo | null | undefined): number {
+  return Math.max(1, plan?.usage.billable ?? plan?.usage.nodes ?? 1);
+}
+
+/** "4 servers. You pay $20 today.": the number, the word and the amount Checkout then shows. */
+export function firstMonth(plan: PlanInfo | null | undefined) {
+  if (!plan?.price) return null;
+  const n = runningNow(plan);
+  return {
+    unit: paidUnit(plan),
+    values: { n, amount: money(n * plan.price.perNodeMonth, plan.price.currency) },
+  };
 }
 
 /** How many of the org's own alerts the page lists. */

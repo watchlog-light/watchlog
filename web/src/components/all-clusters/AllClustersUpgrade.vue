@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import { cloudApi, leaveFor, problemCode, type BillingState } from '@/api/cloud';
-import { money, upgradeAction } from '@/lib/what-changed-upgrade';
+import { firstMonth, money, upgradeAction } from '@/lib/what-changed-upgrade';
 import { useAuthStore } from '@/stores/auth';
 import { usePlanStore } from '@/stores/plan';
 
@@ -26,6 +26,8 @@ const price = computed(() => {
   const p = plan.info?.price;
   return free.value && p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
 });
+/** What Checkout then asks for: "4 servers. You pay $20 today." */
+const first = computed(() => (action.value === 'checkout' ? firstMonth(plan.info) : null));
 const demoUrl = computed(
   () => `${(auth.cloud?.sampleUrl ?? 'https://demo.watchlog.io').replace(/\/$/, '')}/all`,
 );
@@ -131,7 +133,9 @@ onMounted(() => {
         >{{ $t('allClusters.upgrade.upgrade') }}</RouterLink
       >
       <span v-if="price" class="text-13 text-text-muted" data-testid="ac-up-price">{{
-        $t('allClusters.upgrade.price', price)
+        first
+          ? `${$t('allClusters.upgrade.price', price)}. ${$t(`cloud.plan.billing.today.${first.unit}`, first.values)}`
+          : $t('allClusters.upgrade.price', price)
       }}</span>
     </div>
     <p v-if="action === 'ask-owner' && owners.length" class="text-13 text-text-muted">

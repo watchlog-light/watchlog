@@ -5263,7 +5263,17 @@
         "onBetaUntilNote": "To keep Pro after that, upgrade before {date}. Card details go to Stripe; WatchLog never sees or stores them.",
         "upgrade": "Upgrade to Pro",
         "upgradeNote": "Opens Stripe Checkout. Card details go to Stripe; WatchLog never sees or stores them.",
+        "today": {
+          "node": "{n} [[node/nodes]]. You pay {amount} today.",
+          "server": "{n} [[server/servers]]. You pay {amount} today."
+        },
+        "inAdvance": "Each month is paid in advance. The next invoice settles what this one counted: {perNode} for each one more than you paid for, {perNode} back for each one fewer. Adding more costs nothing until then.",
         "subscribed": "You're on Pro, billed {interval}.",
+        "paidFor": {
+          "node": "Paid for {n} [[node/nodes]] until {date}.",
+          "server": "Paid for {n} [[server/servers]] until {date}."
+        },
+        "lastBill": "Pro stays until then. If the month counted more than you paid for, a last invoice bills them at {perNode} each.",
         "intervalWord": {
           "monthly": "monthly",
           "annual": "yearly"
@@ -5284,6 +5294,7 @@
         "countedTitle": "How nodes are counted",
         "countedBody": "Every hour we record how many Kubernetes nodes, servers and network devices sent data. {devices} network devices count as one server, rounded up (Wi-Fi access points managed by a controller are free). Your bill uses the 95th percentile of those counts, so a few hours of autoscaling don’t cost you a month.",
         "countedExample": "Example: 10 nodes most of the month and 40 for one busy day is billed as 10.",
+        "countedPaid": "The first month is paid for what runs today, each later one for the count of the month before. What that leaves in your favor stays as credit for the next invoice.",
         "countedLimit": "The plan's node limit counts the nodes and hosts that sent data in the last 24 hours. A new one over the limit is refused; the ones already sending never are.",
         "invoicesTitle": "Invoices and payment method",
         "invoicesBody": "Managed in Stripe’s customer portal: cards, invoices, VAT number and cancelling.",
@@ -5981,8 +5992,8 @@
         "newTab": "(opens in a new tab)"
       },
       "fine": {
-        "kubernetes": "{perNode} per node a month, billed on the 95th percentile of your nodes.",
-        "docker": "{perNode} per server a month, billed on the 95th percentile of your servers.",
+        "kubernetes": "{perNode} per node a month, paid in advance on the 95th percentile of your nodes.",
+        "docker": "{perNode} per server a month, paid in advance on the 95th percentile of your servers.",
         "stripe": "Paid through Stripe; cancel any time.",
         "community": "Your self-hosted install keeps everything it has today, with no limits."
       },
@@ -7631,7 +7642,7 @@
       "point3": "What changed across all of them, ranked",
       "point4": "Silent servers, old agents and broken alert channels in one place",
       "upgrade": "Upgrade to Pro",
-      "price": "{perNode} a month for each node or server",
+      "price": "{perNode} a month for each node or server, paid in advance",
       "askOwner": "Ask an Owner to upgrade",
       "owners": "Owners: {names}",
       "tryCloud": "Try WatchLog Cloud",

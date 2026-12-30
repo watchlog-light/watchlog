@@ -234,7 +234,7 @@ describe('Plan & billing while billing is off (the beta)', () => {
 });
 
 describe('Plan & billing once billing is live', () => {
-  it('Upgrade opens Checkout with the interval and the committed count', async () => {
+  it('Upgrade says what is paid today and opens Checkout for the same number', async () => {
     const { wrapper, fetch } = await mountTab({
       'GET /api/v1/plan': { status: 200, body: FREE },
       'GET /api/v1/plan/billing': { status: 200, body: LIVE },
@@ -251,20 +251,103 @@ describe('Plan & billing once billing is live', () => {
     const upgrade = wrapper.get('[data-testid="upgrade"]');
     expect(upgrade.text()).toBe('Upgrade to Pro');
     expect(wrapper.get('[data-testid="pro-action"]').text()).toContain('Opens Stripe Checkout');
+    // Three nodes run: three are paid for today, never less, and more if the Owner wants.
+    const today = () => wrapper.get('[data-testid="today"]').text();
+    const slider = wrapper.get('#estimate-nodes');
+    expect(today()).toBe('3 nodes. You pay $15 today.');
+    expect(slider.attributes('min')).toBe('3');
+    expect(wrapper.get('[data-testid="pro-action"]').text()).toContain(
+      'Each month is paid in advance.',
+    );
+    await slider.setValue('4');
+    expect(today()).toBe('4 nodes. You pay $20 today.');
     await upgrade.trigger('click');
     await flushPromises();
     expect(leaveFor).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_1');
 
+    // By the year the full amount is paid today, for any number.
     await wrapper.get('[data-testid="interval-annual"]').trigger('click');
+    expect(slider.attributes('min')).toBe('1');
+    await slider.setValue('2');
+    expect(today()).toBe('2 nodes. You pay $100 today.');
+    // Back to the month: never below what runs.
+    await wrapper.get('[data-testid="interval-monthly"]').trigger('click');
+    expect(today()).toBe('3 nodes. You pay $15 today.');
+    await wrapper.get('[data-testid="interval-annual"]').trigger('click');
+    await slider.setValue('10');
+    expect(today()).toBe('10 nodes. You pay $500 today.');
     expect(wrapper.get('[data-testid="pro-action"]').text()).toContain(
-      'Annual commits to 12 nodes',
+      'Annual commits to 10 nodes',
     );
     await wrapper.get('[data-testid="upgrade"]').trigger('click');
     await flushPromises();
     expect(fetch.calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
-      { interval: 'monthly' },
-      { interval: 'annual', nodes: 12 },
+      { interval: 'monthly', nodes: 4 },
+      { interval: 'annual', nodes: 10 },
     ]);
+  });
+
+  it('today counts what the bill counts: devices three to one, one at least, a big fleet whole', async () => {
+    for (const [usage, text, max] of [
+      // Three servers and three switches: four, as the bill will count them.
+      [{ kubernetesNodes: 0, dockerHosts: 3, billable: 4 }, '4 servers. You pay $20 today.', '100'],
+      [{ kubernetesNodes: 0, dockerHosts: 0, billable: 0 }, '1 server. You pay $5 today.', '100'],
+      [{ kubernetesNodes: 2, dockerHosts: 1, billable: 3 }, '3 servers. You pay $15 today.', '100'],
+      [
+        { kubernetesNodes: 0, dockerHosts: 140, billable: 140 },
+        '140 servers. You pay $700 today.',
+        '280',
+      ],
+    ] as const) {
+      const { wrapper } = await mountTab({
+        'GET /api/v1/plan': { status: 200, body: { ...FREE, usage: { ...FREE.usage, ...usage } } },
+        'GET /api/v1/plan/billing': { status: 200, body: LIVE },
+      });
+      expect(wrapper.get('[data-testid="today"]').text()).toBe(text);
+      expect(wrapper.get('#estimate-nodes').attributes('max')).toBe(max);
+      wrapper.unmount();
+    }
+  });
+
+  it('no "today" while nothing can be paid (the beta)', async () => {
+    const beta = await mountTab({
+      'GET /api/v1/plan': { status: 200, body: FREE },
+      'GET /api/v1/plan/billing': { status: 200, body: OFF },
+    });
+    expect(beta.wrapper.find('[data-testid="today"]').exists()).toBe(false);
+    beta.wrapper.unmount();
+  });
+
+  it('subscribed by the month: what is paid, until when, and how the next invoice settles', async () => {
+    const monthly = {
+      interval: 'monthly',
+      status: 'active',
+      committedNodes: null,
+      paidNodes: 4,
+      currentPeriodEnd: '2027-01-30T00:00:00Z',
+      cancelAtPeriodEnd: false,
+    };
+    const open = (over: object) =>
+      mountTab({
+        'GET /api/v1/plan': { status: 200, body: { ...PRO_BETA, source: 'billing' } },
+        'GET /api/v1/plan/billing': {
+          status: 200,
+          body: { ...LIVE, customer: true, subscription: { ...monthly, ...over } },
+        },
+      });
+    const { wrapper } = await open({});
+    expect(wrapper.get('[data-testid="paid-for"]').text()).toBe(
+      'Paid for 4 nodes until January 30, 2027. Each month is paid in advance. The next invoice settles what this one counted: $5 for each one more than you paid for, $5 back for each one fewer. Adding more costs nothing until then.',
+    );
+    wrapper.unmount();
+    const ending = await open({ cancelAtPeriodEnd: true });
+    expect(ending.wrapper.get('[data-testid="paid-for"]').text()).toBe(
+      'Paid for 4 nodes until January 30, 2027. Pro stays until then. If the month counted more than you paid for, a last invoice bills them at $5 each.',
+    );
+    ending.wrapper.unmount();
+    // A billing service from before 1.37.0 doesn't say what is paid: nothing is claimed.
+    const older = await open({ paidNodes: undefined });
+    expect(older.wrapper.find('[data-testid="paid-for"]').exists()).toBe(false);
   });
 
   it('subscribed: the plan and Manage billing (the portal); a failed payment warns', async () => {

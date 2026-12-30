@@ -14,6 +14,7 @@ import { readyIfStartedAt, readyParts } from '@/lib/what-changed-learning';
 import {
   alertWhen,
   demoExample,
+  firstMonth,
   lastAlerts,
   money,
   upgradeAction,
@@ -63,6 +64,8 @@ const price = computed(() => {
   const p = plan.info?.price;
   return free.value && p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
 });
+/** What Checkout then asks for: "4 nodes. You pay $20 today." */
+const first = computed(() => (action.value === 'checkout' ? firstMonth(plan.info) : null));
 const live = computed(() => !!(billing.value?.available && billing.value.live));
 
 // "Upgrade today and it's ready on <date>": when the worker would be ready if it started
@@ -263,6 +266,9 @@ onMounted(() => {
           <template v-if="free">
             <template v-if="price">{{
               $t(`whatChanged.upgrade.fine.${platform}`, price)
+            }}</template>
+            <template v-if="first">{{
+              ' ' + $t(`cloud.plan.billing.today.${first.unit}`, first.values)
             }}</template>
             <template v-if="live">{{ ' ' + $t('whatChanged.upgrade.fine.stripe') }}</template>
           </template>

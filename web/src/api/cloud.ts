@@ -59,6 +59,8 @@ export interface PlanInfo {
     users: number;
     /** Applications monitored now. */
     applications?: number;
+    /** What Pro would be billed for now, network devices three to one (from 1.37.0). */
+    billable?: number;
   };
   /** This calendar month so far: the bill's 95th percentile and the peak hour. */
   period: { from: string; to: string; p95: number; peak: number };
@@ -208,6 +210,8 @@ export interface BillingState {
     interval: BillingInterval;
     status: string;
     committedNodes: number | null;
+    /** Monthly: the nodes the current month is paid for, in advance (ADR-362). */
+    paidNodes?: number | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;

@@ -199,8 +199,8 @@ describe('Cloud Free, an Owner', () => {
       expect(w.get('[data-testid="wc-up-badge"]').text()).toBe('Pro · $5 per node a month');
       expect(w.get('[data-testid="wc-up-fine"]').text()).toBe(
         p === 'docker'
-          ? '$5 per server a month, billed on the 95th percentile of your servers.'
-          : '$5 per node a month, billed on the 95th percentile of your nodes.',
+          ? '$5 per server a month, paid in advance on the 95th percentile of your servers.'
+          : '$5 per node a month, paid in advance on the 95th percentile of your nodes.',
       );
       expect(up.text()).not.toMatch(/beta|Stripe/i);
       expect(up.text()).toContain('What changed learns your normal week.');
@@ -230,6 +230,10 @@ describe('Cloud Free, an Owner', () => {
       const { w } = await open(c, 'free', 'owner');
       // A space before Stripe's sentence (Vue drops a template's leading whitespace).
       expect(w.get('[data-testid="wc-up-fine"]').text()).toMatch(/\. Paid through Stripe/);
+      // What Checkout then shows as due today.
+      expect(w.get('[data-testid="wc-up-fine"]').text()).toMatch(
+        / \d+ (nodes?|servers?)\. You pay \$\d+ today\. /,
+      );
       expect(w.get('[data-testid="wc-up-fine"]').text()).toContain(
         'Paid through Stripe; cancel any time.',
       );
@@ -290,7 +294,9 @@ describe('Cloud Free, an Owner', () => {
     });
     const { w } = await open(K8S, 'free', 'owner');
     expect(w.get('[data-testid="wc-up-badge"]').text()).toBe('Pro · $2 per node a month');
-    expect(w.get('[data-testid="wc-up-fine"]').text()).toContain('$2 per node a month, billed on');
+    expect(w.get('[data-testid="wc-up-fine"]').text()).toContain(
+      '$2 per node a month, paid in advance on',
+    );
   });
 
   it('billing service out of reach: still Plan & billing', async () => {
