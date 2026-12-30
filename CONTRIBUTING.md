@@ -40,7 +40,7 @@ The dashboard opens at http://localhost:4088. On a fresh database the backend pr
 
 Build the agent with `make agent`.
 
-The [README](README.md#development) has more: the local ports and a Kubernetes test cluster with kind.
+The [README](README.md#for-developers) has more, in its folded part "For developers": the local ports and a Kubernetes test cluster with kind.
 
 ## Working on the agent
 
