@@ -180,7 +180,7 @@ Ask in [Discussions](https://github.com/watchlog-light/watchlog/discussions). [R
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/watchlog-light/watchlog/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22). You sign the [CLA](CLA.md) once. The [code of conduct](CODE_OF_CONDUCT.md) holds for everybody.
 
-<a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" width="150" alt="As seen on Open Source Alternatives"></a>
+<a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" width="240" alt="As seen on Open Source Alternatives"></a>
 
 ## For developers
 
@@ -209,8 +209,9 @@ flowchart LR
   agents -->|"every 15 s"| backend
   collector --> backend
   worker --> out["Slack, Telegram,<br/>email, webhooks"]
-  out ~~~ room["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
-  style room fill:none,stroke:none
+  out ~~~ a[" "] ~~~ b[" "] ~~~ c[" "]
+  classDef room fill:none,stroke:none
+  class a,b,c room
 ```
 
 ### Repository layout
