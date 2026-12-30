@@ -47,14 +47,29 @@ export function runningNow(plan: PlanInfo | null | undefined): number {
   return Math.max(1, plan?.usage.billable ?? plan?.usage.nodes ?? 1);
 }
 
-/** "4 servers. You pay $20 today.": the number, the word and the amount Checkout then shows. */
-export function firstMonth(plan: PlanInfo | null | undefined) {
+/**
+ * "4 servers. You pay $20 today.": the sentence and its values, the amount Checkout then shows
+ * as due today, which is less with credit from earlier months.
+ */
+export function dueToday(
+  plan: PlanInfo,
+  n: number,
+  total: number,
+  credit = 0,
+): { key: string; values: Record<string, unknown> } {
+  const usd = (x: number) => money(x, plan.price?.currency ?? 'USD');
+  const used = Math.min(credit, total);
+  return {
+    key: `cloud.plan.billing.${used ? 'todayCredit' : 'today'}.${paidUnit(plan)}`,
+    values: { n, amount: usd(total - used), total: usd(total), credit: usd(used) },
+  };
+}
+
+/** The same for the first month of what runs now, where the button opens Checkout directly. */
+export function firstMonth(plan: PlanInfo | null | undefined, credit = 0) {
   if (!plan?.price) return null;
   const n = runningNow(plan);
-  return {
-    unit: paidUnit(plan),
-    values: { n, amount: money(n * plan.price.perNodeMonth, plan.price.currency) },
-  };
+  return dueToday(plan, n, n * plan.price.perNodeMonth, credit);
 }
 
 /** How many of the org's own alerts the page lists. */

@@ -5253,8 +5253,16 @@
         "proComing": "SLO reports: coming to Pro",
         "proSupport": "Email support within 2 business days",
         "estimateFor": "Estimate for",
+        "payFor": "Pay for",
+        "count": {
+          "node": "{n} [[node/nodes]]",
+          "server": "{n} [[server/servers]]"
+        },
         "perMonth": "{amount} / month",
-        "perNode": "{perNode} per node",
+        "perNode": {
+          "node": "{perNode} per node",
+          "server": "{perNode} per server"
+        },
         "startBeta": "Start Pro, free during beta",
         "startBetaNote": "No card needed. After the beta, upgrading opens Stripe Checkout: card details go to Stripe, and WatchLog never sees or stores them.",
         "onBeta": "You're on Pro, free during the beta.",
@@ -5267,6 +5275,10 @@
           "node": "{n} [[node/nodes]]. You pay {amount} today.",
           "server": "{n} [[server/servers]]. You pay {amount} today."
         },
+        "todayCredit": {
+          "node": "{n} [[node/nodes]]. You pay {amount} today: {total} less your credit of {credit}.",
+          "server": "{n} [[server/servers]]. You pay {amount} today: {total} less your credit of {credit}."
+        },
         "inAdvance": "Each month is paid in advance. The next invoice settles what this one counted: {perNode} for each one more than you paid for, {perNode} back for each one fewer. Adding more costs nothing until then.",
         "subscribed": "You're on Pro, billed {interval}.",
         "paidFor": {
@@ -5278,7 +5290,10 @@
           "monthly": "monthly",
           "annual": "yearly"
         },
-        "committed": "Committed: {n} [[node/nodes]] a year; nodes above it are billed monthly at {perNode}.",
+        "committed": {
+          "node": "Committed: {n} [[node/nodes]] a year; nodes above it are billed monthly at {perNode}.",
+          "server": "Committed: {n} [[server/servers]] a year; servers above it are billed monthly at {perNode}."
+        },
         "cancelling": "Ends on {date}: cancelled in the portal.",
         "ownerOnly": "Only an Owner can change the plan.",
         "unavailableNow": "Billing can't be reached right now. Try again in a minute.",
@@ -5289,11 +5304,17 @@
         "annual": "Annual · 2 months free",
         "interval": "Billing period",
         "perYear": "{amount} / year",
-        "annualSaves": "{perNode} per node a year · saves {saves} a year",
-        "annualCommit": "Annual commits to {n} [[node/nodes]]; nodes above it are billed monthly at {perNode}.",
+        "annualSaves": {
+          "node": "{perNode} per node a year · saves {saves} a year",
+          "server": "{perNode} per server a year · saves {saves} a year"
+        },
+        "annualCommit": {
+          "node": "Annual commits to {n} [[node/nodes]]; nodes above it are billed monthly at {perNode}.",
+          "server": "Annual commits to {n} [[server/servers]]; servers above it are billed monthly at {perNode}."
+        },
         "countedTitle": "How nodes are counted",
         "countedBody": "Every hour we record how many Kubernetes nodes, servers and network devices sent data. {devices} network devices count as one server, rounded up (Wi-Fi access points managed by a controller are free). Your bill uses the 95th percentile of those counts, so a few hours of autoscaling don’t cost you a month.",
-        "countedExample": "Example: 10 nodes most of the month and 40 for one busy day is billed as 10.",
+        "countedExample": "Example: 10 nodes most of the month and 40 for one busy day count as 10.",
         "countedPaid": "The first month is paid for what runs today, each later one for the count of the month before. What that leaves in your favor stays as credit for the next invoice.",
         "countedLimit": "The plan's node limit counts the nodes and hosts that sent data in the last 24 hours. A new one over the limit is refused; the ones already sending never are.",
         "invoicesTitle": "Invoices and payment method",

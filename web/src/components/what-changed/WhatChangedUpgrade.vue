@@ -65,7 +65,9 @@ const price = computed(() => {
   return free.value && p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
 });
 /** What Checkout then asks for: "4 nodes. You pay $20 today." */
-const first = computed(() => (action.value === 'checkout' ? firstMonth(plan.info) : null));
+const first = computed(() =>
+  action.value === 'checkout' ? firstMonth(plan.info, billing.value?.credit) : null,
+);
 const live = computed(() => !!(billing.value?.available && billing.value.live));
 
 // "Upgrade today and it's ready on <date>": when the worker would be ready if it started
@@ -267,9 +269,7 @@ onMounted(() => {
             <template v-if="price">{{
               $t(`whatChanged.upgrade.fine.${platform}`, price)
             }}</template>
-            <template v-if="first">{{
-              ' ' + $t(`cloud.plan.billing.today.${first.unit}`, first.values)
-            }}</template>
+            <template v-if="first">{{ ' ' + $t(first.key, first.values) }}</template>
             <template v-if="live">{{ ' ' + $t('whatChanged.upgrade.fine.stripe') }}</template>
           </template>
           <template v-else>{{ $t('whatChanged.upgrade.fine.community') }}</template>

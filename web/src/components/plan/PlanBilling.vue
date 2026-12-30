@@ -11,7 +11,7 @@ import {
   type BillingState,
 } from '@/api/cloud';
 import BaseButton from '@/components/ui/BaseButton.vue';
-import { money, paidUnit, runningNow } from '@/lib/what-changed-upgrade';
+import { dueToday, money, paidUnit, runningNow } from '@/lib/what-changed-upgrade';
 import { ownMetricsApi } from '@/api/own-metrics';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
@@ -177,23 +177,23 @@ const price = computed(() => {
         amount: usd(estimateNodes.value * pr.value.perNodeMonth),
       });
 });
-/** "You pay $20 today": the amount Checkout shows as due today. */
-const today = computed(() =>
-  usd(
-    interval.value === 'annual'
-      ? committed.value * (pr.value?.annualPerNode ?? 0)
-      : estimateNodes.value * (pr.value?.perNodeMonth ?? 0),
-  ),
-);
+/** "4 servers. You pay $20 today.": the amount Checkout shows as due today. */
+const today = computed(() => {
+  const x = pr.value;
+  if (!p.value || !x) return null;
+  const n = interval.value === 'annual' ? committed.value : estimateNodes.value;
+  const each = interval.value === 'annual' ? x.annualPerNode : x.perNodeMonth;
+  return dueToday(p.value, n, n * each, billing.value?.credit);
+});
 const priceNote = computed(() => {
   const x = pr.value;
   if (!x) return '';
   return interval.value === 'annual'
-    ? t('cloud.plan.billing.annualSaves', {
+    ? t(`cloud.plan.billing.annualSaves.${unit.value}`, {
         perNode: usd(x.annualPerNode),
         saves: usd(committed.value * (12 * x.perNodeMonth - x.annualPerNode)),
       })
-    : t('cloud.plan.billing.perNode', { perNode: usd(x.perNodeMonth) });
+    : t(`cloud.plan.billing.perNode.${unit.value}`, { perNode: usd(x.perNodeMonth) });
 });
 
 const PAYING = ['active', 'trialing', 'past_due', 'unpaid'];
@@ -349,9 +349,15 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
         </ul>
         <div class="flex flex-col gap-2 border-t border-border pt-4">
           <label for="estimate-nodes" class="flex justify-between text-14 text-text">
-            <span>{{ $t('cloud.plan.billing.estimateFor') }}</span>
+            <span>{{
+              $t(
+                action === 'upgrade'
+                  ? 'cloud.plan.billing.payFor'
+                  : 'cloud.plan.billing.estimateFor',
+              )
+            }}</span>
             <b class="font-mono">{{
-              $t('cloud.plan.nodes', { n: estimateNodes }, estimateNodes)
+              $t(`cloud.plan.billing.count.${unit}`, { n: estimateNodes })
             }}</b>
           </label>
           <input
@@ -400,16 +406,11 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
               {{ $t('cloud.plan.billing.onBetaUntil', { date: fmtDate(p.betaUntil) }) }}
             </p>
             <p
-              v-if="action === 'upgrade' && pr"
+              v-if="action === 'upgrade' && today"
               class="text-16 font-semibold text-text"
               data-testid="today"
             >
-              {{
-                $t(`cloud.plan.billing.today.${unit}`, {
-                  n: interval === 'annual' ? committed : estimateNodes,
-                  amount: today,
-                })
-              }}
+              {{ $t(today.key, today.values) }}
             </p>
             <BaseButton
               block
@@ -432,7 +433,7 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
                 action === 'beta'
                   ? $t('cloud.plan.billing.startBetaNote')
                   : interval === 'annual'
-                    ? `${$t('cloud.plan.billing.annualCommit', { n: committed, perNode: usd(pr?.perNodeMonth ?? 0) })} ${$t('cloud.plan.billing.upgradeNote')}`
+                    ? `${$t(`cloud.plan.billing.annualCommit.${unit}`, { n: committed, perNode: usd(pr?.perNodeMonth ?? 0) })} ${$t('cloud.plan.billing.upgradeNote')}`
                     : `${$t('cloud.plan.billing.inAdvance', { perNode: usd(pr?.perNodeMonth ?? 0) })} ${$t('cloud.plan.billing.upgradeNote')}`
               }}
             </p>
@@ -480,7 +481,7 @@ async function run(kind: 'beta' | 'checkout' | 'portal') {
             </p>
             <p v-if="subscribed.committedNodes" class="text-13 text-text-muted">
               {{
-                $t('cloud.plan.billing.committed', {
+                $t(`cloud.plan.billing.committed.${unit}`, {
                   n: subscribed.committedNodes,
                   perNode: usd(pr?.perNodeMonth ?? 0),
                 })

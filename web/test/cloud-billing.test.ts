@@ -304,7 +304,30 @@ describe('Plan & billing once billing is live', () => {
         'GET /api/v1/plan/billing': { status: 200, body: LIVE },
       });
       expect(wrapper.get('[data-testid="today"]').text()).toBe(text);
+      // One word on the whole card: "4 servers" on the slider, "$5 per server" beside the sum.
+      expect(wrapper.get('label[for="estimate-nodes"]').text()).toBe(
+        `Pay for${text.slice(0, text.indexOf('.'))}`,
+      );
+      expect(wrapper.get('[data-testid="estimate"]').text()).toContain('$5 per server');
       expect(wrapper.get('#estimate-nodes').attributes('max')).toBe(max);
+      wrapper.unmount();
+    }
+  });
+
+  it('credit from earlier months comes off: the panel says what Checkout will charge', async () => {
+    const plan = {
+      ...FREE,
+      usage: { ...FREE.usage, kubernetesNodes: 0, dockerHosts: 4, billable: 4 },
+    };
+    for (const [credit, text] of [
+      [10, '4 servers. You pay $10 today: $20 less your credit of $10.'],
+      [35, '4 servers. You pay $0 today: $20 less your credit of $20.'],
+    ] as const) {
+      const { wrapper } = await mountTab({
+        'GET /api/v1/plan': { status: 200, body: plan },
+        'GET /api/v1/plan/billing': { status: 200, body: { ...LIVE, customer: true, credit } },
+      });
+      expect(wrapper.get('[data-testid="today"]').text()).toBe(text);
       wrapper.unmount();
     }
   });

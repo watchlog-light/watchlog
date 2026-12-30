@@ -27,7 +27,9 @@ const price = computed(() => {
   return free.value && p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
 });
 /** What Checkout then asks for: "4 servers. You pay $20 today." */
-const first = computed(() => (action.value === 'checkout' ? firstMonth(plan.info) : null));
+const first = computed(() =>
+  action.value === 'checkout' ? firstMonth(plan.info, billing.value?.credit) : null,
+);
 const demoUrl = computed(
   () => `${(auth.cloud?.sampleUrl ?? 'https://demo.watchlog.io').replace(/\/$/, '')}/all`,
 );
@@ -134,7 +136,7 @@ onMounted(() => {
       >
       <span v-if="price" class="text-13 text-text-muted" data-testid="ac-up-price">{{
         first
-          ? `${$t('allClusters.upgrade.price', price)}. ${$t(`cloud.plan.billing.today.${first.unit}`, first.values)}`
+          ? `${$t('allClusters.upgrade.price', price)}. ${$t(first.key, first.values)}`
           : $t('allClusters.upgrade.price', price)
       }}</span>
     </div>

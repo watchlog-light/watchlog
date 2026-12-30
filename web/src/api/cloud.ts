@@ -215,6 +215,8 @@ export interface BillingState {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;
+  /** Dollars of credit from earlier months, taken off a new subscription's first payment. */
+  credit?: number;
   beta: { startedAt: string; betaUntil: string | null } | null;
   dunning: { since: string; downgradeAt: string; downgraded: boolean } | null;
 }
