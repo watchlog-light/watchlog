@@ -18,7 +18,7 @@ One agent shows you what runs, what broke and why, and what is open to attackers
 [![Latest release](https://img.shields.io/github/v/release/watchlog-light/watchlog?label=release&color=15803d)](https://github.com/watchlog-light/watchlog/releases/latest)
 [![CI](https://github.com/watchlog-light/watchlog/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/watchlog-light/watchlog/actions/workflows/ci.yml)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-15803d)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/watchlog-light/watchlog?style=flat&color=15803d)](https://github.com/watchlog-light/watchlog/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/watchlog-light/watchlog?style=flat&color=15803d)](https://github.com/watchlog-light/watchlog)
 
 </div>
 
@@ -176,7 +176,7 @@ Ask in [Discussions](https://github.com/watchlog-light/watchlog/discussions). [R
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/watchlog-light/watchlog/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22). You sign the [CLA](CLA.md) once. The [code of conduct](CODE_OF_CONDUCT.md) holds for everybody.
 
-[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+<a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" width="150" alt="As seen on Open Source Alternatives"></a>
 
 ## For developers
 
