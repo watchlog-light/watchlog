@@ -15,9 +15,9 @@ const usd = (n: number) =>
     currency: PRO_PRICE.currency,
     minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
   }).format(n);
-/** "$5 a month for each node or server, or $50 a year." */
+/** "$5 a month for each node or server, or $50 a year, paid in advance." */
 export const proPriceLine = (): string =>
-  `${usd(PRO_PRICE.perNodeMonth)} a month for each node or server, or ${usd(PRO_PRICE.annualPerNode)} a year.`;
+  `${usd(PRO_PRICE.perNodeMonth)} a month for each node or server, or ${usd(PRO_PRICE.annualPerNode)} a year, paid in advance.`;
 
 export type LifecycleKind =
   | 'welcome'

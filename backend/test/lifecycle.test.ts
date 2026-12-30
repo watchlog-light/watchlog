@@ -330,6 +330,8 @@ describe('the job (test SMTP)', () => {
     const mails = await mailpitMessages(email('beta'));
     expect(mails.map((m) => m.Subject)).toEqual(['WatchLog Pro: billing starts in 14 days']);
     // The notice says what Pro costs, from the plans config (ADR-362).
-    expect(proPriceLine()).toBe('$5 a month for each node or server, or $50 a year.');
+    expect(proPriceLine()).toBe(
+      '$5 a month for each node or server, or $50 a year, paid in advance.',
+    );
   });
 });

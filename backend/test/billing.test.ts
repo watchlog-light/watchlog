@@ -8,6 +8,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
+import { hourOf } from '../src/modules/entitlements/usage.js';
 import { loadConfig } from '../src/config.js';
 import {
   closeTestContext,
@@ -207,7 +208,57 @@ describe('Plan & billing, through the billing service', () => {
     expect((await call('POST', '/plan/checkout', { interval: 'weekly' })).statusCode).toBe(400);
     await call('POST', '/plan/checkout', { interval: 'monthly', orgId: 'someone-else' });
     expect(b.seen.at(-1)!.url).toBe(`/orgs/${orgId}/checkout`);
-    expect(b.seen.at(-1)!.body).toEqual({ interval: 'monthly', email, orgName });
+    // Nothing runs yet: one is paid for, the least there is.
+    expect(b.seen.at(-1)!.body).toEqual({ interval: 'monthly', nodes: 1, email, orgName });
+  });
+
+  it('the first month is paid for what runs now: never fewer, more if the Owner says so', async () => {
+    const b = await fakeBilling(() => ({
+      status: 200,
+      json: { url: 'https://checkout.stripe.com/c/pay/cs_test_1' },
+    }));
+    const { c, call, orgId } = await cloud(b.url);
+    await c.db
+      .insertInto('usage_hourly')
+      .values({ org_id: orgId, hour: hourOf(Date.now()), nodes: 0, docker_hosts: 3, devices: 3 })
+      .execute();
+    const sent = async (body: object) => {
+      expect((await call('POST', '/plan/checkout', body)).statusCode).toBe(200);
+      return (b.seen.at(-1)!.body as { nodes: number }).nodes;
+    };
+    // Three servers and three switches are four, however the request was made.
+    expect(await sent({ interval: 'monthly' })).toBe(4);
+    expect(await sent({ interval: 'monthly', nodes: 1 })).toBe(4);
+    expect(await sent({ interval: 'monthly', nodes: 7 })).toBe(7);
+    // A year is a commitment the Owner picks; what is above it is billed by the month.
+    expect(await sent({ interval: 'annual' })).toBe(4);
+    expect(await sent({ interval: 'annual', nodes: 2 })).toBe(2);
+    expect(await sent({ interval: 'annual', nodes: 10 })).toBe(10);
+  });
+
+  it('says how many servers the month is paid for, and null from an older billing service', async () => {
+    const subscription = {
+      interval: 'monthly',
+      status: 'active',
+      committedNodes: null,
+      currentPeriodEnd: '2027-01-30T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+    };
+    let paid: object = { paidNodes: 4 };
+    const b = await fakeBilling(() => ({
+      status: 200,
+      json: state({ live: true, customer: true, subscription: { ...subscription, ...paid } }),
+    }));
+    const { call } = await cloud(b.url);
+    expect((await call('GET', '/plan/billing')).json().subscription).toEqual({
+      ...subscription,
+      paidNodes: 4,
+    });
+    paid = {};
+    expect((await call('GET', '/plan/billing')).json().subscription).toEqual({
+      ...subscription,
+      paidNodes: null,
+    });
   });
 
   it('an answer that isn’t an https page, an error, or no answer at all: 503', async () => {

@@ -14,6 +14,8 @@ import { PROBLEM_CONTENT_TYPE } from '../../lib/problem.js';
 import { requireRole, requireUser } from '../../plugins/auth.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import type { EntitlementsService } from '../entitlements/service.js';
+import { billableNow } from '../entitlements/usage.js';
+import type { Database } from '../../db/index.js';
 import {
   BillingRefused,
   BillingUnavailable,
@@ -24,6 +26,7 @@ import {
 export interface BillingRouteOptions {
   billing: BillingClient | null;
   entitlements: EntitlementsService;
+  db: Database;
 }
 
 const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(t: T) =>
@@ -40,6 +43,8 @@ export const BillingStateSchema = Type.Object({
       interval: Type.Union([Type.Literal('monthly'), Type.Literal('annual')]),
       status: Type.String(),
       committedNodes: Nullable(Type.Integer()),
+      /** Monthly: the nodes the current month is paid for, in advance (ADR-362). */
+      paidNodes: Nullable(Type.Integer()),
       currentPeriodEnd: Nullable(Type.String()),
       cancelAtPeriodEnd: Type.Boolean(),
     }),
@@ -63,7 +68,10 @@ const view = (s: BillingState) => ({
   available: true,
   live: s.live,
   customer: s.customer,
-  subscription: s.subscription,
+  subscription: s.subscription && {
+    ...s.subscription,
+    paidNodes: s.subscription.paidNodes ?? null,
+  },
   beta: s.beta,
   dunning: s.dunning,
 });
@@ -86,7 +94,7 @@ const RedirectSchema = Type.Object({ url: Type.String() });
 const errors = { 401: ProblemSchema, 403: ProblemSchema, 409: ProblemSchema, 503: ProblemSchema };
 
 export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = async (app, opts) => {
-  const { billing, entitlements } = opts;
+  const { billing, entitlements, db } = opts;
   const ownerOnly = [requireUser(), requireRole('owner')];
 
   /** Runs a billing call; the billing service's refusals and outages become problems. */
@@ -165,7 +173,10 @@ export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = asy
         body: Type.Object(
           {
             interval: Type.Union([Type.Literal('monthly'), Type.Literal('annual')]),
-            /** Annual: the committed node count (the billing service makes it at least 10). */
+            /**
+             * What is paid for today: monthly, the nodes running now or more (fewer are raised to
+             * them); annual, the committed count. Without it, the nodes running now.
+             */
             nodes: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000 })),
           },
           { additionalProperties: false },
@@ -174,14 +185,16 @@ export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = asy
       },
     },
     async (request, reply) =>
-      through(reply, (b) =>
-        b.checkout(request.user!.org.id, {
-          interval: request.body.interval,
-          ...(request.body.nodes ? { nodes: request.body.nodes } : {}),
+      through(reply, async (b) => {
+        const { interval, nodes: wanted } = request.body;
+        const running = Math.max(1, await billableNow(db, request.user!.org.id));
+        return b.checkout(request.user!.org.id, {
+          interval,
+          nodes: interval === 'annual' ? (wanted ?? running) : Math.max(running, wanted ?? 0),
           email: request.user!.email,
           orgName: request.user!.org.name,
-        }),
-      ),
+        });
+      }),
   );
 
   app.post(

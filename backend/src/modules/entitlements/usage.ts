@@ -121,6 +121,39 @@ export async function recordUsage(deps: UsageJobDeps, nowMs: number): Promise<nu
   return orgs.size;
 }
 
+/**
+ * What Pro would be billed for right now (ADR-362): its first month is paid for this many. The
+ * higher of the last two recorded hours and of the agents heard in the last hour, so neither an
+ * hour that has just begun nor a server added a minute ago counts too little.
+ */
+export async function billableNow(
+  db: Database,
+  orgId: string,
+  nowMs: number = Date.now(),
+): Promise<number> {
+  const rows = await db
+    .selectFrom('usage_hourly')
+    .select(['nodes', 'docker_hosts', 'devices'])
+    .where('org_id', '=', orgId)
+    .where('hour', '>=', new Date(hourOf(nowMs).getTime() - HOUR_MS))
+    .execute();
+  const heard = await db
+    .selectFrom('agent_instances')
+    .select([
+      sql<number>`count(*) filter (where mode = 'node')::int`.as('nodes'),
+      sql<number>`count(*) filter (where mode = 'docker')::int`.as('docker_hosts'),
+    ])
+    .where('org_id', '=', orgId)
+    .where('last_seen_at', '>', new Date(nowMs - HOUR_MS))
+    .executeTakeFirstOrThrow();
+  const devices = Math.max(0, ...rows.map((r) => r.devices));
+  return Math.max(
+    ...[...rows, { ...heard, devices }].map((r) =>
+      billedUnits({ nodes: r.nodes, dockerHosts: r.docker_hosts, devices: r.devices }),
+    ),
+  );
+}
+
 export interface UsageHour {
   hour: string;
   nodes: number;

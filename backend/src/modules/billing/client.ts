@@ -10,6 +10,8 @@ export interface BillingState {
     interval: 'monthly' | 'annual';
     status: string;
     committedNodes: number | null;
+    /** Monthly: the nodes the current month is paid for. Not from a billing service before 1.37.0. */
+    paidNodes?: number | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;
@@ -45,7 +47,7 @@ export interface BillingClient {
   startBeta(orgId: string): Promise<BillingState>;
   checkout(
     orgId: string,
-    body: { interval: 'monthly' | 'annual'; nodes?: number; email: string; orgName: string },
+    body: { interval: 'monthly' | 'annual'; nodes: number; email: string; orgName: string },
   ): Promise<{ url: string }>;
   portal(orgId: string): Promise<{ url: string }>;
 }

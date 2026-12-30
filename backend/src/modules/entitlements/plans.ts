@@ -180,8 +180,10 @@ export function limitsForPlanChange<T extends Partial<Record<LimitField, number 
 
 /**
  * Pro's price (SPEC §3.3, ADR-362, which amends ADR-215, ADR-177 and ADR-233), in whole US
- * dollars: $5 a month for each node or server, on the 95th percentile of the hourly counts, or
- * $50 a year for each (ten months' price). No minimum: whoever runs one server pays for one.
+ * dollars: $5 a month for each node or server, or $50 a year for each (ten months' price). No
+ * minimum: whoever runs one server pays for one. A month is paid in advance: the first for the
+ * nodes running then, each later one for the 95th percentile of the month before, with that
+ * month's difference settled on the same invoice (the billing service does both).
  * Three network devices count as one server (`devicesPerNode`, deviceUnits below). The billing
  * service's Stripe prices are made to match; the pages show these numbers (the plan page, the
  * plan strip, the upgrade pages, ADR-201) instead of writing them into their copy.

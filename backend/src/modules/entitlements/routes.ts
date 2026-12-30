@@ -11,7 +11,7 @@ import { ProblemSchema } from '../auth/schemas.js';
 import { graceOver } from './node-gate.js';
 import { PRO_PRICE, SEEN_WINDOW_MS, applicationsLimit, daysLeft, uptimePlan } from './plans.js';
 import type { EntitlementsService } from './service.js';
-import { usageReport } from './usage.js';
+import { billableNow, usageReport } from './usage.js';
 
 const Limit = Type.Union([Type.Integer(), Type.Null()]);
 
@@ -42,6 +42,11 @@ export const PlanSchema = Type.Object({
     applications: Type.Integer(),
     /** Uptime monitors, paused ones included (they hold a place). */
     monitors: Type.Integer(),
+    /**
+     * What Pro would be billed for now, network devices three to one: the least its first month
+     * is paid for (ADR-362).
+     */
+    billable: Type.Integer(),
   }),
   /**
    * This calendar month (UTC) so far, from the org's creation if later: the bill's 95th
@@ -136,6 +141,7 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
       const created = org ? new Date(org.created_at) : monthStart;
       const periodStart = created > monthStart ? created : monthStart;
       const usage = await usageReport(db, orgId, periodStart, monthEnd, nowMs);
+      const billable = await billableNow(db, orgId, nowMs);
       const atNodeLimit = ent.nodes !== null && nodes >= ent.nodes;
       const nodesOver = ent.nodes === null ? 0 : Math.max(0, nodes - ent.nodes);
       const clustersOver = ent.clusters === null ? 0 : Math.max(0, counts.clusters - ent.clusters);
@@ -164,6 +170,7 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
           users: counts.users,
           applications: counts.applications,
           monitors: counts.monitors,
+          billable,
         },
         period: {
           from: usage.from,

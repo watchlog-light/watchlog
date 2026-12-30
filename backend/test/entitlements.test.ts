@@ -24,7 +24,13 @@ import { EntitlementsService, placementOf } from '../src/modules/entitlements/se
 import { hourOf, recordUsage, usageReport } from '../src/modules/entitlements/usage.js';
 import { mergeSeries } from '../src/lib/victoria-tiers.js';
 import { isIngestError } from '../src/modules/ingest/errors.js';
-import { closeTestContext, createTestContext, setupAdmin, type TestContext } from './helpers.js';
+import {
+  closeTestContext,
+  createTestContext,
+  createUserSession,
+  setupAdmin,
+  type TestContext,
+} from './helpers.js';
 import { mailpitMessages, mailpitText, TEST_SMTP_URL } from './support/mock-providers.js';
 import { encode } from './support/remote-write.js';
 
@@ -724,6 +730,54 @@ describe('usage_hourly and the 95th percentile', () => {
     expect(r).toMatchObject({ p95: 4, peak: 4 });
     expect(r.hours[0]).toMatchObject({ dockerHosts: 2, devices: 4, total: 4 });
     expect((await call('GET', '/plan')).json().period).toMatchObject({ p95: 4, peak: 4 });
+  });
+});
+
+// ------------------------------------------- ADR-362: what the first month is paid for
+
+describe('what Pro would be billed for now', () => {
+  const billable = async (call: Awaited<ReturnType<typeof cloud>>['call']) =>
+    (await call('GET', '/plan')).json().usage.billable;
+
+  it('counts what runs now: servers and nodes, network devices three to one', async () => {
+    const { c, call, orgId } = await cloud();
+    await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'beta' });
+    expect(await billable(call)).toBe(0);
+    const k = await newCluster(call, 'prod');
+    const d = await newCluster(call, 'fleet', 'server');
+    for (const n of ['n1', 'n2']) await heartbeat(c, k.token, n);
+    await heartbeat(c, d.token, 'h1', 'docker');
+    // A server that connected a minute ago counts before the hour's row knows it.
+    expect(await billable(call)).toBe(3);
+    const now = Date.now();
+    await c.db
+      .insertInto('usage_hourly')
+      .values({ org_id: orgId, hour: hourOf(now), nodes: 2, docker_hosts: 0, devices: 4 })
+      .execute();
+    // Three servers and four switches: five.
+    expect(await billable(call)).toBe(5);
+  });
+
+  it('an hour that has just begun, or one long gone, doesn’t make it too low or too high', async () => {
+    const { c, call, orgId } = await cloud();
+    const now = Date.now();
+    const at = (h: number) => new Date(hourOf(now).getTime() - h * 3_600_000);
+    await c.db
+      .insertInto('usage_hourly')
+      .values([
+        { org_id: orgId, hour: at(2), nodes: 0, docker_hosts: 40, devices: 0 },
+        { org_id: orgId, hour: at(1), nodes: 0, docker_hosts: 4, devices: 0 },
+        { org_id: orgId, hour: at(0), nodes: 0, docker_hosts: 1, devices: 0 },
+      ])
+      .execute();
+    expect(await billable(call)).toBe(4);
+    // Another organisation's servers never count.
+    const { orgId: other } = await createUserSession(c.db, { role: 'owner' });
+    await c.db
+      .insertInto('usage_hourly')
+      .values({ org_id: other, hour: at(0), nodes: 0, docker_hosts: 90, devices: 0 })
+      .execute();
+    expect(await billable(call)).toBe(4);
   });
 });
 

@@ -72,5 +72,6 @@ export const cloudApiRoutes: FastifyPluginAsync<CloudApiOptions> = async (app, o
   await app.register(billingRoutes, {
     billing: billingUrl && internalApi ? billingClient(billingUrl, internalApi.token) : null,
     entitlements: opts.entitlements,
+    db: opts.db,
   });
 };
