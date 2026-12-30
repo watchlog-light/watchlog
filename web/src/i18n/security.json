@@ -103,7 +103,7 @@
       "servers": "{perNode} a month for each server.",
       "kubernetes": "{perNode} a month for each node."
     },
-    "beta": "It is free during the beta.",
+    "beta": "It is free for now.",
     "see": "See Pro",
     "later": "Not now"
   },

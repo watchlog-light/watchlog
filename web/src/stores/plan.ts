@@ -13,7 +13,7 @@ export const usePlanStore = defineStore('plan', () => {
   const loaded = ref(false);
   /**
    * The billing service's live switch (ADR-178), read once a session for a Free org: the
-   * strip's "Upgrade to Pro · $5 per node" (ADR-205), or "Try Pro, free during beta" while
+   * strip's "Upgrade to Pro · $5 per node" (ADR-205), or "Try Pro, free for now" while
    * billing itself says it is off. Null: not asked, or billing couldn't be reached, which is
    * never read as "free" (0.9.5).
    */

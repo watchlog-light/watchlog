@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Settings › Plan & billing's actions (ADR-178, Cloud slice 5): the monthly/annual toggle
-// and its estimate, "Start Pro, free during beta" while billing is off, Upgrade (Checkout)
+// and its estimate, "Start Pro, free for now" while billing is off, Upgrade (Checkout)
 // and Manage billing (the portal) once it's live, Owners only, the refusals' words, and
 // the beta's Pro on the plan strip.
 import { flushPromises, mount } from '@vue/test-utils';
@@ -94,7 +94,7 @@ async function mountTab(
 }
 
 describe('Plan & billing while billing is off (the beta)', () => {
-  it('Free: the beta notice, the toggle and its estimate, and "Start Pro, free during beta"', async () => {
+  it('Free: the beta notice, the toggle and its estimate, and "Start Pro, free for now"', async () => {
     const { wrapper } = await mountTab({
       'GET /api/v1/plan': { status: 200, body: FREE },
       'GET /api/v1/plan/billing': { status: 200, body: OFF },
@@ -145,7 +145,7 @@ describe('Plan & billing while billing is off (the beta)', () => {
     );
 
     const start = wrapper.get('[data-testid="start-beta"]');
-    expect(start.text()).toBe('Start Pro, free during beta');
+    expect(start.text()).toBe('Start Pro, free for now');
     expect(start.attributes('disabled')).toBeUndefined();
     expect(wrapper.get('[data-testid="pro-action"]').text()).toContain('No card needed');
     expect(wrapper.get('[data-testid="invoices-later"]').text()).toBe(
@@ -154,7 +154,7 @@ describe('Plan & billing while billing is off (the beta)', () => {
     expect(wrapper.find('[data-testid="upgrade"]').exists()).toBe(false);
   });
 
-  it('starting the beta: one call, then Pro (free during beta) on the page and the strip', async () => {
+  it('starting the beta: one call, then Pro (free for now) on the page and the strip', async () => {
     const { wrapper, fetch, plugins } = await mountTab({
       'GET /api/v1/plan': [
         { status: 200, body: FREE },
@@ -172,15 +172,13 @@ describe('Plan & billing while billing is off (the beta)', () => {
       { method: 'POST', path: '/api/v1/plan/beta', body: undefined },
     ]);
     expect(wrapper.find('[data-testid="start-beta"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="on-beta"]').text()).toBe(
-      "You're on Pro, free during the beta.",
-    );
+    expect(wrapper.get('[data-testid="on-beta"]').text()).toBe("You're on Pro, free for now.");
     expect(wrapper.text()).toContain('Your plan: Pro');
     const strip = mount(PlanStrip, {
       global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
     });
     expect(strip.get('[data-testid="plan-strip"]').text()).toContain('Pro plan');
-    expect(strip.get('[data-testid="plan-beta"]').text()).toBe('free during beta');
+    expect(strip.get('[data-testid="plan-beta"]').text()).toBe('free for now');
     expect(usePlanStore().info?.source).toBe('beta');
   });
 

@@ -4983,7 +4983,7 @@
       "account-disabled": "This account is disabled. Contact support if you think that's a mistake.",
       "billing-unavailable": "Billing can't be reached right now. Nothing changed; try again in a minute.",
       "billing-live": "Billing has started: upgrade with a card instead.",
-      "billing-not-live": "Billing hasn't started yet: Pro is free during the beta.",
+      "billing-not-live": "Billing hasn't started yet: Pro is free until it does.",
       "already-pro": "This org is already on a paid plan.",
       "already-subscribed": "This org already has a subscription. Manage it with Manage billing.",
       "no-billing-customer": "This org has no billing account yet. Upgrade first.",
@@ -5203,13 +5203,13 @@
       "users": "{n} user | {n} users",
       "usersUpTo": "up to {n} [[user/users]]",
       "usersUnlimited": "unlimited users",
-      "tryPro": "Try Pro, free during beta →",
+      "tryPro": "Try Pro, free for now →",
       "upgradePro": "Upgrade to Pro · {perNode} per node →",
       "upgradeProPlain": "Upgrade to Pro →",
       "offer": {
         "price": "Upgrade to Pro in Settings › Plan & billing: {perNode} a month for each node or server.",
         "plain": "Upgrade to Pro in Settings › Plan & billing.",
-        "beta": "Try Pro, free during the beta, in Settings › Plan & billing."
+        "beta": "Try Pro, free for now, in Settings › Plan & billing."
       },
       "manage": "Plan & billing →",
       "limitError": {
@@ -5236,7 +5236,7 @@
         "and": " and "
       },
       "billing": {
-        "betaTitle": "WatchLog Cloud is in beta.",
+        "betaTitle": "Billing hasn't started yet.",
         "betaBody": "Pro is free until billing starts, and you'll get an email 14 days before. Nothing is charged without a card you add yourself.",
         "unavailable": "Your plan can't be shown right now. Try again in a minute.",
         "yourPlan": "Your plan: {plan}",
@@ -5275,11 +5275,11 @@
           "node": "{perNode} per node",
           "server": "{perNode} per server"
         },
-        "startBeta": "Start Pro, free during beta",
-        "startBetaNote": "No card needed. After the beta, upgrading opens Stripe Checkout: card details go to Stripe, and WatchLog never sees or stores them.",
-        "onBeta": "You're on Pro, free during the beta.",
+        "startBeta": "Start Pro, free for now",
+        "startBetaNote": "No card needed. Once billing starts, upgrading opens Stripe Checkout: card details go to Stripe, and WatchLog never sees or stores them.",
+        "onBeta": "You're on Pro, free for now.",
         "onBetaNote": "You'll get an email 14 days before billing starts. Nothing is charged without a card you add yourself.",
-        "onBetaUntil": "You're on Pro, free during the beta, until {date}.",
+        "onBetaUntil": "You're on Pro, free until {date}.",
         "onBetaUntilNote": "To keep Pro after that, upgrade before {date}. Card details go to Stripe; WatchLog never sees or stores them.",
         "upgrade": "Upgrade to Pro",
         "upgradeNote": "Opens Stripe Checkout. Card details go to Stripe; WatchLog never sees or stores them.",
@@ -5338,7 +5338,7 @@
         "ownFree": "Free: 200 series, 3 sources, one dashboard. Pro: 200 per node or server, alerts and the usual range",
         "ownPro": "200 for each billed node or server, at least 1,000. Not billed separately"
       },
-      "betaTag": "free during beta"
+      "betaTag": "free for now"
     },
     "support": {
       "bannerLabel": "Support mode",

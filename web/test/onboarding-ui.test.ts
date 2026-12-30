@@ -337,7 +337,7 @@ describe('the wizard', () => {
     expect(said).toContain(
       'Cloud Free has one cluster or Server fleet; Pro has no limit on them. Upgrade to Pro in Settings › Plan & billing: $5 a month for each node or server.',
     );
-    expect(said).not.toMatch(/beta|free during|Docker fleet/i);
+    expect(said).not.toMatch(/beta|free during|free for now|Docker fleet/i);
     expect(calls.filter((c) => c.path === '/api/v1/plan')).toHaveLength(1);
   });
 
@@ -626,7 +626,7 @@ describe('the first-week card', () => {
     expect(team.text()).toContain(
       'Cloud Free has one user; Pro has room for your team. Upgrade to Pro in Settings › Plan & billing: $5 a month for each node or server.',
     );
-    expect(team.text()).not.toMatch(/beta|free during/i);
+    expect(team.text()).not.toMatch(/beta|free during|free for now/i);
     expect(team.get('a').attributes('href')).toBe('/settings?tab=billing');
     expect(wrapper.get('[data-testid="first-week-mcp"] a').attributes('href')).toBe(
       '/settings?tab=tokens',

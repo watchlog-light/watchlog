@@ -2,7 +2,7 @@
 // Cloud plans in the pages (ADR-177, slice 4): the plan strip with real counts, the
 // over-limit and downgrade banners, Settings › Plan & billing (Cloud only), and the
 // plan-limit messages of Add cluster, the wizard and invites. Every one of them offers Pro
-// the same way (useProOffer, 0.9.5): the price from GET /plan, and "free during the beta"
+// the same way (useProOffer, 0.9.5): the price from GET /plan, and "free for now"
 // only while the billing service itself says the beta is on.
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
@@ -124,7 +124,7 @@ describe('the plan strip', () => {
   it('Free: the price from GET /plan while billing is live; the beta only while billing says it is off; never "free" when billing can’t be reached', async () => {
     const want: Record<Billing, string> = {
       live: 'Upgrade to Pro · $5 per node →',
-      beta: 'Try Pro, free during beta →',
+      beta: 'Try Pro, free for now →',
       unreachable: 'Upgrade to Pro · $5 per node →',
     };
     for (const b of ['live', 'beta', 'unreachable'] as Billing[]) {
@@ -222,7 +222,7 @@ describe('the banners', () => {
     const over = { ...FREE, usage: { ...FREE.usage, nodes: 5 }, refusedNodes: 1, price: PRICE };
     const want: Record<Billing, string> = {
       live: 'Upgrade to Pro · $5 per node →',
-      beta: 'Try Pro, free during beta →',
+      beta: 'Try Pro, free for now →',
       unreachable: 'Upgrade to Pro · $5 per node →',
     };
     for (const b of ['live', 'beta', 'unreachable'] as Billing[]) {
@@ -334,7 +334,7 @@ describe('plan-limit messages', () => {
     wrapper.get(`[data-testid="limit-${limit}"]`).text();
   const OFFER = {
     live: 'Upgrade to Pro in Settings › Plan & billing: $5 a month for each node or server.',
-    beta: 'Try Pro, free during the beta, in Settings › Plan & billing.',
+    beta: 'Try Pro, free for now, in Settings › Plan & billing.',
     plain: 'Upgrade to Pro in Settings › Plan & billing.',
   };
 
@@ -368,7 +368,7 @@ describe('plan-limit messages', () => {
       `This node is over Cloud Free's node limit; Pro has none. ${OFFER.live}`,
     );
     expect(say(wrapper, 'other')).toBe(`Your plan's limit is reached. ${OFFER.live}`);
-    expect(wrapper.text()).not.toMatch(/beta|free during|Try Pro/i);
+    expect(wrapper.text()).not.toMatch(/beta|free during|free for now|Try Pro/i);
     expect(wrapper.get('[data-testid="not-a-limit"]').text()).toBe('null');
     // The amounts are the plans config's, not the copy's.
     wrapper.unmount();
@@ -396,7 +396,7 @@ describe('plan-limit messages', () => {
     for (const limit of ['clusters', 'users', 'nodes', 'other']) {
       expect(say(wrapper, limit), limit).toContain(OFFER.live);
     }
-    expect(wrapper.text()).not.toMatch(/beta|free during/i);
+    expect(wrapper.text()).not.toMatch(/beta|free during|free for now/i);
     wrapper.unmount();
     // Nothing read yet (a page that opened before the plan arrived): no amount, no beta.
     mockFetch({});
@@ -404,7 +404,7 @@ describe('plan-limit messages', () => {
     for (const limit of ['clusters', 'users', 'nodes', 'other']) {
       expect(say(wrapper, limit), limit).toContain(OFFER.plain);
     }
-    expect(wrapper.text()).not.toMatch(/beta|free during|\$/i);
+    expect(wrapper.text()).not.toMatch(/beta|free during|free for now|\$/i);
   });
 
   it('the beta’s free Pro only while the billing service says it is off', async () => {
