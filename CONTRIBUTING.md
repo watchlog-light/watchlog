@@ -57,7 +57,7 @@ sudo ./bin/watchlog-agent --mode server --once --host-proc /proc --host-sys /sys
 
 Run it as root, or with the five capabilities the server agent's systemd unit has ([Security, Linux servers](docs/site/security.md#linux-servers)). As an ordinary user it still runs, sees less, and says on stderr what it couldn't read.
 
-The agent collects on Linux only. On another system, `make agent-linux` builds the Linux binaries, which run in a Linux VM or container. For a Kubernetes cluster, the [README](README.md#development) has a kind setup.
+The agent collects on Linux only. On another system, `make agent-linux` builds the Linux binaries, which run in a Linux VM or container. For a Kubernetes cluster, the [README](README.md#for-developers) has a kind setup.
 
 ### Lint and tests
 
