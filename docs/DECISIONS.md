@@ -9383,13 +9383,15 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - Consequences: when a check is added or its docs page changes, the number on the site follows with the next build, but the sentences don't: read the five pages
   again when a check changes what it can see. The demo's break-in is part of the site's pictures and of its "live demo" links, so taking it out of the demo changes these pages too.
 
-## ADR-362: $5 a node, no minimum, three nodes on Free
+## ADR-362: $5 a node, no minimum, paid in advance, three nodes on Free
 
-- Date: 2026-12-30 · Status: accepted (the owner). Amends ADR-215 (the price and the minimum), ADR-177 (Free's node limit) and ADR-233 (what a network
-  device counts as). ADR-178's way of counting and billing stays: the 95th percentile of the hourly counts, a yearly commitment with the rest billed monthly
+- Date: 2026-12-30 · Status: accepted (the owner). Amends ADR-215 (the price and the minimum), ADR-177 (Free's node limit), ADR-233 (what a network
+  device counts as) and ADR-178 (when a month is paid). ADR-178's way of counting stays: the 95th percentile of the hourly counts, and a yearly commitment
+  with the rest billed monthly
 - Context: ADR-215 set $3 a node with a $15 minimum when WatchLog was monitoring. Since then it also finds a break-in, shows open ports and missing
   updates, and explains slow databases. The minimum meant that somebody with one server paid for five. Free's five nodes were enough for most small
-  companies to never need Pro.
+  companies to never need Pro. ADR-178 billed a month at its end, through a meter: Checkout then said "$0 due today", and somebody could use Pro for a
+  month and never pay for it.
 - Decision:
   - **Pro is $5 a month for each node or server, or $50 a year.** $3 was too low for monitoring and security together, products that others sell
     separately, each for more. Everything in Pro stays in it.
@@ -9404,8 +9406,27 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **Three network devices count as one node,** rounded up over the whole organisation: 1 to 3 are one, 4 are two. A switch is less work to watch than a
     server, and at $5 a price per device would have been the largest line of an office's bill. The sum is one function, used by the hourly count,
     the usage API, the staff pages and the licence, so they can't disagree. A licence only gains room. Wi-Fi access points stay free.
+  - **A month is paid in advance and settled at the renewal.** Going to Pro charges the nodes running then, N × $5, N at least one and never less than what
+    runs. At each renewal the 95th percentile of the month that ended is what the next month is paid for, and the same invoice settles the last one: $5 for
+    each node above what was paid, $5 back for each one below. A negative total stays as credit for the next invoices. During a month nothing is charged, and
+    the provider's own proration is off. So over any number of months an organisation pays $5 for each node of each month's count, one month early.
+  - **Cancelling keeps Pro until the paid month ends.** Nodes above what was paid are on one last invoice. With as many or fewer there is no invoice and
+    nothing goes back: the month was bought, and a payment back would cost more in fees than it is worth.
+  - **Pro starts with the first successful payment,** not with a subscription. A refused card, or a bank's check nobody confirmed, leaves the organisation on
+    Free. A later renewal that fails keeps ADR-178's 14 days.
+  - **Yearly is paid in advance too,** in full on the first day, for any number from one. What runs above it is billed at the end of each month, on the meter.
   - **Own metrics don't change:** 200 series for each billed node, at least 1,000. The floor was five nodes' worth when five was the minimum; it stays, though
     the minimum doesn't.
+- How a renewal is made: the monthly price is an ordinary one (quantity × $5), no longer metered. The provider drafts the renewal with one line, the old
+  number, which it doesn't let anyone change, and closes it an hour after its "invoice created" event was answered. The billing service holds the draft,
+  reads the month's count once and stores it, adds the change of the number and the last month's difference as two lines, sets the subscription's number
+  and closes the invoice. Every step can be repeated: a line has a key and is looked for before it is added. It starts from the event, and a job looks for
+  months that ended every minute, so events that come twice, late, in the wrong order or never, and a restart at any step, give the same invoice. If the
+  service were away for longer than the provider waits, the renewal would charge the old number and the difference would go on the next invoice.
+  Turned down: a metered price with a separate deposit (two amounts to explain on Checkout, and a deposit to give back), and changing the number before the
+  renewal (the last hours of the month would be missing, and a missed moment would charge the wrong number).
+- What the product does: `usage.billable` on `GET /plan` is what would be paid for now (the higher of the last two hours' counts and of the agents heard in the
+  last hour), and Checkout is opened for at least that many on the monthly plan, whatever the request says. Plan & billing says the sum before Checkout does.
 - What a $5 bill leaves: ADR-215's reason for the minimum was the payment fee. Our own $5 card payments cost between $0.34 (a card from our own
   country) and $0.52 (a foreign card, with the currency conversion). Stripe Billing takes another 0.7%, $0.04. So $4.44 to $4.62 of the smallest bill is left,
   89 to 92%. For ten nodes on one bill the fixed part is spread: a foreign card costs about $2.90 with the conversion and Stripe Billing's $0.35, and $46.75 of

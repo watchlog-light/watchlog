@@ -81,7 +81,7 @@ Pro bills one thing: the nodes, servers and network devices you monitor. Nothing
 
 ### How nodes are counted
 
-Every hour WatchLog records how many nodes and servers sent data. A month's bill uses the **95th percentile** of those hourly counts, so a short autoscaling spike doesn't raise it: 10 nodes for most of the month and 40 for one day is billed as 10. The cluster agent and the applications' collectors aren't nodes. Settings › Plan & billing shows this month's count so far.
+Every hour WatchLog records how many nodes and servers sent data. A month counts as the **95th percentile** of those hourly counts, so a short autoscaling spike doesn't raise it: 10 nodes for most of the month and 40 for one day count as 10. The cluster agent and the applications' collectors aren't nodes. Settings › Plan & billing shows this month's count so far.
 
 **Three network devices count as one server,** rounded up over the whole organization: 1 to 3 switches or routers are one, 4 are two. Wi-Fi access points managed by a controller are free. So 6 servers and 4 switches are 8, $40 a month.
 
@@ -91,10 +91,26 @@ A node is counted by what WatchLog itself sees: the node or server named on the 
 
 An Owner upgrades in Settings › Plan & billing. **Upgrade** opens Stripe's own Checkout page, monthly or annual; **Manage billing** opens Stripe's customer portal for cards, invoices, a VAT number and cancelling. Card details never reach WatchLog's servers, and nothing is ever charged without a card you add yourself.
 
-- **Monthly:** $5 for each node or server, on the count described above. There is no minimum: one server is $5, ten are $50.
-- **Annual:** $50 a year for each node or server you commit to, two months less than paying monthly. You can commit to one. What runs above that number is billed monthly at $5.
+- **Monthly:** $5 for each node or server, paid in advance. There is no minimum: one server is $5, ten are $50. [How a month is paid](#how-a-month-is-paid) has the rule and an example.
+- **Annual:** $50 a year for each node or server you commit to, paid in advance, two months less than paying monthly. You can commit to one. What runs above that number is billed at the end of each month at $5.
+- **Pro starts when the first payment has gone through.** If the card is refused, or your bank's check (3-D Secure) isn't confirmed, nothing changes and you stay on Free.
 - **A failed payment:** the Owners get an email, and Stripe retries. After 14 days unpaid the organization moves to Free; its data stays until its history runs out, and paying brings Pro back.
-- **Cancelling** is done in the portal. Settings › Plan & billing then shows the date Pro ends; after it the organization moves to Free.
+- **Cancelling** is done in the portal. Pro stays until the end of the month or year you paid for, and Settings › Plan & billing shows the date; after it the organization moves to Free. If a last month counted more servers than you paid for, one last invoice bills those at $5 each. If it counted fewer, nothing is paid back.
+
+### How a month is paid
+
+- **Today** you pay for what runs today: with 4 servers, $20. Settings › Plan & billing says the amount before you pay, and Stripe's page shows the same. You can pay for more, not for less.
+- **During the month** nothing is charged when you add servers.
+- **At each renewal** you pay for the next month in advance, for the count of the month that ended. If that month counted more or fewer than you had paid for, the same invoice settles it: $5 for each one more, $5 back for each one fewer.
+- **If more comes back than the next month costs,** the rest stays as credit for your next invoices.
+
+| You paid for 4, and the month counted | The invoice at the renewal                              | Total |
+| ------------------------------------- | ------------------------------------------------------- | ----- |
+| 4                                     | Next month: 4 × $5                                      | $20   |
+| 6                                     | Next month: 6 × $5 = $30. Last month: 2 more = $10      | $40   |
+| 3                                     | Next month: 3 × $5 = $15. Last month: 1 fewer = $5 back | $10   |
+
+The invoice itself starts with the number you paid for before and adds the change as lines of its own, so 4 and then 6 servers reads: 4 servers, 2 more next month, 2 more last month.
 
 **If you started Pro during the beta,** when it was free: it stays free until the date in the notice the Owners got by email, 14 days ahead. To keep Pro after that date, upgrade before it; otherwise the organization moves to Free and its data stays until its history runs out.
 
