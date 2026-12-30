@@ -499,7 +499,7 @@ for (const kind of ['kubernetes', 'server'] as Kind[]) {
       await expect(page.locator('[data-testid="wc-week-grid"] [data-state="todo"]')).toHaveCount(
         168,
       );
-      await expect(page.getByTestId('wc-up-fine')).toContainText('$3 per');
+      await expect(page.getByTestId('wc-up-fine')).toContainText('$5 per');
       await expect(page.getByTestId('nav-learning')).toHaveCount(0);
       await noPageScroll(page, `upgrade-${kind}`, width);
       await shoot(page, `s094-upgrade-${kind}`, width);
