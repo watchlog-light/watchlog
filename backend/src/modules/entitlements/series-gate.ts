@@ -4,9 +4,9 @@
 // label values) would fill its memory for everyone. Each org gets a cap on the distinct
 // series it sent in the last one to two hours:
 //
-//   - a plan with a node limit (Free's 5, an Enterprise contract, a Pro org staff gave a
-//     number): that many nodes × SERIES_PER_NODE (Free: 25,000; a real node sends about
-//     1,000 to 1,500);
+//   - a plan with a node limit (Free's 3, or the 5 an older org keeps, an Enterprise contract,
+//     a Pro org staff gave a number): that many nodes × SERIES_PER_NODE (Free: 15,000; a real
+//     node sends about 1,000 to 1,500);
 //   - a plan without one (Pro): the node and Docker agents seen in the window, plus
 //     HEADROOM_NODES, × SERIES_PER_NODE, at most SERIES_CEILING. A larger org needs staff to
 //     set its node count in its entitlements.

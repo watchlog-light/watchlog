@@ -204,8 +204,8 @@ export function samples(): Sample[] {
     signature: 'Mohammad, WatchLog',
     unsubscribeUrl: `${SAMPLE_SITE}/api/v1/lifecycle/unsubscribe?token=sample`,
     clusterId: 'c1',
-    nodes: 4,
-    nodeLimit: 5,
+    nodes: 2,
+    nodeLimit: 3,
     billingStartsAt: new Date('2026-12-03T00:00:00Z'),
   };
   const batch = crashloop({

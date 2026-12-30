@@ -67,6 +67,9 @@ describe('which email is due', () => {
     expect(dueKind({ ...c, nodes: 3 }, now)).toBeNull();
     expect(dueKind({ ...c, nodes: 4 }, now)).toBe('near_limit');
     expect(dueKind({ ...c, nodes: 4, plan: 'pro', nodeLimit: null }, now)).toBeNull();
+    // A new org's 3 (ADR-362); the ones above kept 5.
+    expect(dueKind({ ...c, nodes: 1, nodeLimit: 3 }, now)).toBeNull();
+    expect(dueKind({ ...c, nodes: 2, nodeLimit: 3 }, now)).toBe('near_limit');
   });
   it('day 3 tips with data, days 3 to 10; each kind once', () => {
     const c = base({ sentKinds: ['welcome'], hasData: true });
@@ -106,6 +109,13 @@ describe('the texts', () => {
     expect(mail('near_limit').text.replace(/\s+/g, ' ')).toContain(
       'has 4 nodes sending data. Cloud Free includes 5.',
     );
+    // A new org reads 3; one that kept 5 reads its own number, above.
+    expect(
+      render(
+        lifecycleEmail('near_limit', { ...ctx, nodes: 2, nodeLimit: 3 }),
+        'cloud',
+      ).text.replace(/\s+/g, ' '),
+    ).toContain('has 2 nodes sending data. Cloud Free includes 3.');
     expect(mail('beta_notice').text.replace(/\s+/g, ' ')).toContain('1 Feb 2027');
     expect(senderName(FROM)).toBe('Ada Founder');
     expect(senderName('founder@watchlog.test')).toBe('WatchLog');
@@ -319,9 +329,7 @@ describe('the job (test SMTP)', () => {
     await job();
     const mails = await mailpitMessages(email('beta'));
     expect(mails.map((m) => m.Subject)).toEqual(['WatchLog Pro: billing starts in 14 days']);
-    // The notice says what Pro costs, from the plans config (ADR-215).
-    expect(proPriceLine()).toBe(
-      '$3 per node (or server) a month, $15 minimum (the first 5 nodes); or $30 per node a year.',
-    );
+    // The notice says what Pro costs, from the plans config (ADR-362).
+    expect(proPriceLine()).toBe('$5 a month for each node or server, or $50 a year.');
   });
 });

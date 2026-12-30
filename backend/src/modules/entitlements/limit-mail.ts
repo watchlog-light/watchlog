@@ -4,7 +4,7 @@
 // with a row in plan_limit_emails first, so two workers never send it twice; a failed
 // send removes the claim for the next run. Without an email server it waits, like the
 // API token reminders (ADR-125). Across orgs: the owner's connection (systemDb). A Free org
-// is offered Pro at its price from the plans config (ADR-215), never as free; an org that
+// is offered Pro at its price from the plans config (ADR-362), never as free; an org that
 // already pays is pointed to its plan page.
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';

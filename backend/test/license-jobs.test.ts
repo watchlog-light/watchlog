@@ -86,6 +86,12 @@ describe('the licence jobs', () => {
     const u = await countUnits(ctx.db, NOW, 4);
     expect(u).toMatchObject({ used: 5, over: true });
     expect(u.peak?.parts).toEqual({ nodes: 3, servers: 2 });
+    // Seven switches are three units (ADR-362), rounded over the installation; the parts say
+    // how many there are.
+    await ctx.db.updateTable('usage_hourly').set({ devices: 7 }).execute();
+    const d = await countUnits(ctx.db, NOW, 8);
+    expect(d).toMatchObject({ used: 8, over: false });
+    expect(d.peak?.parts).toEqual({ nodes: 3, servers: 2, devices: 7 });
   });
 
   it('30 days before the end: one email to every Owner, never twice; it waits for an email server', async () => {

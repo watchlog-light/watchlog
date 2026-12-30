@@ -177,7 +177,7 @@ afterEach(async () => {
 });
 
 describe('a Free org flooding new series', () => {
-  it('gets 402 plan-limit (series) past 25,000; its known series and other orgs keep sending', async () => {
+  it('gets 402 plan-limit (series) past 15,000; its known series and other orgs keep sending', async () => {
     const CLOUD: Partial<Config> = {
       edition: 'cloud',
       cookieSecure: 'always',
@@ -223,13 +223,13 @@ describe('a Free org flooding new series', () => {
         payload: encode(series),
       });
     const flood = await org('flood@acme.example');
-    expect((await write(flood, batch(0, 13_000))).statusCode).toBe(204);
-    expect((await write(flood, batch(13_000, 26_000))).statusCode).toBe(204);
-    const over = await write(flood, batch(26_000, 26_500));
+    expect((await write(flood, batch(0, 8_000))).statusCode).toBe(204);
+    expect((await write(flood, batch(8_000, 16_000))).statusCode).toBe(204);
+    const over = await write(flood, batch(16_000, 16_500));
     expect(over.statusCode).toBe(402);
-    expect(over.json()).toMatchObject({ code: 'plan-limit', limit: 'series', max: 25_000 });
+    expect(over.json()).toMatchObject({ code: 'plan-limit', limit: 'series', max: 15_000 });
     expect((await write(flood, batch(0, 1_000))).statusCode).toBe(204);
     const other = await org('calm@other.example');
-    expect((await write(other, batch(26_000, 26_500))).statusCode).toBe(204);
+    expect((await write(other, batch(16_000, 16_500))).statusCode).toBe(204);
   }, 60_000);
 });

@@ -29,6 +29,12 @@ export interface Entitlement {
   /** The retention (tier) before the last change, and when it changed. */
   previousRetentionDays: number | null;
   retentionChangedAt: Date | null;
+  /**
+   * What Free means for this org when it isn't PLAN_DEFAULTS.free: accounts from before 1.37.0
+   * keep the 5 nodes Free had then (ADR-362). Null for everyone else. It survives a stay on Pro,
+   * so the org comes back to its 5, and it never limits Pro.
+   */
+  freeNodes: number | null;
   /** False for an org without a row (made outside signup): Free's defaults apply. */
   stored: boolean;
 }
@@ -45,13 +51,26 @@ export type PlanLimits = Pick<
  */
 export const planHasProFeatures = (plan: CloudPlan): boolean => plan !== 'free';
 
-/** The defaults (ADR-177): Free 1 cluster or fleet, 5 nodes, 3 days, 1 user; Pro unlimited, 30 days, 10 users. */
+/**
+ * The defaults (ADR-177, Free's nodes by ADR-362): Free 1 cluster or fleet, 3 nodes, 3 days,
+ * 1 user; Pro unlimited, 30 days, 10 users.
+ */
 export const PLAN_DEFAULTS: Record<CloudPlan, PlanLimits> = {
-  free: { clusters: 1, nodes: 5, users: 1, retentionDays: 3, proFeatures: false },
+  free: { clusters: 1, nodes: 3, users: 1, retentionDays: 3, proFeatures: false },
   pro: { clusters: null, nodes: null, users: 10, retentionDays: 30, proFeatures: true },
   // Enterprise in Cloud is a staff-set contract; its limits come with the row.
   enterprise: { clusters: null, nodes: null, users: null, retentionDays: 30, proFeatures: true },
 };
+
+/**
+ * A plan's limits for one org: the plan's defaults, with Free's nodes as many as the org kept
+ * from before 1.37.0 (ADR-362). Everything that asks "what does this plan give this org" asks
+ * here, so an org that kept 5 has 5 on Free, no limit on Pro, and 5 again back on Free.
+ */
+export function planLimitsFor(plan: CloudPlan, org: Pick<Entitlement, 'freeNodes'>): PlanLimits {
+  const d = PLAN_DEFAULTS[plan];
+  return plan === 'free' && org.freeNodes !== null ? { ...d, nodes: org.freeNodes } : d;
+}
 
 /**
  * Applications (SPEC §4.12) an org may monitor (ADR-262): 10 on Cloud Free, no limit on any
@@ -120,11 +139,14 @@ export const uptimePlan = (plan: CloudPlan): UptimePlan => UPTIME_PLANS[plan];
 export const LIMIT_FIELDS = ['clusters', 'nodes', 'users', 'retentionDays'] as const;
 export type LimitField = (typeof LIMIT_FIELDS)[number];
 
-/** Which of an entitlement's limits differ from its plan's defaults (a contract's own numbers). */
+/**
+ * Which of an entitlement's limits differ from what its plan gives it (a contract's own
+ * numbers). The 5 nodes an org kept on Free are its plan's (planLimitsFor), not a contract's.
+ */
 export function customLimits(
-  e: Pick<Entitlement, 'plan' | LimitField>,
+  e: Pick<Entitlement, 'plan' | 'freeNodes' | LimitField>,
 ): Record<LimitField, boolean> {
-  const d = PLAN_DEFAULTS[e.plan];
+  const d = planLimitsFor(e.plan, e);
   return {
     clusters: e.clusters !== d.clusters,
     nodes: e.nodes !== d.nodes,
@@ -135,19 +157,20 @@ export function customLimits(
 
 /**
  * The limits a plan change carries (ADR-177, amended in 0.9.6). A limit sent with the change
- * that is exactly the *old* plan's default was never a number of the org's own: it is the old
+ * that is exactly what the *old* plan gave the org was never a number of its own: it is the old
  * plan showing through (an admin form that fills in what the org has now), and keeping it
  * would leave Pro with Free's 3 days and 1 user, or Free with Pro's 30 days. Those are
- * dropped, so the new plan's default applies. Any other number is the org's own and stays.
- * Without a plan change, every limit sent is taken as it is.
+ * dropped, so the new plan's default applies. The 5 nodes an org kept on Free count as the old
+ * plan's too (ADR-362): kept, they would hold a paying org at 5. Any other number is the org's
+ * own and stays. Without a plan change, every limit sent is taken as it is.
  */
 export function limitsForPlanChange<T extends Partial<Record<LimitField, number | null>>>(
-  before: Pick<Entitlement, 'plan'>,
+  before: Pick<Entitlement, 'plan' | 'freeNodes'>,
   plan: CloudPlan,
   sent: T,
 ): T {
   if (before.plan === plan) return sent;
-  const old = PLAN_DEFAULTS[before.plan];
+  const old = planLimitsFor(before.plan, before);
   const out = { ...sent };
   for (const k of LIMIT_FIELDS) {
     if (out[k] !== undefined && out[k] === old[k]) delete out[k];
@@ -156,19 +179,21 @@ export function limitsForPlanChange<T extends Partial<Record<LimitField, number 
 }
 
 /**
- * Pro's price (SPEC §3.3, ADR-215, which amends ADR-177 and ADR-178), in whole US dollars:
- * $3 per node (or server) a month with a $15 minimum, which covers the first 5 nodes,
- * billed on the 95th percentile of hourly nodes; annual is $30 per node a year (ten months'
- * price) for at least 5 nodes. The billing service's Stripe prices are made to match; the
- * pages show these numbers (the plan page, the plan strip, the upgrade page, ADR-201)
- * instead of writing them into their copy.
+ * Pro's price (SPEC §3.3, ADR-362, which amends ADR-215, ADR-177 and ADR-233), in whole US
+ * dollars: $5 a month for each node or server, on the 95th percentile of the hourly counts, or
+ * $50 a year for each (ten months' price). No minimum: whoever runs one server pays for one.
+ * Three network devices count as one server (`devicesPerNode`, deviceUnits below). The billing
+ * service's Stripe prices are made to match; the pages show these numbers (the plan page, the
+ * plan strip, the upgrade pages, ADR-201) instead of writing them into their copy.
  */
 export const PRO_PRICE = {
   currency: 'USD',
-  perNodeMonth: 3,
-  minimumMonth: 15,
-  annualPerNode: 30,
-  annualMinimumNodes: 5,
+  perNodeMonth: 5,
+  annualPerNode: 50,
+  /** The smallest yearly commitment. */
+  annualMinimumNodes: 1,
+  /** Network devices that count as one node or server. */
+  devicesPerNode: 3,
 } as const;
 export type ProPrice = typeof PRO_PRICE;
 
@@ -188,6 +213,7 @@ export function defaultEntitlement(orgId: string): Entitlement {
     graceUntil: null,
     previousRetentionDays: null,
     retentionChangedAt: null,
+    freeNodes: null,
     stored: false,
   };
 }
@@ -195,6 +221,24 @@ export function defaultEntitlement(orgId: string): Entitlement {
 /** Over the limit when one more would pass it; `null` never is. */
 export function atLimit(limit: number | null, used: number): boolean {
   return limit !== null && used >= limit;
+}
+
+/**
+ * How many nodes or servers a number of network devices counts as (ADR-362): three switches or
+ * routers are one, rounded up over the whole organization, so 1 to 3 devices are 1 and 4 are 2.
+ * Access points a controller manages are never in the number (ADR-233).
+ */
+export function deviceUnits(devices: number): number {
+  return Math.ceil(Math.max(0, devices) / PRO_PRICE.devicesPerNode);
+}
+
+/**
+ * What is billed for one count of an org's nodes, servers and network devices. The one sum:
+ * the usage API's hourly totals and their p95 (so the bill), the plan page, the staff pages and
+ * an Enterprise licence's units all come from here.
+ */
+export function billedUnits(c: { nodes: number; dockerHosts: number; devices: number }): number {
+  return c.nodes + c.dockerHosts + deviceUnits(c.devices);
 }
 
 /**

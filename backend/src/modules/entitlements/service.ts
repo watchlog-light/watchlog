@@ -10,9 +10,9 @@ import type { Entitlements } from '../../db/types.js';
 import type { Tier, TierPlacement } from '../../lib/victoria-tiers.js';
 import {
   DOWNGRADE_GRACE_MS,
-  PLAN_DEFAULTS,
   defaultEntitlement,
   planHasProFeatures,
+  planLimitsFor,
   type CloudPlan,
   type Entitlement,
   type EntitlementSource,
@@ -74,6 +74,7 @@ function fromRow(row: Selectable<Entitlements>): Entitlement {
     graceUntil: row.grace_until,
     previousRetentionDays: row.previous_retention_days,
     retentionChangedAt: row.retention_changed_at,
+    freeNodes: row.free_nodes,
     stored: true,
   };
 }
@@ -173,8 +174,9 @@ export class EntitlementsService {
   }
 
   /**
-   * Writes the org's entitlements (the internal API). Limits not given take the plan's
-   * defaults. A lower node or cluster limit starts the 14-day grace (kept, not extended,
+   * Writes the org's entitlements (the internal API). Limits not given take what the plan
+   * gives this org (planLimitsFor): the defaults, and the 5 nodes on Free that an org from
+   * before 1.37.0 kept (ADR-362), which no write here changes. A lower node or cluster limit starts the 14-day grace (kept, not extended,
    * when one is already running); a higher one ends it. A retention change records the
    * tier the metrics were in, which reads keep merging until its retention has run out.
    * Pro features follow the plan (ADR-205): a `proFeatures` that disagrees with it throws
@@ -182,18 +184,10 @@ export class EntitlementsService {
    */
   async put(orgId: string, input: EntitlementInput): Promise<Entitlement> {
     const now = new Date(this.now());
-    const defaults = PLAN_DEFAULTS[input.plan];
     const proFeatures = planHasProFeatures(input.plan);
     if (input.proFeatures !== undefined && input.proFeatures !== proFeatures) {
       throw new ProFeaturesConflict(input.plan);
     }
-    const next = {
-      clusters: input.clusters !== undefined ? input.clusters : defaults.clusters,
-      nodes: input.nodes !== undefined ? input.nodes : defaults.nodes,
-      users: input.users !== undefined ? input.users : defaults.users,
-      retentionDays: input.retentionDays ?? defaults.retentionDays,
-      proFeatures,
-    };
     const saved = await this.systemDb.transaction().execute(async (trx) => {
       const row = await trx
         .selectFrom('entitlements')
@@ -202,6 +196,14 @@ export class EntitlementsService {
         .forUpdate()
         .executeTakeFirst();
       const before = row ? fromRow(row) : defaultEntitlement(orgId);
+      const defaults = planLimitsFor(input.plan, before);
+      const next = {
+        clusters: input.clusters !== undefined ? input.clusters : defaults.clusters,
+        nodes: input.nodes !== undefined ? input.nodes : defaults.nodes,
+        users: input.users !== undefined ? input.users : defaults.users,
+        retentionDays: input.retentionDays ?? defaults.retentionDays,
+        proFeatures,
+      };
       const down = lowered(before.nodes, next.nodes) || lowered(before.clusters, next.clusters);
       const up = !down && (next.nodes !== before.nodes || next.clusters !== before.clusters);
       const running = before.graceUntil && before.graceUntil > now ? before.graceUntil : null;

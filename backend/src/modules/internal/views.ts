@@ -24,6 +24,8 @@ export const EntitlementView = Type.Object({
   previousRetentionDays: Type.Union([Type.Integer(), Type.Null()]),
   retentionChangedAt: Type.Union([Type.String(), Type.Null()]),
   stored: Type.Boolean(),
+  /** The nodes Free has for this org when it isn't the plan's default (kept from before 1.37.0). */
+  freeNodes: Limit,
   /** Which limits are the org's own (not its plan's default): an admin form fills in only these. */
   custom: Type.Object({
     clusters: Type.Boolean(),
@@ -45,7 +47,8 @@ export const UsageView = Type.Object({
       hour: Type.String(),
       nodes: Type.Integer(),
       dockerHosts: Type.Integer(),
-      // Network devices (ADR-233): one unit each; in `total` and the p95.
+      // Network devices (ADR-233), as many as there are. `total`, and so the p95 and the peak,
+      // count three as one server (ADR-362).
       devices: Type.Integer(),
       total: Type.Integer(),
     }),
@@ -67,6 +70,7 @@ export function entitlementView(e: Entitlement) {
     previousRetentionDays: e.previousRetentionDays,
     retentionChangedAt: e.retentionChangedAt?.toISOString() ?? null,
     stored: e.stored,
+    freeNodes: e.freeNodes,
     custom: customLimits(e),
   };
 }

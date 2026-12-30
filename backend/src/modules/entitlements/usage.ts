@@ -20,7 +20,7 @@ import { sql } from 'kysely';
 import { currentDevices } from '../license/units.js';
 import type { Database } from '../../db/index.js';
 import { withOrg } from '../../db/org-context.js';
-import { percentile95 } from './plans.js';
+import { billedUnits, percentile95 } from './plans.js';
 
 export const USAGE_EVERY_MS = 5 * 60_000;
 const HOUR_MS = 3_600_000;
@@ -125,8 +125,9 @@ export interface UsageHour {
   hour: string;
   nodes: number;
   dockerHosts: number;
-  /** Network devices (ADR-233): one unit each, like a node. */
+  /** Network devices (ADR-233), as many as there are; three count as one server (ADR-362). */
   devices: number;
+  /** What this hour is billed as: nodes, servers and devices three to one (billedUnits). */
   total: number;
 }
 
@@ -166,13 +167,10 @@ export async function usageReport(
           .orderBy('hour')
           .execute()
       : [];
-  const hours = rows.map((r) => ({
-    hour: new Date(r.hour).toISOString(),
-    nodes: r.nodes,
-    dockerHosts: r.docker_hosts,
-    devices: r.devices,
-    total: r.nodes + r.docker_hosts + r.devices,
-  }));
+  const hours = rows.map((r) => {
+    const counts = { nodes: r.nodes, dockerHosts: r.docker_hosts, devices: r.devices };
+    return { hour: new Date(r.hour).toISOString(), ...counts, total: billedUnits(counts) };
+  });
   const hoursInPeriod = Math.max(0, Math.ceil((end.getTime() - start.getTime()) / HOUR_MS));
   const totals = hours.map((h) => h.total);
   const zeros = Math.max(0, hoursInPeriod - totals.length);

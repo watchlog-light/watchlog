@@ -2,15 +2,14 @@ Subject: acme is close to the Free node limit
 
 acme is close to the Free node limit
 
-acme has 4 nodes sending data. Cloud Free includes 5.
+acme has 2 nodes sending data. Cloud Free includes 3.
 
 A node beyond the limit is refused and its data is not stored; the nodes
 already sending keep sending. Pro has no node limit.
 
-Sending now:   4 nodes
-Free includes: 5 nodes
-Pro:           $3 per node (or server) a month, $15 minimum (the first 5
-               nodes); or $30 per node a year.
+Sending now:   2 nodes
+Free includes: 3 nodes
+Pro:           $5 a month for each node or server, or $50 a year.
 
 See the plans:
 https://cloud.watchlog.example/settings?tab=billing

@@ -54,7 +54,7 @@ export const OWN_FREE = {
 export const OWN_PAID = {
   /** Cloud Pro: for each billed node or server. */
   seriesPerNode: 200,
-  /** Cloud Pro's floor: the 5 nodes its minimum bill covers (ADR-215). */
+  /** Cloud Pro's floor, however few nodes it runs: five nodes' worth (ADR-236; kept by ADR-362). */
   seriesFloor: 1000,
   seriesPerSource: 500,
   dashboards: 50,

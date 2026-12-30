@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The units an Enterprise licence counts (ADR-232): Kubernetes nodes plus servers plus network
-// devices (ADR-233), from the hourly usage rows (usage_hourly, which the alert-worker records
-// on a licensed install as Cloud does for its bill), as the highest daily count of the last 7
+// devices (ADR-233; three count as one since 1.37.0, ADR-362, so a licence only gained room),
+// from the hourly usage rows (usage_hourly, which the alert-worker records on a licensed
+// install as Cloud does for its bill), as the highest daily count of the last 7
 // days. A day's count is its busiest hour. The network module counts its devices through
 // `registerUnitSource` (access points managed by a controller free); the hourly job stores
 // them in usage_hourly.devices, so the bill and the licence read one count.
@@ -11,6 +12,7 @@
 // they already cover keeps working. A day at or under the limit ends the run.
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { billedUnits } from '../entitlements/plans.js';
 
 const DAY_MS = 86_400_000;
 /** The window the licence's count is the highest daily count of. */
@@ -24,7 +26,7 @@ export interface DayCount {
   /** The UTC day, YYYY-MM-DD. */
   day: string;
   units: number;
-  /** What made the units: nodes, servers, and each extra source by name. */
+  /** What was counted: nodes, servers, and the network devices as many as there are. */
   parts: Record<string, number>;
 }
 
@@ -74,10 +76,12 @@ export async function dailyUnits(db: Database, nowMs: number): Promise<DayCount[
     .groupBy('hour')
     .execute();
   const best = new Map<string, { nodes: number; servers: number; devices: number }>();
+  const units = (c: { nodes: number; servers: number; devices: number }) =>
+    billedUnits({ nodes: c.nodes, dockerHosts: c.servers, devices: c.devices });
   for (const r of rows) {
     const d = dayOf(new Date(r.hour).getTime());
     const b = best.get(d);
-    if (!b || r.nodes + r.servers + r.devices > b.nodes + b.servers + b.devices) {
+    if (!b || units(r) > units(b)) {
       best.set(d, { nodes: r.nodes, servers: r.servers, devices: r.devices });
     }
   }
@@ -87,7 +91,7 @@ export async function dailyUnits(db: Database, nowMs: number): Promise<DayCount[
     const b = best.get(d) ?? { nodes: 0, servers: 0, devices: 0 };
     const parts: Record<string, number> = { nodes: b.nodes, servers: b.servers };
     if (b.devices > 0) parts.devices = b.devices;
-    out.push({ day: d, units: Object.values(parts).reduce((a, n) => a + n, 0), parts });
+    out.push({ day: d, units: units(b), parts });
   }
   return out;
 }

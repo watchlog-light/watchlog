@@ -3,15 +3,15 @@ Subject: acme is over its node limit
 PLAN LIMIT
 acme is over its node limit
 
-A new node tried to send data to acme today, but Cloud Free allows 5
+A new node tried to send data to acme today, but Cloud Free allows 3
 nodes. Their data is not stored; the nodes that were already sending
 keep sending.
 
 Plan:  Cloud Free
-Limit: 5 nodes
+Limit: 3 nodes
 
-Pro lifts the limit. It is $3 per node (or server) a month, $15 minimum
-(the first 5 nodes); or $30 per node a year.
+Pro lifts the limit. It is $5 a month for each node or server, or $50 a
+year.
 
 See Pro:
 https://cloud.watchlog.example/settings?tab=billing

@@ -12,6 +12,7 @@ import { CLIENT_FUNNEL_EVENT_NAMES } from '../src/modules/funnel/events.js';
 import { openSupportSession } from '../src/modules/support/service.js';
 import { readFileSync } from 'node:fs';
 import { sql } from 'kysely';
+import { newId } from '../src/lib/ids.js';
 import { entitledOrgs } from '../src/modules/anomaly/gate.js';
 import { cloudWorld, seedOrg, type CloudWorld, type SeededOrg } from './isolation/cloud.js';
 
@@ -590,7 +591,7 @@ describe('Pro features follow the plan (ADR-205)', () => {
 
 describe('a plan change takes the new plan’s limits (0.9.6): an org set to Pro is not left with Free’s', () => {
   const PRO = { clusters: null, nodes: null, users: 10, retentionDays: 30 };
-  const FREE = { clusters: 1, nodes: 5, users: 1, retentionDays: 3 };
+  const FREE = { clusters: 1, nodes: 3, users: 1, retentionDays: 3 };
   const NONE = { clusters: false, nodes: false, users: false, retentionDays: false };
   const put = (payload: object) =>
     staff('PUT', `/internal/admin/orgs/${B.orgId}/entitlements`, { note: 'test', ...payload });
@@ -787,5 +788,117 @@ describe('a plan change takes the new plan’s limits (0.9.6): an org set to Pro
       });
       await put({ plan: 'pro' });
     }
+  });
+});
+
+describe('an org from before 1.37.0 keeps its 5 nodes on Free (ADR-362)', () => {
+  const PRO = { clusters: null, nodes: null, users: 10, retentionDays: 30 };
+  const KEPT = { clusters: 1, nodes: 5, users: 1, retentionDays: 3 };
+  const NONE = { clusters: false, nodes: false, users: false, retentionDays: false };
+  const put = (payload: object) =>
+    staff('PUT', `/internal/admin/orgs/${B.orgId}/entitlements`, { note: 'test', ...payload });
+  /** Exactly what the billing service sends (its EntitlementBody): the plan, never a limit. */
+  const billing = (plan: 'pro' | 'free') =>
+    internal.inject({
+      method: 'PUT',
+      url: `/internal/orgs/${B.orgId}/entitlements`,
+      headers: { authorization: `Bearer ${BILLING_TOKEN}` },
+      payload: { plan, source: 'billing' },
+    });
+  const limits = async () => {
+    const r = await w.app.inject({
+      method: 'GET',
+      url: '/api/v1/plan',
+      cookies: { wl_session: await B.sessionOf(B.viewerId) },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json().limits.nodes;
+  };
+  const keep = (n: number | null) =>
+    w.owner
+      .updateTable('entitlements')
+      .set({ free_nodes: n })
+      .where('org_id', '=', B.orgId)
+      .execute()
+      .then(() => w.app.entitlements!.invalidate(B.orgId));
+  beforeAll(() => keep(5));
+  afterAll(async () => {
+    await keep(null);
+    await put({ plan: 'pro' });
+  });
+
+  it('through billing: 5 on Free, no limit on Pro, 5 again after the subscription', async () => {
+    let r = await put({ plan: 'free' });
+    expect(r.json()).toMatchObject({ plan: 'free', ...KEPT, freeNodes: 5, custom: NONE });
+    expect(await limits()).toBe(5);
+    r = await billing('pro');
+    expect(r.json()).toMatchObject({ plan: 'pro', source: 'billing', ...PRO, custom: NONE });
+    expect(await limits()).toBeNull();
+    r = await billing('free');
+    expect(r.json()).toMatchObject({ plan: 'free', source: 'billing', ...KEPT, custom: NONE });
+    expect(await limits()).toBe(5);
+  });
+
+  it('through staff, with the form’s old limits filled in: the same three ways', async () => {
+    await put({ plan: 'free' });
+    let r = await put({ plan: 'pro', ...KEPT });
+    expect(r.json()).toMatchObject({ plan: 'pro', ...PRO, custom: NONE });
+    expect(await limits()).toBeNull();
+    r = await put({ plan: 'free', ...PRO });
+    expect(r.json()).toMatchObject({ plan: 'free', ...KEPT, custom: NONE });
+    expect(await limits()).toBe(5);
+    // Saved again without a plan change and without a number: still 5.
+    r = await put({ plan: 'free' });
+    expect(r.json()).toMatchObject({ plan: 'free', ...KEPT, custom: NONE });
+    // Staff's own number wins while it is set, and says it is one.
+    r = await put({ plan: 'free', nodes: 8 });
+    expect(r.json()).toMatchObject({ nodes: 8, custom: { ...NONE, nodes: true } });
+  });
+
+  it('a new org doesn’t have it: 3 on Free, and 3 again after Pro', async () => {
+    await keep(null);
+    expect((await put({ plan: 'free' })).json()).toMatchObject({ nodes: 3, freeNodes: null });
+    expect((await billing('pro')).json()).toMatchObject({ nodes: null });
+    expect((await billing('free')).json()).toMatchObject({ nodes: 3 });
+    expect(await limits()).toBe(3);
+    await keep(5);
+  });
+
+  it('the migration: every org keeps 5, no limit in force moves, an org without a row gets its 5', async () => {
+    const migration = readFileSync(
+      new URL('../migrations/1800100000000_free-three-nodes.sql', import.meta.url),
+      'utf8',
+    );
+    const rollback = new Error('rolled back');
+    await put({ plan: 'free', nodes: 5 });
+    const run = w.owner.transaction().execute(async (trx) => {
+      const rows = () =>
+        trx
+          .selectFrom('entitlements')
+          .select(['org_id', 'plan', 'nodes'])
+          .orderBy('org_id')
+          .execute();
+      // As before the release: no column, and one org that was made by hand, without a row.
+      await sql`ALTER TABLE entitlements DROP COLUMN free_nodes`.execute(trx);
+      const bare = newId();
+      await trx
+        .insertInto('orgs')
+        .values({ id: bare, name: 'Bare', slug: `bare-${bare.slice(-8)}`, plan: 'free' })
+        .execute();
+      const before = await rows();
+      await sql.raw(migration).execute(trx);
+      const after = await rows();
+      expect(after.filter((r) => r.org_id !== bare)).toEqual(before);
+      expect(after.find((r) => r.org_id === bare)).toMatchObject({ plan: 'free', nodes: 5 });
+      const kept = await trx.selectFrom('entitlements').select('free_nodes').execute();
+      expect(new Set(kept.map((r) => r.free_nodes))).toEqual(new Set([5]));
+      // Self-hosted: no plans, so no rows are made.
+      await sql`ALTER TABLE entitlements DROP COLUMN free_nodes`.execute(trx);
+      await trx.deleteFrom('entitlements').execute();
+      await sql.raw(migration).execute(trx);
+      expect(await trx.selectFrom('entitlements').selectAll().execute()).toEqual([]);
+      throw rollback;
+    });
+    await expect(run).rejects.toBe(rollback);
   });
 });

@@ -45,7 +45,7 @@ export const PlanSchema = Type.Object({
   }),
   /**
    * This calendar month (UTC) so far, from the org's creation if later: the bill's 95th
-   * percentile and the peak hour.
+   * percentile and the peak hour, with network devices three to one (billedUnits, ADR-362).
    */
   period: Type.Object({
     from: Type.String(),
@@ -70,9 +70,15 @@ export const PlanSchema = Type.Object({
   price: Type.Object({
     currency: Type.Literal('USD'),
     perNodeMonth: Type.Number(),
-    minimumMonth: Type.Number(),
+    /**
+     * Deprecated (ADR-362): there is no minimum. One node's price, for a page loaded before
+     * 1.37.0, which reads it; nothing in the product does.
+     */
+    minimumMonth: Type.Number({ deprecated: true }),
     annualPerNode: Type.Number(),
     annualMinimumNodes: Type.Integer(),
+    /** Network devices that count as one node or server (ADR-362). */
+    devicesPerNode: Type.Integer(),
   }),
 });
 
@@ -175,7 +181,7 @@ export const planRoutes: FastifyPluginAsyncTypebox<PlanRouteOptions> = async (ap
               clustersOver,
             }
           : null,
-        price: { ...PRO_PRICE },
+        price: { ...PRO_PRICE, minimumMonth: PRO_PRICE.perNodeMonth },
       };
     },
   );

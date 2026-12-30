@@ -14,8 +14,10 @@ import { proPriceLine } from '../src/modules/lifecycle/texts.js';
 import { NodeGate, isNodeAgent } from '../src/modules/entitlements/node-gate.js';
 import {
   DOWNGRADE_GRACE_MS,
+  billedUnits,
   daysLeft,
   defaultEntitlement,
+  deviceUnits,
   percentile95,
 } from '../src/modules/entitlements/plans.js';
 import { EntitlementsService, placementOf } from '../src/modules/entitlements/service.js';
@@ -146,9 +148,10 @@ describe('the plans (ADR-177)', () => {
     expect(defaultEntitlement('o')).toMatchObject({
       plan: 'free',
       clusters: 1,
-      nodes: 5,
+      nodes: 3,
       users: 1,
       retentionDays: 3,
+      freeNodes: null,
       stored: false,
     });
     const now = new Date('2026-11-14T12:00:00Z');
@@ -319,7 +322,7 @@ describe('the entitlements service', () => {
     expect(free.retentionChangedAt?.toISOString()).toBe('2026-11-02T00:00:00.000Z');
     now += 86_400_000;
     // Another lower change during the grace keeps its end.
-    const lower = await svc.put(orgId, { plan: 'free', source: 'staff', nodes: 3 });
+    const lower = await svc.put(orgId, { plan: 'free', source: 'staff', nodes: 2 });
     expect(lower.graceUntil?.toISOString()).toBe('2026-11-16T00:00:00.000Z');
     const up = await svc.put(orgId, { plan: 'pro', source: 'beta' });
     expect(up.graceUntil).toBeNull();
@@ -477,10 +480,10 @@ describe('limits (scenarios 9 and 10)', () => {
     expect(third.json().max).toBe(3);
   });
 
-  it('scenario 9: the 6th node gets 402, the other five keep sending; banner and one Owner email', async () => {
+  it('scenario 9: the 4th node gets 402, the other three keep sending; banner and one Owner email', async () => {
     const { c, call, orgId, email } = await cloud();
     const k = await newCluster(call, 'prod');
-    for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
+    for (const n of ['n1', 'n2', 'n3']) {
       expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
       expect((await write(c, k.token, n)).statusCode).toBe(204);
     }
@@ -488,37 +491,39 @@ describe('limits (scenarios 9 and 10)', () => {
     expect((await heartbeat(c, k.token, 'cluster-agent', 'cluster')).statusCode).toBe(200);
     // (Measured: on Kubernetes, integrations series carry no node label.)
     expect((await write(c, k.token, 'integrations:db', null)).statusCode).toBe(204);
-    const sixth = await heartbeat(c, k.token, 'n6');
-    expect(sixth.statusCode).toBe(402);
-    expect(sixth.json()).toMatchObject({ code: 'plan-limit', limit: 'nodes' });
-    expect((await write(c, k.token, 'n6')).statusCode).toBe(402);
-    for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
+    const fourth = await heartbeat(c, k.token, 'n4');
+    expect(fourth.statusCode).toBe(402);
+    expect(fourth.json()).toMatchObject({ code: 'plan-limit', limit: 'nodes' });
+    expect((await write(c, k.token, 'n4')).statusCode).toBe(402);
+    for (const n of ['n1', 'n2', 'n3']) {
       expect((await write(c, k.token, n)).statusCode).toBe(204);
       expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
     }
-    // n6 was never registered; nothing reads as "data delayed".
+    // n4 was never registered; nothing reads as "data delayed".
     const agents = await c.db
       .selectFrom('agent_instances')
       .select('node')
       .where('mode', '=', 'node')
       .execute();
-    expect(agents.map((a) => a.node).sort()).toEqual(['n1', 'n2', 'n3', 'n4', 'n5']);
+    expect(agents.map((a) => a.node).sort()).toEqual(['n1', 'n2', 'n3']);
     expect(await c.db.selectFrom('ingest_errors').selectAll().execute()).toEqual([]);
     await new Promise((r) => setTimeout(r, 50)); // the hit is recorded off the request
     const plan = (await call('GET', '/plan')).json();
     expect(plan).toMatchObject({
       plan: 'free',
-      limits: { clusters: 1, nodes: 5, users: 1, retentionDays: 3 },
-      usage: { clusters: 1, nodes: 5, kubernetesNodes: 5, dockerHosts: 0, users: 1 },
+      limits: { clusters: 1, nodes: 3, users: 1, retentionDays: 3 },
+      usage: { clusters: 1, nodes: 3, kubernetesNodes: 3, dockerHosts: 0, users: 1 },
       refusedNodes: 1,
       downgrade: null,
       // Pro's price from the plans config, which the upgrade page quotes (ADR-201).
       price: {
         currency: 'USD',
-        perNodeMonth: 3,
-        minimumMonth: 15,
-        annualPerNode: 30,
-        annualMinimumNodes: 5,
+        perNodeMonth: 5,
+        annualPerNode: 50,
+        annualMinimumNodes: 1,
+        devicesPerNode: 3,
+        // Deprecated: no minimum. One node's price, for a page loaded before 1.37.0.
+        minimumMonth: 5,
       },
     });
     // One email to the Owners per limit and day.
@@ -538,11 +543,12 @@ describe('limits (scenarios 9 and 10)', () => {
     const text = await mailpitText(limitMail.ID);
     expect(text).toContain('A new node tried to send data');
     expect(text).toContain('https://cloud.watchlog.example/settings?tab=billing');
-    // The way out is the paid upgrade at the plans config's price (ADR-215), never a free beta.
+    // The way out is the paid upgrade at the plans config's price (ADR-362), never a free beta.
     expect(text.replace(/\s+/g, ' ')).toContain(
-      'Pro lifts the limit. It is $3 per node (or server) a month, $15 minimum (the first 5 nodes); or $30 per node a year.',
+      'Pro lifts the limit. It is $5 a month for each node or server, or $50 a year.',
     );
-    expect(text).not.toMatch(/beta|free during|try Pro/i);
+    expect(text.replace(/\s+/g, ' ')).toContain('Cloud Free allows 3 nodes');
+    expect(text).not.toMatch(/beta|free during|try Pro|minimum/i);
     expect(
       await c.db
         .selectFrom('plan_limit_emails')
@@ -572,7 +578,7 @@ describe('limits (scenarios 9 and 10)', () => {
 // ------------------------------------------------------------- the downgrade (scenario 11)
 
 describe('scenario 11: Pro → Free with 8 nodes', () => {
-  it('all 8 keep sending for 14 days, then the 3 newest get 402', async () => {
+  it('all 8 keep sending for 14 days, then the 5 newest get 402', async () => {
     const { c, call, orgId } = await cloud();
     await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'beta' });
     const k = await newCluster(call, 'prod');
@@ -600,8 +606,8 @@ describe('scenario 11: Pro → Free with 8 nodes', () => {
     const duringRes = await call('GET', '/plan');
     expect(duringRes.statusCode, duringRes.body).toBe(200);
     const during = duringRes.json();
-    expect(during.downgrade).toMatchObject({ daysLeft: 14, ended: false, nodesOver: 3 });
-    // 14 days later (their heartbeats kept them seen): the newest three get 402.
+    expect(during.downgrade).toMatchObject({ daysLeft: 14, ended: false, nodesOver: 5 });
+    // 14 days later (their heartbeats kept them seen): the newest five get 402.
     now += DOWNGRADE_GRACE_MS + 1;
     await c.db
       .updateTable('agent_instances')
@@ -611,7 +617,7 @@ describe('scenario 11: Pro → Free with 8 nodes', () => {
     svc.invalidate(orgId);
     const allowed = [];
     for (const n of nodes) if (await gate.admit(orgId, k.id, n)) allowed.push(n);
-    expect(allowed).toEqual(['a1', 'a2', 'a3', 'a4', 'a5']);
+    expect(allowed).toEqual(['a1', 'a2', 'a3']);
   });
 });
 
@@ -699,6 +705,25 @@ describe('usage_hourly and the 95th percentile', () => {
     // So far, 100 hours into the period: 4 busy hours of 100 stay under 5 %.
     const soFar = await usageReport(c.db, orgId, from, to, Date.parse('2026-11-05T03:30:00Z'));
     expect(soFar).toMatchObject({ hoursInPeriod: 100, p95: 12, peak: 42 });
+  });
+
+  it('three network devices count as one server, rounded up, in the hours, the p95 and the plan page', async () => {
+    expect([0, 1, 2, 3, 4, 6, 7].map(deviceUnits)).toEqual([0, 1, 1, 1, 2, 2, 3]);
+    // Rounded over the organization, not per cluster, and never the servers with them.
+    expect(billedUnits({ nodes: 1, dockerHosts: 2, devices: 4 })).toBe(5);
+    const { c, call, orgId } = await cloud();
+    await c.app.entitlements!.put(orgId, { plan: 'pro', source: 'beta' });
+    const now = Date.now();
+    const hour = hourOf(now);
+    // The org is an hour old: its period is this hour, with 2 servers and 4 switches.
+    await c.db
+      .insertInto('usage_hourly')
+      .values({ org_id: orgId, hour, nodes: 0, docker_hosts: 2, devices: 4 })
+      .execute();
+    const r = await usageReport(c.db, orgId, hour, new Date(now + 3_600_000), now);
+    expect(r).toMatchObject({ p95: 4, peak: 4 });
+    expect(r.hours[0]).toMatchObject({ dockerHosts: 2, devices: 4, total: 4 });
+    expect((await call('GET', '/plan')).json().period).toMatchObject({ p95: 4, peak: 4 });
   });
 });
 
@@ -793,45 +818,45 @@ async function usageNow(c: TestContext, orgId: string) {
 }
 
 describe('SR-8: a changed or missing X-WatchLog-Agent header (ADR-194)', () => {
-  it('Kubernetes: no sixth Free node, whatever the header says', async () => {
+  it('Kubernetes: no fourth Free node, whatever the header says', async () => {
     const { c, call } = await cloud();
     const k = await newCluster(call, 'prod');
-    for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
+    for (const n of ['n1', 'n2', 'n3']) {
       expect((await heartbeat(c, k.token, n)).statusCode).toBe(200);
       expect((await write(c, k.token, n)).statusCode).toBe(204);
     }
-    // The sixth node's agent, rebuilt to claim another name in its header, or none.
+    // The fourth node's agent, rebuilt to claim another name in its header, or none.
     for (const header of ['cluster-agent', 'integrations:db', 'n1', null]) {
-      const w = await write(c, k.token, header, 'n6');
+      const w = await write(c, k.token, header, 'n4');
       expect(w.statusCode, `write as ${header}`).toBe(402);
       expect(w.json()).toMatchObject({ code: 'plan-limit', limit: 'nodes' });
-      expect((await spoofedHeartbeat(c, k.token, header, 'n6', 'node')).statusCode).toBe(402);
+      expect((await spoofedHeartbeat(c, k.token, header, 'n4', 'node')).statusCode).toBe(402);
     }
-    // The cluster-agent's state series name every Node the API lists, n6 included: they
-    // are stored (a full plan never blinds the cluster view) and n6 still can't send.
+    // The cluster-agent's state series name every Node the API lists, n4 included: they
+    // are stored (a full plan never blinds the cluster view) and n4 still can't send.
     expect(
-      (await write(c, k.token, 'cluster-agent', 'n6', 'node', 'watchlog_kube_node_info'))
+      (await write(c, k.token, 'cluster-agent', 'n4', 'node', 'watchlog_kube_node_info'))
         .statusCode,
     ).toBe(204);
-    expect((await write(c, k.token, 'cluster-agent', 'n6')).statusCode).toBe(402);
-    // The five keep sending, with or without their header.
-    for (const n of ['n1', 'n2', 'n3', 'n4', 'n5']) {
+    expect((await write(c, k.token, 'cluster-agent', 'n4')).statusCode).toBe(402);
+    // The three keep sending, with or without their header.
+    for (const n of ['n1', 'n2', 'n3']) {
       expect((await write(c, k.token, null, n)).statusCode).toBe(204);
     }
   });
 
-  it('Docker: no sixth Free host, whatever the header says', async () => {
+  it('Docker: no fourth Free host, whatever the header says', async () => {
     const { c, call } = await cloud();
     const d = await newCluster(call, 'fleet', 'server');
-    for (const h of ['h1', 'h2', 'h3', 'h4', 'h5']) {
+    for (const h of ['h1', 'h2', 'h3']) {
       expect((await heartbeat(c, d.token, h, 'docker')).statusCode).toBe(200);
       expect((await write(c, d.token, h, h, 'host')).statusCode).toBe(204);
     }
-    for (const header of ['cluster-agent', 'integrations:h6', 'h1', null]) {
-      expect((await write(c, d.token, header, 'h6', 'host')).statusCode, `${header}`).toBe(402);
-      expect((await spoofedHeartbeat(c, d.token, header, 'h6', 'docker')).statusCode).toBe(402);
-      expect((await dockerObjects(c, d.token, header, 'h6')).statusCode).toBe(402);
-      expect((await dockerEvents(c, d.token, header, 'h6')).statusCode).toBe(402);
+    for (const header of ['cluster-agent', 'integrations:h4', 'h1', null]) {
+      expect((await write(c, d.token, header, 'h4', 'host')).statusCode, `${header}`).toBe(402);
+      expect((await spoofedHeartbeat(c, d.token, header, 'h4', 'docker')).statusCode).toBe(402);
+      expect((await dockerObjects(c, d.token, header, 'h4')).statusCode).toBe(402);
+      expect((await dockerEvents(c, d.token, header, 'h4')).statusCode).toBe(402);
     }
     // An integrations collector on an admitted host names that host: it passes.
     expect((await write(c, d.token, 'integrations:h1', 'h1', 'host')).statusCode).toBe(204);
@@ -839,26 +864,26 @@ describe('SR-8: a changed or missing X-WatchLog-Agent header (ADR-194)', () => {
     expect((await dockerEvents(c, d.token, null, 'h3')).statusCode).toBe(204);
   });
 
-  it('a node that never sends a heartbeat keeps its place across refreshes; no sixth gets in', async () => {
+  it('a node that never sends a heartbeat keeps its place across refreshes; no fourth gets in', async () => {
     const { c, call, orgId } = await cloud();
     const k = await newCluster(call, 'prod');
     let now = Date.now();
     const gate = new NodeGate(c.db, new EntitlementsService(c.db, () => now), silent, () => now);
-    for (const n of ['s1', 's2', 's3', 's4', 's5']) {
+    for (const n of ['s1', 's2', 's3']) {
       expect(await gate.admitAll(orgId, k.id, [n])).toBe(true);
     }
-    expect(await gate.admitAll(orgId, k.id, ['s6'])).toBe(false);
+    expect(await gate.admitAll(orgId, k.id, ['s4'])).toBe(false);
     // A refresh (no agent_instances rows for them) and an entitlements change.
     now += 61_000;
     gate.forget(orgId);
-    expect(await gate.admitAll(orgId, k.id, ['s6'])).toBe(false);
-    for (const n of ['s1', 's2', 's3', 's4', 's5']) {
+    expect(await gate.admitAll(orgId, k.id, ['s4'])).toBe(false);
+    for (const n of ['s1', 's2', 's3']) {
       expect(await gate.admitAll(orgId, k.id, [n])).toBe(true);
     }
     // 24 hours without sending: the place is free again.
     now += 24 * 3_600_000 + 1;
     gate.forget(orgId);
-    expect(await gate.admitAll(orgId, k.id, ['s6'])).toBe(true);
+    expect(await gate.admitAll(orgId, k.id, ['s4'])).toBe(true);
   });
 
   it('Kubernetes: the bill counts the nodes the series and the API name, never fewer than reported', async () => {
@@ -920,7 +945,7 @@ describe('the plan-limit email (0.9.5): what it offers', () => {
   const base = { count: 1, orgName: 'Acme', site: 'https://cloud.watchlog.example/' };
   it('a Free org, each limit: the upgrade to Pro with its price and the plan page; nothing about a beta', () => {
     for (const kind of ['nodes', 'clusters', 'users'] as const) {
-      const m = limitEmail({ ...base, kind, limit: kind === 'nodes' ? 5 : 1, plan: 'free' });
+      const m = limitEmail({ ...base, kind, limit: kind === 'nodes' ? 3 : 1, plan: 'free' });
       expect(m.text.replace(/\s+/g, ' '), kind).toContain('Cloud Free allows');
       expect(m.text.replace(/\s+/g, ' '), kind).toContain(
         `Pro lifts the limit. It is ${proPriceLine()}`,

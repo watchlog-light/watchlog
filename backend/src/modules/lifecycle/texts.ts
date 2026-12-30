@@ -3,11 +3,11 @@
 // from the founder, short, and every claim true of the product as it ships (the default
 // rules, the likely cause, the service map, MCP, the install page's checks after 2 minutes,
 // the Free limits). Each carries its unsubscribe link and List-Unsubscribe; the beta notice
-// is a service notice without them. Pro's price comes from the plans config (ADR-215).
+// is a service notice without them. Pro's price comes from the plans config (ADR-362).
 import { counted } from '@watchlog/cause-words';
 import type { EmailSpec } from '../../lib/mail.js';
 import { day } from '../emails/format.js';
-import { PRO_PRICE } from '../entitlements/plans.js';
+import { PLAN_DEFAULTS, PRO_PRICE } from '../entitlements/plans.js';
 
 const usd = (n: number) =>
   new Intl.NumberFormat('en', {
@@ -15,9 +15,9 @@ const usd = (n: number) =>
     currency: PRO_PRICE.currency,
     minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
   }).format(n);
-/** "$3 per node (or server) a month, $15 minimum (the first 5 nodes); or $30 per node a year." */
+/** "$5 a month for each node or server, or $50 a year." */
 export const proPriceLine = (): string =>
-  `${usd(PRO_PRICE.perNodeMonth)} per node (or server) a month, ${usd(PRO_PRICE.minimumMonth)} minimum (the first ${Math.ceil(PRO_PRICE.minimumMonth / PRO_PRICE.perNodeMonth)} nodes); or ${usd(PRO_PRICE.annualPerNode)} per node a year.`;
+  `${usd(PRO_PRICE.perNodeMonth)} a month for each node or server, or ${usd(PRO_PRICE.annualPerNode)} a year.`;
 
 export type LifecycleKind =
   | 'welcome'
@@ -42,7 +42,7 @@ export interface LifecycleContext {
   userCreatedAt?: Date;
   /** no_data: the org's first cluster, if one was made (the install page's checks). */
   clusterId?: string | null;
-  /** near_limit: nodes sending now, and the plan's limit. */
+  /** near_limit: nodes sending now, and the org's limit (5 for one that kept it, ADR-362). */
   nodes?: number;
   nodeLimit?: number;
   /** beta_notice: when billing starts. */
@@ -64,6 +64,7 @@ export type CardKind = Exclude<LifecycleKind, 'welcome' | 'no_data' | 'nothing_y
 export function lifecycleEmail(kind: CardKind, c: LifecycleContext): EmailSpec {
   const sign = c.signature;
   const why = `You got this because you signed up for WatchLog Cloud and own ${c.orgName}.`;
+  const included = c.nodeLimit ?? PLAN_DEFAULTS.free.nodes ?? 0;
   switch (kind) {
     case 'first_alert':
       return {
@@ -112,16 +113,16 @@ export function lifecycleEmail(kind: CardKind, c: LifecycleContext): EmailSpec {
       return {
         kind: 'billing',
         subject: `${c.orgName} is close to the Free node limit`,
-        preheader: `${c.nodes ?? 0} ${c.nodes === 1 ? 'node is' : 'nodes are'} sending. Cloud Free includes ${c.nodeLimit ?? 5}.`,
+        preheader: `${c.nodes ?? 0} ${c.nodes === 1 ? 'node is' : 'nodes are'} sending. Cloud Free includes ${included}.`,
         header: c.orgName,
         title: `${c.orgName} is close to the Free node limit`,
         intro: [
-          `${c.orgName} has ${counted(c.nodes ?? 0, 'node')} sending data. Cloud Free includes ${c.nodeLimit ?? 5}.`,
+          `${c.orgName} has ${counted(c.nodes ?? 0, 'node')} sending data. Cloud Free includes ${included}.`,
           'A node beyond the limit is refused and its data is not stored; the nodes already sending keep sending. Pro has no node limit.',
         ],
         facts: [
           { label: 'Sending now', value: counted(c.nodes ?? 0, 'node') },
-          { label: 'Free includes', value: counted(c.nodeLimit ?? 5, 'node') },
+          { label: 'Free includes', value: counted(included, 'node') },
           { label: 'Pro', value: proPriceLine() },
         ],
         button: { label: 'See the plans', url: `${c.site}/settings?tab=billing` },

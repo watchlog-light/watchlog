@@ -1341,6 +1341,7 @@ export interface Entitlements {
   beta_until: Timestamp | null;
   clusters: number | null;
   created_at: Generated<Timestamp>;
+  free_nodes: Generated<number | null>;
   grace_until: Timestamp | null;
   nodes: number | null;
   org_id: string;
