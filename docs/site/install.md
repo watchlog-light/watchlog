@@ -18,7 +18,7 @@ WatchLog has two parts: the **server** (backend, web UI, PostgreSQL, VictoriaMet
 One chart installs the server and the agents for this cluster:
 
 ```bash
-helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.33.0 \
+helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.37.1 \
   --namespace watchlog --create-namespace
 ```
 
@@ -60,8 +60,8 @@ The cluster switcher at the top of the sidebar moves between them. In Pro, [Vita
 
 ```bash
 mkdir watchlog && cd watchlog
-curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.33.0/deploy/docker/compose.yaml
-curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.33.0/deploy/docker/.env.example
+curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/.env.example
 ```
 
 Edit `.env` and set:
@@ -69,7 +69,7 @@ Edit `.env` and set:
 - `WATCHLOG_DB_PASSWORD`: from `openssl rand -hex 32`. Any password works, symbols included: WatchLog never puts it in a URL, so it needs no encoding.
 - `WATCHLOG_SECRET_KEY`: from `openssl rand -hex 32`. Back it up with the database.
 - `WATCHLOG_PUBLIC_URL`: how agents and browsers reach this host, for example `http://10.0.0.5:8080`.
-- `WATCHLOG_VERSION=1.33.0`.
+- `WATCHLOG_VERSION=1.37.1`.
 
 Then start it and get the setup code:
 
@@ -109,9 +109,9 @@ Use the tags and digests in your `compose.yaml`, and check them again when you u
 
 ## Applications (databases, caches, queues, web servers)
 
-WatchLog finds Redis, PostgreSQL, Nginx and RabbitMQ in what the agents already see. Open
-**Applications** and press **Monitor**. They are read by the integrations collector, with
-read-only access:
+WatchLog finds Redis, PostgreSQL, MySQL and MariaDB, MongoDB, Nginx, Traefik, RabbitMQ, Kafka
+and PHP-FPM in what the agents already see. Open **Applications** and press **Monitor**. They
+are read by the integrations collector, with read-only access:
 
 - **Kubernetes:** the chart runs it in each cluster (`integrations.enabled`, on by default).
 - **Servers:** the install installs it next to the agent and it reads services on the same
@@ -121,13 +121,13 @@ read-only access:
 Each integration has its own page: [Redis](integrations/redis.md),
 [PostgreSQL](integrations/postgres.md), [MySQL and MariaDB](integrations/mysql.md),
 [MongoDB](integrations/mongodb.md), [Nginx](integrations/nginx.md),
-[Traefik](integrations/traefik.md), [RabbitMQ](integrations/rabbitmq.md) and
-[Kafka](integrations/kafka.md).
+[Traefik](integrations/traefik.md), [RabbitMQ](integrations/rabbitmq.md),
+[Kafka](integrations/kafka.md) and [PHP-FPM](integrations/php-fpm.md).
 
 ## Enterprise
 
-Add a licence key to turn on the Pro features (What changed, Vitals) on a
-self-hosted install: paste it in **Settings → License**, or set `WATCHLOG_LICENSE`. It is
+Add a licence key to turn on the Pro features (What changed, Vitals, network devices, the
+replay of an attack) on a self-hosted install: paste it in **Settings → License**, or set `WATCHLOG_LICENSE`. It is
 checked offline and works air-gapped. With Docker Compose also set
 `COMPOSE_PROFILES=enterprise` in `.env` for What changed's worker; with Helm,
 `license.key` and `anomalyWorker.enabled=true`. Units, expiry and the rest are in

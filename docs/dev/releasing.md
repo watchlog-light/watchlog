@@ -4,7 +4,8 @@ A release is a tag `vX.Y.Z` on `main`. The Release workflow (`.github/workflows/
 does the rest: images, charts, server packages, signatures, the GitHub release and the Telegram
 announcement. This page is the checklist. The reasons are in `docs/DECISIONS.md`: ADR-250 (the
 workflow), ADR-261 (the releases index), ADR-282 (the Telegram announcement), ADR-283 (the
-note's "In short"), ADR-309 (the pinned base images) and ADR-351 (Security's lists).
+note's "In short"), ADR-309 (the pinned base images), ADR-351 (Security's lists) and ADR-364
+(the version the docs name).
 
 ## Checklist
 
@@ -12,7 +13,7 @@ note's "In short"), ADR-309 (the pinned base images) and ADR-351 (Security's lis
    - the note, `docs/releases/vX.Y.Z.md`, with its [In short](#in-short) section;
    - its entry in `docs/releases/index.json` (`node --test scripts/release/releases-index.test.mjs`
      checks it, and `scripts/release/changelog.sh` refuses a tag without it);
-   - the version wherever the docs and templates name it;
+   - not the version the docs and templates name: it [follows the release](#the-version-the-docs-name);
    - a [Thanks](#thanks) section, when someone outside the project wrote any of it.
 2. **Read the Telegram post before the tag:**
    `node scripts/release/telegram-notify.mjs vX.Y.Z --dry-run`. If it reads badly, change the
@@ -33,6 +34,26 @@ note's "In short"), ADR-309 (the pinned base images) and ADR-351 (Security's lis
 5. **Push, then tag** in UTC and push the tag: `TZ=UTC git tag -a vX.Y.Z -m "WatchLog X.Y.Z"`.
    The workflow builds while CI runs on the commit and publishes nothing until CI has passed.
 6. **Verify:** run the "Verify release" workflow with the version once the release is out.
+7. **Name it in the docs,** once it is out, as the next commit on `main`:
+   `node scripts/release/named-version.mjs set X.Y.Z`, then
+   `git commit -am "docs: install X.Y.Z"`. See [below](#the-version-the-docs-name). The website
+   renders `docs/site/install.md`, so it moves to that commit too.
+
+## The version the docs name
+
+Five files tell people which version to install, or show one as an example:
+
+- `README.md`
+- `docs/site/install.md`
+- `docs/site/configuration.md`
+- `.github/ISSUE_TEMPLATE/bug_report.yml`
+- `.github/workflows/verify-release.yml`
+
+The new number reaches `main` only once that release can be installed (ADR-364), so it isn't part
+of the release commit. `named-version.mjs set` writes it in all five, and refuses a version whose
+release isn't out. CI runs `node --test scripts/release/named-version.test.mjs`: from the first
+commit after a release's tag it fails until the five files name that release, it fails when the
+release commit names it too early, and it fails when a sixth file names a version to install.
 
 ## In short
 

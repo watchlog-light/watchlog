@@ -260,6 +260,8 @@ jobs:
       - run: pnpm check:license
       - name: Release index (docs/releases/index.json, ADR-261)
         run: node --test scripts/release/releases-index.test.mjs
+      - name: The docs name the newest release (ADR-364)
+        run: node --test scripts/release/named-version.test.mjs
       - name: Telegram announcement of a release (ADR-282)
         run: node --test scripts/release/telegram-notify.test.mjs
       - name: Test images come from our own copies (ADR-342)

@@ -10,9 +10,9 @@
 
 - **One install.** A Helm chart for Kubernetes, or one command per Linux server (a deb, an rpm or `docker run` work too).
 - **Ready-made views.** Cluster overview, nodes, workloads, pods with restart and OOM reasons, events; and on Linux servers, every systemd service, process group and container ([Linux servers](docs/site/servers.md)). Press ⌘K to jump to any of them by name.
-- **Why it broke.** Every alert and problem gets its probable cause in one sentence, with the evidence behind it: "web fails because api was scaled to 0: nothing answers its calls." Twelve fixed rules over what WatchLog already collects, across the service map, on Kubernetes and Linux servers; the same line in Slack, Telegram and email. The same facts give the same answer, with no scores; the Problems page lists every open problem with its cause. See [probable cause](docs/site/probable-cause.md).
+- **Why it broke.** Every alert and problem gets its probable cause in one sentence, with the evidence behind it: "web fails because api was scaled to 0: nothing answers its calls." 50 fixed rules over what WatchLog already collects, across the service map, on Kubernetes and Linux servers; the same line in Slack, Telegram and email. The same facts give the same answer, with no scores; the Problems page lists every open problem with its cause. See [probable cause](docs/site/probable-cause.md).
 - **A service map without code changes.** eBPF shows who connects to whom, failed connections, connect latency, bytes and DNS errors. External services are named by DNS.
-- **Your databases, caches, queues and web servers.** Redis, PostgreSQL, MySQL and MariaDB, MongoDB, Nginx, Traefik, RabbitMQ and Kafka are found by themselves; press Monitor for their own page, the reasons behind a problem (the session holding a row lock, the consumer group that lost its members, the upstream sending 5xx) and default alerts. Read-only access, and HTTP stats from eBPF with nothing to set up.
+- **Your databases, caches, queues and web servers.** Redis, PostgreSQL, MySQL and MariaDB, MongoDB, Nginx, Traefik, RabbitMQ, Kafka and PHP-FPM are found by themselves; press Monitor for their own page, the reasons behind a problem (the session holding a row lock, the consumer group that lost its members, the upstream sending 5xx) and default alerts. Read-only access, and HTTP stats from eBPF with nothing to set up.
 - **Certificates and scheduled jobs.** Every TLS certificate your ports, Services and Ingress hosts present, with an alert 14 days before it expires; every systemd timer, cron job and Kubernetes CronJob, with an alert when one fails, misses a run or runs far longer than usual. Found by themselves; a cron job's command line never leaves the server ([certificates and scheduled jobs](docs/site/certificates-and-jobs.md)).
 - **What is open, and who got in.** The Security page says in plain words what an attacker would use first: a Redis without a password, Docker that takes orders from anyone, SSH with passwords, a container with full power over its server, a package with a hole that is used in attacks. It also shows who logs in over SSH and who is turned away, and what somebody who got in would change or run: a new key, a new admin, a job that runs what it downloads, a mining program, a shell tied to an outside address. When somebody is inside, it draws how they came in, what they run and whom it talks to, and gives the steps to stop them, in order. You run the commands; WatchLog only reads ([security checks](docs/site/security-checks.md)).
 - **Your own metrics, on dashboards you build.** Send the numbers your apps and exporters report (a Prometheus `/metrics` endpoint, Prometheus remote write, or one HTTP call): orders, failed payments, queue depth, the last good backup. Each sits on the workload or server it belongs to; put them on dashboards made of widgets, pin them, alert on them, and tell WatchLog about your deploys from CI. No query language ([Your metrics](docs/site/your-metrics.md)).
@@ -33,7 +33,7 @@ Look around yourself in the [live demo](https://demo.watchlog.io/): read-only, n
 ### Kubernetes
 
 ```bash
-helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.33.0 \
+helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.37.1 \
   --namespace watchlog --create-namespace
 kubectl -n watchlog port-forward svc/watchlog-web 8080
 ```
@@ -44,8 +44,8 @@ Open http://localhost:8080 and enter the setup code from `kubectl -n watchlog lo
 
 ```bash
 mkdir watchlog && cd watchlog
-curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.33.0/deploy/docker/compose.yaml
-curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.33.0/deploy/docker/.env.example
+curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/.env.example
 # set WATCHLOG_DB_PASSWORD and WATCHLOG_SECRET_KEY (openssl rand -hex 32 for each), WATCHLOG_PUBLIC_URL in .env
 docker compose up -d && docker compose logs backend | grep "setup code"
 ```
@@ -58,7 +58,7 @@ The [install guide](docs/site/install.md) covers requirements, PodSecurity, more
 
 - [Install](docs/site/install.md) · [Configuration](docs/site/configuration.md) · [WatchLog Cloud (beta)](docs/site/cloud.md) · [Security: what the agent can access](docs/site/security.md) · [FAQ](docs/site/faq.md)
 - [Probable cause](docs/site/probable-cause.md) · [Container logs on demand](docs/site/logs.md) · [Right-sizing hints](docs/site/right-sizing.md) · [Certificates and scheduled jobs](docs/site/certificates-and-jobs.md) · [Security checks](docs/site/security-checks.md) · [Your metrics and dashboards](docs/site/your-metrics.md) · [Egress watch](docs/site/egress.md) · [What changed (Pro)](docs/site/what-changed.md) · [Vitals (Pro)](docs/site/all-clusters.md) · [Uptime and status pages (Cloud)](docs/site/uptime.md) · [Alerts and notifications](docs/site/alerts.md) · [Ask your cluster (MCP)](docs/site/mcp.md) · [REST API](docs/site/api.md)
-- Applications: [Redis](docs/site/integrations/redis.md) · [PostgreSQL](docs/site/integrations/postgres.md) · [MySQL and MariaDB](docs/site/integrations/mysql.md) · [MongoDB](docs/site/integrations/mongodb.md) · [Nginx](docs/site/integrations/nginx.md) · [Traefik](docs/site/integrations/traefik.md) · [RabbitMQ](docs/site/integrations/rabbitmq.md) · [Kafka](docs/site/integrations/kafka.md)
+- Applications: [Redis](docs/site/integrations/redis.md) · [PostgreSQL](docs/site/integrations/postgres.md) · [MySQL and MariaDB](docs/site/integrations/mysql.md) · [MongoDB](docs/site/integrations/mongodb.md) · [Nginx](docs/site/integrations/nginx.md) · [Traefik](docs/site/integrations/traefik.md) · [RabbitMQ](docs/site/integrations/rabbitmq.md) · [Kafka](docs/site/integrations/kafka.md) · [PHP-FPM](docs/site/integrations/php-fpm.md)
 - [Specification](docs/SPEC.md) and [architecture decisions](docs/DECISIONS.md)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 

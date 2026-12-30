@@ -9461,3 +9461,16 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - Plan & billing's rule for the number holds here too: by the month never fewer than run now, by the year what one commits to.
 - Counted in the funnel: the step seen, the payment page opened, paid, "Not now". The staff's Paths page shows them, and where somebody stopped.
 - Self-hosted: none of it exists. The routes are Cloud's, and `/plan` isn't registered there.
+
+## ADR-364: The version the docs name follows the release
+
+- Date: 2026-12-30 · Status: accepted. Adds to ADR-250 (the release workflow) and ADR-261 (the releases index)
+- Context: five files name the version to install: the README, the install guide, the configuration page, and two templates in `.github/`. Two faults, one after
+  the other. When the release commit carried the new number, `main` told people for half an hour, or longer when CI was red, to install something that didn't
+  exist (1.15.0). When it no longer did, everybody forgot it: from 1.34.0 to 1.37.1 the docs installed 1.33.0.
+- Decision: the number is written in a commit of its own, right after the release is out, by `node scripts/release/named-version.mjs set X.Y.Z`. The script
+  refuses a version whose release files can't be downloaded. A test in CI compares the five files with the newest entry of `docs/releases/index.json`: while
+  that release has no tag, or the commit is the one its tag points at, they must name the release before it; on every later commit, the new one.
+  CI's checkout has no tags, so the test asks the remote for that one tag; when it can't, it accepts either of the two.
+- Consequences: a commit pushed between a release's tag and its publication, about 25 minutes, fails that test. Nothing should be pushed then: it would also
+  cancel the CI run the release waits for. The install guide inside a tag names the release before it, so the GitHub release links to the guide on `main`.

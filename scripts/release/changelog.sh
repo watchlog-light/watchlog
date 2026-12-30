@@ -51,7 +51,7 @@ helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version $ve
   --namespace watchlog --create-namespace
 \`\`\`
 
-Docker hosts: see the [install guide]($repo/blob/$tag/docs/site/install.md).
+Docker hosts: see the [install guide]($repo/blob/main/docs/site/install.md).
 
 ## Verify
 
