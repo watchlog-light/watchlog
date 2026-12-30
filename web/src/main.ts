@@ -8,7 +8,7 @@ import { createApp } from 'vue';
 import { setReadOnlyHandler, setRestrictedHandler, setUnauthorizedHandler } from './api/client';
 import App from './App.vue';
 import { createAppI18n } from './i18n';
-import { createAppRouter, GATE_ROUTE } from './router';
+import { createAppRouter, GATE_ROUTE, gateFor } from './router';
 import { useAllClustersStore } from './stores/allClusters';
 import { useAuthStore } from './stores/auth';
 import { useClustersStore } from './stores/clusters';
@@ -52,7 +52,7 @@ setRestrictedHandler(async () => {
   await auth().loadAccount();
   const gate = auth().restriction;
   if (gate && router.currentRoute.value.name !== GATE_ROUTE[gate]) {
-    void router.replace({ name: GATE_ROUTE[gate] });
+    void router.replace(gateFor(gate, router.currentRoute.value.fullPath));
   }
 });
 

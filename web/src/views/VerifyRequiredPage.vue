@@ -1,19 +1,22 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import ResendVerification from '@/components/cloud/ResendVerification.vue';
 import VerifyCode from '@/components/cloud/VerifyCode.vue';
 import AuthCard from '@/layouts/AuthCard.vue';
+import { appPath } from '@/lib/pro-step';
 import { useAuthStore } from '@/stores/auth';
 
 // The blocking gate (ADR-175): an address not verified 7 days after sign-up can sign in only
 // to verify it. The link in the email lifts the gate; "I've verified" checks again.
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 
 async function recheck() {
   await auth.loadAccount();
-  if (!auth.restriction) await router.replace('/');
+  // On to the page that was asked for (ADR-363).
+  if (!auth.restriction) await router.replace(appPath(route.query.redirect) ?? '/');
 }
 async function signOut() {
   await auth.logout();

@@ -15,6 +15,7 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import PasswordField from '@/components/ui/PasswordField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { LINKS } from '@/lib/links';
+import { leadsToProStep, onwardOf } from '@/lib/pro-step';
 import { signupSourceOf } from '@/lib/signup-source';
 import { useAuthStore } from '@/stores/auth';
 
@@ -48,13 +49,14 @@ const closed = computed(
     (inviteState.value === 'none' || inviteState.value === 'invalid'),
 );
 const min = computed(() => auth.cloud?.passwordMinLength ?? 10);
-/** Where to go once signed up (a claim page, ADR-296): a path of this site only. */
 // Where this sign-up came from (ADR-311): read once, from this page's address and referrer.
 const source = signupSourceOf(window.location.href, document.referrer);
-const redirectTo = computed(() => {
-  const r = route.query.redirect;
-  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : undefined;
-});
+/**
+ * Where to go once signed up: a page of this app that sent here (a claim, ADR-296), or, with the
+ * website's `plan=pro`, "How many servers do you have?" and Stripe's page (ADR-363).
+ */
+const redirectTo = computed(() => onwardOf(route.query));
+const forPro = computed(() => leadsToProStep(redirectTo.value));
 const signInTo = computed(() =>
   redirectTo.value ? { name: 'login', query: { redirect: redirectTo.value } } : { name: 'login' },
 );
@@ -95,7 +97,11 @@ onMounted(async () => {
   }
 });
 
-const STEPS = ['account', 'install', 'checklist'] as const;
+const STEPS = computed(() =>
+  forPro.value
+    ? (['account', 'pro', 'install', 'checklist'] as const)
+    : (['account', 'install', 'checklist'] as const),
+);
 const CHIPS = ['readOnly', 'noSecrets', 'openSource'] as const;
 
 /** The server's refusals that are about one field; the rest go under the form. */
@@ -254,7 +260,9 @@ async function submit() {
             <h1 :id="`${strengthId}-title`" class="text-24 font-semibold">
               {{ $t('cloud.signup.title') }}
             </h1>
-            <p class="text-14 text-text-muted">{{ $t('cloud.signup.intro') }}</p>
+            <p class="text-14 text-text-muted" data-testid="signup-intro">
+              {{ forPro ? $t('cloud.signup.introPro') : $t('cloud.signup.intro') }}
+            </p>
           </div>
           <div
             v-if="inviteOk"

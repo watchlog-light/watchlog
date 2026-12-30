@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { demoTarget } from '@/lib/demo-entry';
 import { takeCheckoutOrigin } from '@/lib/checkout-return';
+import { leadsToProStep, onwardOf } from '@/lib/pro-step';
 import type { Component } from 'vue';
 import type { Restriction } from '@/api/cloud';
-import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router';
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationRaw,
+  type Router,
+  type RouteRecordRaw,
+} from 'vue-router';
 import { eeNav, eeRoutes } from '@/ee';
 import {
   Bell,
@@ -303,6 +310,13 @@ export const routes: RouteRecordRaw[] = [
     path: '/welcome',
     component: () => import('@/views/WelcomePage.vue'),
     meta: { titleKey: 'activation.welcome.pageTitle', cloud: true, bare: true },
+  },
+  // "Start with Pro" on the website (ADR-363): how many servers, then Stripe's page.
+  {
+    name: 'welcome-pro',
+    path: '/welcome/pro',
+    component: () => import('@/views/ProStepPage.vue'),
+    meta: { titleKey: 'activation.pro.pageTitle', cloud: true, bare: true },
   },
   {
     name: 'welcome-install',
@@ -629,6 +643,11 @@ export const GATE_ROUTE: Record<Restriction, string> = {
   'email-verification-required': 'verify-required',
 };
 
+/** The gate's page, which goes on to the page that was asked for once it is lifted. */
+export function gateFor(restriction: Restriction, wanted: string): RouteLocationRaw {
+  return { name: GATE_ROUTE[restriction], query: wanted === '/' ? {} : { redirect: wanted } };
+}
+
 /**
  * Sends visitors to first-run setup while it is required, to sign-in when they
  * have no session, and away from sign-in/setup once they are signed in. Cloud: its pages
@@ -653,14 +672,17 @@ export function installAuthGuard(router: Router, auth: () => AuthState): void {
     if (to.meta.demo && !state.demoMode) return state.user ? { path: '/' } : { name: 'login' };
     if (to.meta.demo && !state.user) return { name: 'demo', query: { redirect: to.fullPath } };
     if (to.meta.public) {
-      return state.user && !(to.meta.anyone && state.isCloud) ? { path: '/' } : true;
+      if (!state.user || (to.meta.anyone && state.isCloud)) return true;
+      // Already signed in and "Start with Pro" pressed on the website: straight to the step.
+      const onward = state.isCloud ? onwardOf(to.query) : undefined;
+      return onward && leadsToProStep(onward) ? onward : { path: '/' };
     }
     if (!state.user) {
       return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } };
     }
     if (state.restriction) {
       const gate = GATE_ROUTE[state.restriction];
-      return to.name === gate ? true : { name: gate };
+      return to.name === gate ? true : gateFor(state.restriction, to.fullPath);
     }
     if (to.meta.gate) return { path: '/' };
     return true;

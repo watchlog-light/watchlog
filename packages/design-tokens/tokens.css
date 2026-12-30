@@ -219,6 +219,24 @@
   --sc-orb-front: 0.92;
   --sc-orb-glow: 0.2;
   --sc-orb-home: 0.85;
+
+  /* "How many servers do you have?" (ADR-363): the drawing's scene, its blocks as on the
+     website's pricing page, an empty place, and the slider's rest and knob. */
+  --pay-scene:
+    radial-gradient(420px 300px at 50% 45%, rgba(46, 229, 154, 0.24), transparent 72%),
+    radial-gradient(320px 240px at 95% 100%, rgba(238, 129, 48, 0.2), transparent 70%), #12151b;
+  --pay-top: #46d69a;
+  --pay-left: #1f7a50;
+  --pay-right: #155a3a;
+  --pay-vent: #0e4029;
+  --pay-led: #d6ffe9;
+  --pay-edge: rgba(255, 255, 255, 0.1);
+  --pay-empty: rgba(255, 255, 255, 0.035);
+  --pay-empty-edge: rgba(255, 255, 255, 0.17);
+  --pay-rest: #333945;
+  --pay-knob: #ffffff;
+  --pay-knob-shadow:
+    0 0 0 1px rgba(16, 24, 40, 0.12), 0 0 0 7px var(--primary-soft), 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 :root[data-theme='dark'] {
@@ -409,6 +427,20 @@
   --sc-orb-front: 0.8;
   --sc-orb-glow: 0.17;
   --sc-orb-home: 0.9;
+
+  --pay-scene: linear-gradient(170deg, #c9f0dc, #e9f8f0 60%, #fdebd9);
+  --pay-top: #46d69a;
+  --pay-left: #1f7a50;
+  --pay-right: #155a3a;
+  --pay-vent: #0e4029;
+  --pay-led: #d6ffe9;
+  --pay-edge: rgba(255, 255, 255, 0.1);
+  --pay-empty: rgba(15, 124, 69, 0.05);
+  --pay-empty-edge: rgba(15, 124, 69, 0.28);
+  --pay-rest: #dde2e8;
+  --pay-knob: #ffffff;
+  --pay-knob-shadow:
+    0 0 0 1px rgba(16, 24, 40, 0.12), 0 0 0 7px var(--primary-soft), 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 /* The marketing site, dark (ADR-327): the same names as `:root`, with its own values. */
@@ -599,6 +631,22 @@
   --sc-orb-front: 0.92;
   --sc-orb-glow: 0.2;
   --sc-orb-home: 0.85;
+
+  --pay-scene:
+    radial-gradient(420px 300px at 50% 45%, rgba(46, 229, 154, 0.24), transparent 72%),
+    radial-gradient(320px 240px at 95% 100%, rgba(238, 129, 48, 0.2), transparent 70%), #12151b;
+  --pay-top: #46d69a;
+  --pay-left: #1f7a50;
+  --pay-right: #155a3a;
+  --pay-vent: #0e4029;
+  --pay-led: #d6ffe9;
+  --pay-edge: rgba(255, 255, 255, 0.1);
+  --pay-empty: rgba(255, 255, 255, 0.035);
+  --pay-empty-edge: rgba(255, 255, 255, 0.17);
+  --pay-rest: #333945;
+  --pay-knob: #ffffff;
+  --pay-knob-shadow:
+    0 0 0 1px rgba(16, 24, 40, 0.12), 0 0 0 7px var(--primary-soft), 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 /* The marketing site, light. */
@@ -785,4 +833,18 @@
   --sc-orb-front: 0.8;
   --sc-orb-glow: 0.17;
   --sc-orb-home: 0.9;
+
+  --pay-scene: linear-gradient(170deg, #c9f0dc, #e9f8f0 60%, #fdebd9);
+  --pay-top: #46d69a;
+  --pay-left: #1f7a50;
+  --pay-right: #155a3a;
+  --pay-vent: #0e4029;
+  --pay-led: #d6ffe9;
+  --pay-edge: rgba(255, 255, 255, 0.1);
+  --pay-empty: rgba(15, 124, 69, 0.05);
+  --pay-empty-edge: rgba(15, 124, 69, 0.28);
+  --pay-rest: #dde2e8;
+  --pay-knob: #ffffff;
+  --pay-knob-shadow:
+    0 0 0 1px rgba(16, 24, 40, 0.12), 0 0 0 7px var(--primary-soft), 0 6px 16px rgba(0, 0, 0, 0.3);
 }

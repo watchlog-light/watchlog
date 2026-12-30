@@ -5012,6 +5012,7 @@
     "signup": {
       "title": "Create your account",
       "intro": "Free plan. No card.",
+      "introPro": "Next: how many servers, then payment.",
       "haveAccount": "Already have an account?",
       "signIn": "Sign in",
       "email": "Work email",
@@ -5029,6 +5030,10 @@
         "account": {
           "title": "Account",
           "text": "You are here. GitHub or Google is one click."
+        },
+        "pro": {
+          "title": "Pro",
+          "text": "Say how many servers you have, then pay on Stripe's page."
         },
         "install": {
           "title": "Kubernetes or Linux servers",
@@ -5114,7 +5119,9 @@
       "verifyIntro": "Your account was created more than 7 days ago and {email} isn’t confirmed yet. Enter the code from the email, open its link, or ask for a new one.",
       "recheck": "I've verified it",
       "mfaTitle": "Set up two-factor authentication",
-      "mfaIntro": "You own an org on a paid plan, so your account needs two-factor authentication before anything else. It takes a minute."
+      "mfaIntro": "You own an org on a paid plan, so your account needs two-factor authentication before anything else. It takes a minute.",
+      "proTitle": "Pro is on. One more step",
+      "proIntro": "Your payment went through. An account that pays needs two-factor authentication before anything else. It takes a minute."
     },
     "security": {
       "linked": "{provider} is linked. You can sign in with it now.",
@@ -9463,6 +9470,9 @@
     "welcome": {
       "pageTitle": "Welcome",
       "ready": "Your account is ready",
+      "proOn": "Pro is on",
+      "proTurningOn": "Turning Pro on…",
+      "proWaiting": "Waiting for Stripe to confirm the payment…",
       "title": "Welcome. What should we watch first?",
       "titleName": "Welcome, {name}. What should we watch first?",
       "intro": "Pick one to start. You can add the others any time.",
@@ -9486,6 +9496,44 @@
       },
       "later": "Take me in, I'll set it up later",
       "demo": "Look around the live demo first"
+    },
+    "pro": {
+      "pageTitle": "Start with Pro",
+      "title": {
+        "node": "How many nodes do you have?",
+        "server": "How many servers do you have?"
+      },
+      "plan": "Your plan",
+      "how": "How you pay",
+      "monthly": "Monthly",
+      "yearly": "Yearly, {n} [[month/months]] free",
+      "less": "One fewer",
+      "more": "One more",
+      "slider": {
+        "node": "How many nodes",
+        "server": "How many servers"
+      },
+      "word": {
+        "node": "node | nodes",
+        "server": "server | servers"
+      },
+      "count": {
+        "node": "{n} [[node/nodes]]",
+        "server": "{n} [[server/servers]]"
+      },
+      "pay": "Pay {amount} and start",
+      "notCharged": "Nothing was charged.",
+      "credit": "{total} less your credit of {credit}.",
+      "noteMonthly": "Not sure? Take a guess. Next month’s bill evens it out, up or down.",
+      "noteYearly": {
+        "node": "For the whole year. Extra nodes are {perNode} a month each.",
+        "server": "For the whole year. Extra servers are {perNode} a month each."
+      },
+      "notNow": {
+        "node": "Not now, start free with {n} [[node/nodes]] →",
+        "server": "Not now, start free with {n} [[server/servers]] →"
+      },
+      "notNowPlain": "Not now, start free →"
     },
     "email": {
       "label": "Email address for the steps",

@@ -99,7 +99,10 @@ export type ClientFunnelEvent =
   | 'script_link_opened'
   | 'not_connected_shown'
   | 'get_started_seen'
-  | 'email_link_followed';
+  | 'email_link_followed'
+  // Going to Pro (ADR-363): "How many servers do you have?" and its "Not now".
+  | 'pro_step_seen'
+  | 'pro_not_now';
 
 /** What the welcome page offers first (ADR-311). */
 export type StartPick = 'website' | 'kubernetes' | 'servers' | 'later' | 'demo';
@@ -306,10 +309,11 @@ export const cloudApi = {
   plan: () => api<PlanInfo>('/plan'),
   billing: () => api<BillingState>('/plan/billing'),
   startBeta: () => api<BillingState>('/plan/beta', { method: 'POST' }),
-  checkout: (interval: BillingInterval, nodes?: number) =>
+  /** `returnTo` names the page Stripe goes back to (ADR-363): Plan & billing, or the welcome step. */
+  checkout: (interval: BillingInterval, nodes?: number, returnTo?: 'billing' | 'welcome') =>
     api<{ url: string }>('/plan/checkout', {
       method: 'POST',
-      body: nodes ? { interval, nodes } : { interval },
+      body: { interval, ...(nodes ? { nodes } : {}), ...(returnTo ? { returnTo } : {}) },
     }),
   portal: () => api<{ url: string }>('/plan/portal', { method: 'POST' }),
 };
