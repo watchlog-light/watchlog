@@ -11,7 +11,7 @@ Plan:  Cloud Free
 Limit: 3 nodes
 
 Pro lifts the limit. It is $5 a month for each node or server, or $50 a
-year.
+year, paid in advance.
 
 See Pro:
 https://cloud.watchlog.example/settings?tab=billing

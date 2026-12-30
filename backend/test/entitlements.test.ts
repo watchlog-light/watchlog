@@ -551,7 +551,7 @@ describe('limits (scenarios 9 and 10)', () => {
     expect(text).toContain('https://cloud.watchlog.example/settings?tab=billing');
     // The way out is the paid upgrade at the plans config's price (ADR-362), never a free beta.
     expect(text.replace(/\s+/g, ' ')).toContain(
-      'Pro lifts the limit. It is $5 a month for each node or server, or $50 a year.',
+      'Pro lifts the limit. It is $5 a month for each node or server, or $50 a year, paid in advance.',
     );
     expect(text.replace(/\s+/g, ' ')).toContain('Cloud Free allows 3 nodes');
     expect(text).not.toMatch(/beta|free during|try Pro|minimum/i);

@@ -9,7 +9,8 @@ already sending keep sending. Pro has no node limit.
 
 Sending now:   2 nodes
 Free includes: 3 nodes
-Pro:           $5 a month for each node or server, or $50 a year.
+Pro:           $5 a month for each node or server, or $50 a year, paid
+               in advance.
 
 See the plans:
 https://cloud.watchlog.example/settings?tab=billing
