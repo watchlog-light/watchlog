@@ -445,10 +445,10 @@ Devices that the old collector couldn't read are read from its next poll after t
 
 ## How devices count
 
-A network device is **one unit**, like a node or a server. **Wi-Fi access points managed by a
-controller are free.**
+**Three network devices count as one server**, rounded up over the whole organization: 1 to 3 are
+one, 4 are two, 7 are three. **Wi-Fi access points managed by a controller are free.**
 
 - **WatchLog Cloud Pro:** devices are in the same 95th-percentile count as nodes and servers,
-  at the same price per unit. Cloud Free has no network devices.
-- **Enterprise:** the licence's units include devices. Over the limit for 30 days in a row, no
+  so three of them cost what one server costs. Cloud Free has no network devices.
+- **Enterprise:** the licence's units count devices the same way, over the whole installation. Over the limit for 30 days in a row, no
   new devices can be added; those already added keep working ([licence](license.md)).

@@ -9382,3 +9382,34 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     needs no exception in the content policy, and stops off screen, in a hidden tab and under `prefers-reduced-motion`.
 - Consequences: when a check is added or its docs page changes, the number on the site follows with the next build, but the sentences don't: read the five pages
   again when a check changes what it can see. The demo's break-in is part of the site's pictures and of its "live demo" links, so taking it out of the demo changes these pages too.
+
+## ADR-362: $5 a node, no minimum, three nodes on Free
+
+- Date: 2026-12-30 · Status: accepted (the owner). Amends ADR-215 (the price and the minimum), ADR-177 (Free's node limit) and ADR-233 (what a network
+  device counts as). ADR-178's way of counting and billing stays: the 95th percentile of the hourly counts, a yearly commitment with the rest billed monthly
+- Context: ADR-215 set $3 a node with a $15 minimum when WatchLog was monitoring. Since then it also finds a break-in, shows open ports and missing
+  updates, and explains slow databases. The minimum meant that somebody with one server paid for five. Free's five nodes were enough for most small
+  companies to never need Pro.
+- Decision:
+  - **Pro is $5 a month for each node or server, or $50 a year.** $3 was too low for monitoring and security together, products that others sell
+    separately, each for more. Everything in Pro stays in it.
+  - **No minimum.** One server is $5. Everybody pays for what they run. `GET /plan` still answers `minimumMonth` for a dashboard tab opened before the
+    release; it is one node's price now, and deprecated.
+  - **No fixed sizes.** A price for "up to 10 servers" was considered and turned down: the eleventh server would double a bill. One more server must
+    never multiply what somebody pays; it adds one server's price.
+  - **Free is three nodes for new organisations.** Everything else in Free stays: every monitoring feature, the security checks and finding a break-in.
+  - **Nobody loses a node.** Every organisation from before 1.37.0 keeps five on Free. That is written on the organisation (`entitlements.free_nodes`) and
+    not worked out from its age or its present limits, because a move to Pro replaces the limits: back on Free the organisation gets its own five, whether
+    the billing service, a member of staff or the end of an offer moves it. A limit staff set by hand still goes over both.
+  - **Three network devices count as one node,** rounded up over the whole organisation: 1 to 3 are one, 4 are two. A switch is less work to watch than a
+    server, and at $5 a price per device would have been the largest line of an office's bill. The sum is one function, used by the hourly count,
+    the usage API, the staff pages and the licence, so they can't disagree. A licence only gains room. Wi-Fi access points stay free.
+  - **Own metrics don't change:** 200 series for each billed node, at least 1,000. The floor was five nodes' worth when five was the minimum; it stays, though
+    the minimum doesn't.
+- What a $5 bill leaves: ADR-215's reason for the minimum was the payment fee. Our own $5 card payments cost between $0.34 (a card from our own
+  country) and $0.52 (a foreign card, with the currency conversion). Stripe Billing takes another 0.7%, $0.04. So $4.44 to $4.62 of the smallest bill is left,
+  89 to 92%. For ten nodes on one bill the fixed part is spread: a foreign card costs about $2.90 with the conversion and Stripe Billing's $0.35, and $46.75 of
+  $50 is left, 93 to 94%. We accept the tenth that the smallest bill loses, so that the bill has no rule to explain.
+- Consequences: SPEC §3.1's third principle said that nothing that was ever free becomes paid. For a new organisation the fourth and fifth node did, so
+  the principle now says what we keep: nobody loses what they have. The same sentence goes from the website. Old release notes and decisions keep their
+  amounts; they were true when written. A subscription made at an older price would keep it: prices are looked up by their id, and none is ever changed.

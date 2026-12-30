@@ -39,28 +39,30 @@ Everything after that works as in the [Community edition](install.md): the same 
 
 ## Plans and limits
 
-|                                      | Cloud Free | Cloud Pro                                                                                                               |
-| ------------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Clusters or Server fleets            | 1          | Unlimited                                                                                                               |
-| Nodes (Kubernetes nodes and servers) | 5          | Unlimited                                                                                                               |
-| History                              | 3 days     | 30 days                                                                                                                 |
-| Users                                | 1          | Up to 10                                                                                                                |
-| Applications monitored               | 10         | Unlimited                                                                                                               |
-| [Uptime](uptime.md) monitors         | 5          | 50                                                                                                                      |
-| Shortest Uptime interval             | 5 minutes  | 1 minute                                                                                                                |
-| [Status page](status-pages.md)       | 1          | 1                                                                                                                       |
-| Status page without WatchLog's line  |            | ✓                                                                                                                       |
-| What changed and anomaly alerts      |            | ✓                                                                                                                       |
-| Has this happened before?            |            | ✓                                                                                                                       |
-| Support                              |            | Email, within 2 business days                                                                                           |
-| Price                                | Free       | $3 per node or server a month, $15 minimum (the first 5); annual: $30 per node a year (2 months free), at least 5 nodes |
+|                                      | Cloud Free | Cloud Pro                                                     |
+| ------------------------------------ | ---------- | ------------------------------------------------------------- |
+| Clusters or Server fleets            | 1          | Unlimited                                                     |
+| Nodes (Kubernetes nodes and servers) | 3          | Unlimited                                                     |
+| History                              | 3 days     | 30 days                                                       |
+| Users                                | 1          | Up to 10                                                      |
+| Applications monitored               | 10         | Unlimited                                                     |
+| [Uptime](uptime.md) monitors         | 5          | 50                                                            |
+| Shortest Uptime interval             | 5 minutes  | 1 minute                                                      |
+| [Status page](status-pages.md)       | 1          | 1                                                             |
+| Status page without WatchLog's line  |            | ✓                                                             |
+| What changed and anomaly alerts      |            | ✓                                                             |
+| Has this happened before?            |            | ✓                                                             |
+| Support                              |            | Email, within 2 business days                                 |
+| Price                                | Free       | $5 a month for each node or server, or $50 a year; no minimum |
 
-Every monitoring feature is in both plans. Pro adds [What changed](what-changed.md): anomaly detection that learns each metric's usual week, lists what left its range first when something breaks, and raises anomaly alerts; [Vitals](all-clusters.md): every cluster and Server fleet on one page, with what needs attention anywhere; and [Has this happened before?](probable-cause.md#has-this-happened-before-pro) on the Problems page: which causes came back in the last 30 days. SLO reports are **coming to Pro**; they are not built yet.
+**An organization that was on WatchLog Cloud before version 1.37.0 keeps 5 nodes on Free,** also after a time on Pro.
+
+Every monitoring feature is in both plans, and so are the [security checks](security.md) and finding a break-in. Pro adds [What changed](what-changed.md): anomaly detection that learns each metric's usual week, lists what left its range first when something breaks, and raises anomaly alerts; [Vitals](all-clusters.md): every cluster and Server fleet on one page, with what needs attention anywhere; and [Has this happened before?](probable-cause.md#has-this-happened-before-pro) on the Problems page: which causes came back in the last 30 days. SLO reports are **coming to Pro**; they are not built yet.
 
 **When you reach a limit,** nothing that already works stops:
 
 - **A second cluster** on Free can't be added: the dashboard says the plan allows one and how to change plan. (The API answers `409` with the problem type `plan-limit`.)
-- **A sixth node** on Free isn't accepted: its agent's data is refused, and the dashboard shows a banner with the count. The nodes that were already sending in the last 24 hours keep sending; a new node is refused only while the plan is full. (Ingest answers `402` for that node only.)
+- **A fourth node** on Free isn't accepted: its agent's data is refused, and the dashboard shows a banner with the count. The nodes that were already sending in the last 24 hours keep sending; a new node is refused only while the plan is full. (Ingest answers `402` for that node only.)
 - **A second user** on Free can't be invited. (The API answers `409` `plan-limit`.)
 - **An eleventh application** on Free can't be added: the Monitor dialog says the plan monitors 10 and links to Plan & billing. The ones already monitored keep working, also after a move from Pro to Free; stopping one makes room for another. (The API answers `409` `plan-limit` with `limit: "applications"`.) Settings › Plan & billing shows how many you monitor.
 
@@ -81,14 +83,16 @@ Pro bills one thing: the nodes, servers and network devices you monitor. Nothing
 
 Every hour WatchLog records how many nodes and servers sent data. A month's bill uses the **95th percentile** of those hourly counts, so a short autoscaling spike doesn't raise it: 10 nodes for most of the month and 40 for one day is billed as 10. The cluster agent and the applications' collectors aren't nodes. Settings › Plan & billing shows this month's count so far.
 
+**Three network devices count as one server,** rounded up over the whole organization: 1 to 3 switches or routers are one, 4 are two. Wi-Fi access points managed by a controller are free. So 6 servers and 4 switches are 8, $40 a month.
+
 A node is counted by what WatchLog itself sees: the node or server named on the metrics it stores and, on Kubernetes, the nodes the Kubernetes API lists. What an agent says about itself (its name in a request header, or its heartbeat) can't lower the count or let a node past the plan's limit.
 
 ## Paying for Pro
 
 An Owner upgrades in Settings › Plan & billing. **Upgrade** opens Stripe's own Checkout page, monthly or annual; **Manage billing** opens Stripe's customer portal for cards, invoices, a VAT number and cancelling. Card details never reach WatchLog's servers, and nothing is ever charged without a card you add yourself.
 
-- **Monthly:** $3 per node or server, on the count described above. The minimum is $15, which covers the first 5.
-- **Annual:** $30 per node a year (two months free) for the number of nodes you commit to, at least 5. Nodes above that number are billed monthly at $3.
+- **Monthly:** $5 for each node or server, on the count described above. There is no minimum: one server is $5, ten are $50.
+- **Annual:** $50 a year for each node or server you commit to, two months less than paying monthly. You can commit to one. What runs above that number is billed monthly at $5.
 - **A failed payment:** the Owners get an email, and Stripe retries. After 14 days unpaid the organization moves to Free; its data stays until its history runs out, and paying brings Pro back.
 - **Cancelling** is done in the portal. Settings › Plan & billing then shows the date Pro ends; after it the organization moves to Free.
 

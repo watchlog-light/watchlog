@@ -79,13 +79,14 @@ Everything else is the same as Community.
 A licence covers a number of **units**:
 
 - each **Kubernetes node** and each **server** (a Linux server, with whatever runs on it) is one;
-- each **network device** too ([network devices](network.md)), with **Wi-Fi access points free**.
+- **three network devices** are one too, rounded up over the installation: 1 to 3 are one, 4 are
+  two ([network devices](network.md)). **Wi-Fi access points are free**.
 
 WatchLog counts them from what your agents report, hour by hour. A day's count is its busiest
 hour, and the licence's count is the **highest daily count of the last 7 days**, so a burst of
 autoscaling for an hour doesn't count for a week, and a node removed today still counts until
 the week has passed. Settings → License shows the units used of allowed, and what they are made
-of (nodes, servers).
+of (nodes, servers, network devices).
 
 ## Over the limit
 

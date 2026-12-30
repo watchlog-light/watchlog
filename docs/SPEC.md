@@ -68,14 +68,14 @@ _Not part of the public specification._
 
 # 3. Editions and pricing
 
-> WatchLog Cloud opens as a beta in release 0.6.0, before the launch (ADR-173). While billing is off (`BILLING_LIVE=false`), Pro is free during the beta, with 14 days' notice before billing starts. On WatchLog Cloud billing is live since 2026-11-18 at ADR-215's price, so Pro is paid there; since 0.9.5 no page or email offers the beta's free Pro unless the billing service says it is off (ADR-205, amended).
+> WatchLog Cloud opens as a beta in release 0.6.0, before the launch (ADR-173). While billing is off (`BILLING_LIVE=false`), Pro is free during the beta, with 14 days' notice before billing starts. On WatchLog Cloud billing is live since 2026-11-18, first at ADR-215's price and since 1.37.0 at ADR-362's, so Pro is paid there; since 0.9.5 no page or email offers the beta's free Pro unless the billing service says it is off (ADR-205, amended).
 
 ## 3.1 Principles
 
 1. **The free product is complete, for every cluster you run.** Monitoring, service map and alerting are never paywalled.
 2. **Money comes from convenience and organisation-scale needs**: hosting, retention, a unified multi-cluster view, intelligence (anomaly detection), compliance and support.
-3. **Nothing that was ever free becomes paid.** Only new capabilities can be paid.
-4. **Simple unit: price per monitored node per month** (a Kubernetes node or a Docker host).
+3. **Nobody loses what they have.** What a plan includes may change for new organisations, never for one that already has it: Cloud Free went from 5 nodes to 3 in 1.37.0, and every organisation from before keeps its 5 (ADR-362). The security checks and finding a break-in are in every plan. (Until 1.37.0 this said that nothing that was ever free becomes paid; Free's fourth and fifth node did, for new organisations, so the sentence would no longer be true.)
+4. **Simple unit: price per monitored node per month** (a Kubernetes node or a server; three network devices count as one). One more node adds one node's price, never a larger step (ADR-362).
 
 ## 3.2 Edition matrix
 
@@ -83,9 +83,9 @@ _Not part of the public specification._
 |---|---|---|---|---|
 | Hosting | Self-hosted | WatchLog Cloud | WatchLog Cloud | Self-hosted or dedicated cloud |
 | License | AGPL-3.0 | — | — | Commercial (`ee/`) |
-| Price | Free | Free | **$3 / node or server / month** (min. $15 / month, which covers the first 5; ADR-215) | Custom quote |
+| Price | Free | Free | **$5 / node or server / month**, or $50 a year; no minimum (ADR-362) | Custom quote |
 | Clusters / Docker fleets | Unlimited (ADR-151) | 1 | Unlimited | Unlimited |
-| Nodes | Unlimited | Up to 5 | Unlimited | Unlimited |
+| Nodes | Unlimited | Up to 3 (5 for an organisation from before 1.37.0; ADR-362) | Unlimited | Unlimited |
 | Applications monitored (§4.12; a cost guard, never billed, ADR-262) | Unlimited | 10 in the organization | Unlimited | Unlimited |
 | Node, workload, pod, container metrics | ✓ | ✓ | ✓ | ✓ |
 | Docker host & container metrics | ✓ | ✓ | ✓ | ✓ |
@@ -99,7 +99,7 @@ _Not part of the public specification._
 | Data retention | Limited by your disk (default 15 d) | 3 days | 30 days | Configurable (1 year+) |
 | Users | Unlimited: Owner, Admin, Viewer (ADR-140) | 1 | Up to 10 | Unlimited |
 | Unified multi-cluster view: All clusters and fleets (0.11.0, ADR-226; rebuilt in 1.9.0, ADR-272), named Vitals with its map in 1.14.0 (ADR-288); its replay of one problem's story (1.17.0, ADR-310) | — (upgrade page) | — (upgrade page) | ✓ | ✓ |
-| Network devices: switches, routers, the map, ports and links (0.16.0, §4.17, ADR-233); Wi-Fi (CAPsMAN), a NAS and iSCSI, recorders ("is it recording?") and UPSes (0.17.0, ADR-234); a device is one unit, controller-managed Wi-Fi access points free | — (teaser) | — (teaser) | ✓ | ✓ (licence feature `network`) |
+| Network devices: switches, routers, the map, ports and links (0.16.0, §4.17, ADR-233); Wi-Fi (CAPsMAN), a NAS and iSCSI, recorders ("is it recording?") and UPSes (0.17.0, ADR-234); three devices count as one node, rounded up over the organisation (ADR-362), controller-managed Wi-Fi access points free | — (teaser) | — (teaser) | ✓ | ✓ (licence feature `network`) |
 | Your metrics (1.0.0, §4.18, ADR-236): series in the org | The installation's cap (20,000) | 200 | 200 for each billed node or server, at least 1,000 | The installation's cap |
 | Your metrics: series from one scraped endpoint or one token's pushes; sources (a token's remote write has no cap of its own: the org's series limit it, 1.0.1, ADR-240) | 500; no limit | 100; 3 | 500; no limit | 500; no limit |
 | Your metrics: dashboards (ADR-237) | 50, 24 widgets each | 1, 8 widgets | 50, 24 widgets each | 50, 24 widgets each |
@@ -129,9 +129,9 @@ Rows marked (Phase 6) are not in 0.6.0: Cloud pages and the site say "coming to 
 
 ## 3.3 Pricing rationale and billing
 
-- **$3 per node (or server) per month** (ADR-215, the owner's decision of 2026-11-18, before billing went live; it replaces the $1 this section first set). It stays well below typical per-host SaaS pricing: the goal is still to make "just use Cloud" cheaper than the time spent maintaining a self-hosted stack. A Linux server counts as one node, whatever runs on it (§4.15).
-- **Minimum $15 / month**, which covers the first 5 nodes: the number Cloud Free allows, so Pro's smallest bill starts where Free ends. Without a minimum, Stripe's fixed per-transaction fee would eat a large share of very small invoices. **Decided (ADR-178, amounts by ADR-215):** a graduated metered price, the first 5 nodes a flat $15, then $3 per node.
-- **Annual plan:** 2 months free (pay for 10, get 12): a committed node count at $30 per node a year ($2.50 a month), minimum 5, with nodes above it billed monthly at $3 (ADR-178, ADR-215).
+- **$5 per node (or server) per month** (ADR-362, the owner's decision of 2026-12-30; it replaces ADR-215's $3, which replaced the $1 this section first set). Since 1.32 to 1.36 the price covers monitoring and security together. It stays below typical per-host SaaS pricing: the goal is still to make "just use Cloud" cheaper than the time spent maintaining a self-hosted stack. A Linux server counts as one node, whatever runs on it (§4.15). Three network devices count as one node, rounded up over the organisation.
+- **No minimum** (ADR-362): one node is $5, eleven are $55. ADR-178 and ADR-215 had one because of Stripe's fixed fee per payment. At $5 a node the fee takes about a tenth of the smallest bill, and that is accepted: everybody pays for exactly what they run. Fixed sizes (a price for "up to 10") were turned down: one more server must never multiply somebody's bill.
+- **Annual plan:** 2 months free (pay for 10, get 12): a committed node count at $50 per node a year, from one node, with nodes above it billed monthly at $5 (ADR-178, ADR-362).
 - **Billable nodes** = the 95th percentile of hourly node counts in the billing period, so autoscaling spikes do not inflate the bill.
 - **Billing provider: Stripe** (Stripe Checkout + Billing + Customer Portal, usage-based price reported daily via Stripe usage records/meters). Invoices, tax and card management stay in Stripe; WatchLog stores only the Stripe customer and subscription IDs. Billing is a separate service in the private Cloud repository behind a provider interface; it writes the org's entitlements through an internal API, and the product never talks to Stripe (ADR-178). Built and tested on Stripe's test mode and stripe-mock; live once the payment entity exists (§16).
 - **Enterprise:** custom annual contracts, invoiced through Stripe.
@@ -1500,7 +1500,7 @@ Brought forward on 2026-11-13: the Cloud opens as a beta by invite from the wait
 
 - Multi-tenancy (§5.4), signup / login / GitHub OAuth, orgs, invites, onboarding wizard with live checklist (§10), funnel tracking and admin funnel page, lifecycle emails.
 - The marketing site on `watchlog.io` (landing, pricing, docs, blog), in its private repository (§9).
-- Plan limits (Free: 1 cluster, 5 nodes, 3 d). Stripe billing (per node with a minimum, p95 node count, Customer Portal; the amounts are §3.3's) in the private Cloud repository.
+- Plan limits (Free: 1 cluster, 3 nodes, 3 d). Stripe billing (per node, p95 node count, Customer Portal; the amounts are §3.3's) in the private Cloud repository.
 - Production deployment on the current server with Docker Compose behind the host's nginx (§5.5), backups, monitoring by WatchLog itself.
 - Security: RLS, the SSRF egress policy, 2FA, Turnstile, data export and deletion, an audited support mode, an independent review against OWASP ASVS L2 (ADR-181).
 - Trust pages on the site: terms, privacy, DPA, subprocessors, security, status (drafts for a lawyer's review).
