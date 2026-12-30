@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // How every page offers Pro (ADR-205, amended in 0.9.5), Cloud only: one rule, so no page
 // says Pro is free when it isn't.
-//   - the price from GET /plan: "Upgrade to Pro: $3 per node or server a month, $15 minimum";
+//   - the price from GET /plan: "Upgrade to Pro: $5 a month for each node or server";
 //   - without a price (the plan isn't read yet): "Upgrade to Pro", with no amount;
 //   - the beta's free Pro only while the billing service itself says it is reachable and
 //     not live. Billing out of reach, or not asked yet, is never read as "free".
@@ -21,14 +21,9 @@ export function useProOffer() {
   const beta = computed(() => plan.betaOpen);
   const price = computed(() => {
     const p = plan.info?.price;
-    return p
-      ? {
-          perNode: money(p.perNodeMonth, p.currency),
-          minimum: money(p.minimumMonth, p.currency),
-        }
-      : null;
+    return p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
   });
-  /** The link's words: "Upgrade to Pro · $3 per node →". */
+  /** The link's words: "Upgrade to Pro · $5 per node →". */
   const link = computed(() =>
     beta.value
       ? t('cloud.plan.tryPro')

@@ -43,10 +43,10 @@ const FREE: PlanInfo = {
 
 const PRICE = {
   currency: 'USD',
-  perNodeMonth: 3,
-  minimumMonth: 15,
-  annualPerNode: 30,
-  annualMinimumNodes: 5,
+  perNodeMonth: 5,
+  annualPerNode: 50,
+  annualMinimumNodes: 1,
+  devicesPerNode: 3,
 };
 /** The billing service's answer: the live switch on or off. */
 const billingIs = (live: boolean) => ({
@@ -123,9 +123,9 @@ describe('the plan strip', () => {
 
   it('Free: the price from GET /plan while billing is live; the beta only while billing says it is off; never "free" when billing can’t be reached', async () => {
     const want: Record<Billing, string> = {
-      live: 'Upgrade to Pro · $3 per node →',
+      live: 'Upgrade to Pro · $5 per node →',
       beta: 'Try Pro, free during beta →',
-      unreachable: 'Upgrade to Pro · $3 per node →',
+      unreachable: 'Upgrade to Pro · $5 per node →',
     };
     for (const b of ['live', 'beta', 'unreachable'] as Billing[]) {
       mockFetch({
@@ -221,9 +221,9 @@ describe('the banners', () => {
   it('the banner’s link is the same offer: the price when live, the beta only when billing says so; "Plan & billing" for an org that pays', async () => {
     const over = { ...FREE, usage: { ...FREE.usage, nodes: 5 }, refusedNodes: 1, price: PRICE };
     const want: Record<Billing, string> = {
-      live: 'Upgrade to Pro · $3 per node →',
+      live: 'Upgrade to Pro · $5 per node →',
       beta: 'Try Pro, free during beta →',
-      unreachable: 'Upgrade to Pro · $3 per node →',
+      unreachable: 'Upgrade to Pro · $5 per node →',
     };
     for (const b of ['live', 'beta', 'unreachable'] as Billing[]) {
       mockFetch({ 'GET /api/v1/plan': { status: 200, body: over }, ...billingRoute(b) });
@@ -333,7 +333,7 @@ describe('plan-limit messages', () => {
   const say = (wrapper: { get(s: string): { text(): string } }, limit: string) =>
     wrapper.get(`[data-testid="limit-${limit}"]`).text();
   const OFFER = {
-    live: 'Upgrade to Pro in Settings › Plan & billing: $3 per node, server or network device a month, $15 minimum.',
+    live: 'Upgrade to Pro in Settings › Plan & billing: $5 a month for each node or server.',
     beta: 'Try Pro, free during the beta, in Settings › Plan & billing.',
     plain: 'Upgrade to Pro in Settings › Plan & billing.',
   };
@@ -375,16 +375,14 @@ describe('plan-limit messages', () => {
     mockFetch({
       'GET /api/v1/plan': {
         status: 200,
-        body: { ...FREE, price: { ...PRICE, perNodeMonth: 4, minimumMonth: 20 } },
+        body: { ...FREE, price: { ...PRICE, perNodeMonth: 4 } },
       },
       ...billingRoute('live'),
     });
     const other = await mountWith(Harness);
     await usePlanStore().load();
     await flushPromises();
-    expect(say(other.wrapper, 'clusters')).toContain(
-      '$4 per node, server or network device a month, $20 minimum.',
-    );
+    expect(say(other.wrapper, 'clusters')).toContain('$4 a month for each node or server.');
   });
 
   it('billing out of reach, or no price yet: still the upgrade, never "free"', async () => {
@@ -420,7 +418,7 @@ describe('plan-limit messages', () => {
     for (const limit of ['clusters', 'users', 'nodes', 'other']) {
       expect(say(wrapper, limit), limit).toContain(OFFER.beta);
     }
-    expect(wrapper.text()).not.toContain('$3');
+    expect(wrapper.text()).not.toContain('$5');
   });
 
   it('an org that already pays is not offered Pro', async () => {

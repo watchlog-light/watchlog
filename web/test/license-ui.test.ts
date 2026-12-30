@@ -123,6 +123,9 @@ describe('the words', () => {
       'sso',
     ]);
     expect(unitParts({ nodes: 1, servers: 12 }, t)).toBe('1 node, 12 servers');
+    expect(unitParts({ nodes: 0, servers: 2, devices: 7 }, t)).toBe(
+      '0 nodes, 2 servers, 7 network devices (three count as one unit)',
+    );
   });
 });
 

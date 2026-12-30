@@ -33,12 +33,16 @@ export function featureNames(features: string[], t: Tr): string[] {
   return features.map((f) => (known[f] ? t(known[f]) : f));
 }
 
-/** What the units were made of: "48 nodes, 10 servers". */
+/**
+ * What the units were made of: "48 nodes, 10 servers". Network devices are as many as there are,
+ * so the words say how they count (ADR-362: three are one unit).
+ */
 export function unitParts(parts: Record<string, number>, t: Tr): string {
   const out: string[] = [];
   for (const [k, n] of Object.entries(parts)) {
     if (k === 'nodes') out.push(t('license.units.nodes', { n }, n));
     else if (k === 'servers') out.push(t('license.units.servers', { n }, n));
+    else if (k === 'devices') out.push(t('license.units.devices', { n }, n));
     else if (n) out.push(`${n} ${k}`);
   }
   return out.join(', ');

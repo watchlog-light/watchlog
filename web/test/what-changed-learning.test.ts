@@ -89,10 +89,10 @@ const FREE: PlanInfo = {
   downgrade: null,
   price: {
     currency: 'USD',
-    perNodeMonth: 3,
-    minimumMonth: 15,
-    annualPerNode: 30,
-    annualMinimumNodes: 5,
+    perNodeMonth: 5,
+    annualPerNode: 50,
+    annualMinimumNodes: 1,
+    devicesPerNode: 3,
   },
 };
 const PRO: PlanInfo = {
@@ -1003,11 +1003,9 @@ describe('the upgrade page’s hero: the same brain, waiting (ADR-201)', () => {
       expect(text(w, 'wc-up-ready')).toBe(
         `Upgrade today and it's ready on ${readyParts(readyIfStartedAt(now)).date}.`,
       );
-      expect(text(w, 'wc-up-badge')).toBe('Pro · $3 per node a month');
+      expect(text(w, 'wc-up-badge')).toBe('Pro · $5 per node a month');
       expect(text(w, 'wc-up-fine')).toContain(
-        c.kind === 'server'
-          ? '$3 per server a month, $15 minimum'
-          : '$3 per node a month, $15 minimum',
+        c.kind === 'server' ? '$5 per server a month' : '$5 per node a month',
       );
       // The brain waits: every segment empty, and the grid all "not seen yet".
       const brain = w.get('[data-testid="learning-brain"]');

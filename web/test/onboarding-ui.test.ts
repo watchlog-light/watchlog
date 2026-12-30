@@ -108,10 +108,10 @@ const FREE_PLAN = {
   downgrade: null,
   price: {
     currency: 'USD',
-    perNodeMonth: 3,
-    minimumMonth: 15,
-    annualPerNode: 30,
-    annualMinimumNodes: 5,
+    perNodeMonth: 5,
+    annualPerNode: 50,
+    annualMinimumNodes: 1,
+    devicesPerNode: 3,
   },
 };
 const BILLING_LIVE = {
@@ -335,7 +335,7 @@ describe('the wizard', () => {
     await flushPromises();
     const said = wrapper.get('form').text();
     expect(said).toContain(
-      'Cloud Free has one cluster or Server fleet; Pro has no limit on them. Upgrade to Pro in Settings › Plan & billing: $3 per node, server or network device a month, $15 minimum.',
+      'Cloud Free has one cluster or Server fleet; Pro has no limit on them. Upgrade to Pro in Settings › Plan & billing: $5 a month for each node or server.',
     );
     expect(said).not.toMatch(/beta|free during|Docker fleet/i);
     expect(calls.filter((c) => c.path === '/api/v1/plan')).toHaveLength(1);
@@ -624,7 +624,7 @@ describe('the first-week card', () => {
     expect(wrapper.get('[data-testid="first-week-channel"]').attributes('data-done')).toBe('true');
     const team = wrapper.get('[data-testid="first-week-teammate"]');
     expect(team.text()).toContain(
-      'Cloud Free has one user; Pro has room for your team. Upgrade to Pro in Settings › Plan & billing: $3 per node, server or network device a month, $15 minimum.',
+      'Cloud Free has one user; Pro has room for your team. Upgrade to Pro in Settings › Plan & billing: $5 a month for each node or server.',
     );
     expect(team.text()).not.toMatch(/beta|free during/i);
     expect(team.get('a').attributes('href')).toBe('/settings?tab=billing');

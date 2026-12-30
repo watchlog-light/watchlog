@@ -100,8 +100,8 @@
     "title": "Watch the attack from its first minute",
     "body": "Pro replays it, lets you go back in time, and keeps 30 days of past attacks.",
     "price": {
-      "servers": "{perNode} a server each month, {minimum} at least.",
-      "kubernetes": "{perNode} a node each month, {minimum} at least."
+      "servers": "{perNode} a month for each server.",
+      "kubernetes": "{perNode} a month for each node."
     },
     "beta": "It is free during the beta.",
     "see": "See Pro",

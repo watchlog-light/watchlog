@@ -5200,7 +5200,7 @@
       "upgradePro": "Upgrade to Pro · {perNode} per node →",
       "upgradeProPlain": "Upgrade to Pro →",
       "offer": {
-        "price": "Upgrade to Pro in Settings › Plan & billing: {perNode} per node, server or network device a month, {minimum} minimum.",
+        "price": "Upgrade to Pro in Settings › Plan & billing: {perNode} a month for each node or server.",
         "plain": "Upgrade to Pro in Settings › Plan & billing.",
         "beta": "Try Pro, free during the beta, in Settings › Plan & billing."
       },
@@ -5254,7 +5254,6 @@
         "proSupport": "Email support within 2 business days",
         "estimateFor": "Estimate for",
         "perMonth": "{amount} / month",
-        "minimum": "{minimum} minimum · {perNode} per node",
         "perNode": "{perNode} per node",
         "startBeta": "Start Pro, free during beta",
         "startBetaNote": "No card needed. After the beta, upgrading opens Stripe Checkout: card details go to Stripe, and WatchLog never sees or stores them.",
@@ -5280,11 +5279,10 @@
         "annual": "Annual · 2 months free",
         "interval": "Billing period",
         "perYear": "{amount} / year",
-        "annualMinimum": "{n} [[node/nodes]] minimum · {perNode} per node a year",
         "annualSaves": "{perNode} per node a year · saves {saves} a year",
         "annualCommit": "Annual commits to {n} [[node/nodes]]; nodes above it are billed monthly at {perNode}.",
         "countedTitle": "How nodes are counted",
-        "countedBody": "Every hour we record how many Kubernetes nodes, servers and network devices sent data (Wi-Fi access points managed by a controller are free). Your bill uses the 95th percentile of those counts, so a few hours of autoscaling don’t cost you a month.",
+        "countedBody": "Every hour we record how many Kubernetes nodes, servers and network devices sent data. {devices} network devices count as one server, rounded up (Wi-Fi access points managed by a controller are free). Your bill uses the 95th percentile of those counts, so a few hours of autoscaling don’t cost you a month.",
         "countedExample": "Example: 10 nodes most of the month and 40 for one busy day is billed as 10.",
         "countedLimit": "The plan's node limit counts the nodes and hosts that sent data in the last 24 hours. A new one over the limit is refused; the ones already sending never are.",
         "invoicesTitle": "Invoices and payment method",
@@ -5983,8 +5981,8 @@
         "newTab": "(opens in a new tab)"
       },
       "fine": {
-        "kubernetes": "{perNode} per node a month, {minimum} minimum, billed on the 95th percentile of your nodes.",
-        "docker": "{perNode} per server a month, {minimum} minimum, billed on the 95th percentile of your servers.",
+        "kubernetes": "{perNode} per node a month, billed on the 95th percentile of your nodes.",
+        "docker": "{perNode} per server a month, billed on the 95th percentile of your servers.",
         "stripe": "Paid through Stripe; cancel any time.",
         "community": "Your self-hosted install keeps everything it has today, with no limits."
       },
@@ -7633,7 +7631,7 @@
       "point3": "What changed across all of them, ranked",
       "point4": "Silent servers, old agents and broken alert channels in one place",
       "upgrade": "Upgrade to Pro",
-      "price": "{perNode} per node, server or network device a month · {minimum} minimum covers the first 5",
+      "price": "{perNode} a month for each node or server",
       "askOwner": "Ask an Owner to upgrade",
       "owners": "Owners: {names}",
       "tryCloud": "Try WatchLog Cloud",
@@ -8061,7 +8059,8 @@
     "units": {
       "used": "{used} of {limit} units",
       "nodes": "{n} node | {n} nodes",
-      "servers": "{n} server | {n} servers"
+      "servers": "{n} server | {n} servers",
+      "devices": "{n} network device (three count as one unit) | {n} network devices (three count as one unit)"
     },
     "over": {
       "line": "{used} of {limit} units. Your licence covers {limit}; contact us for a larger one.",

@@ -40,13 +40,13 @@ const FREE: PlanInfo = {
   period: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z', p95: 3, peak: 4 },
   refusedNodes: 0,
   downgrade: null,
-  // Pro's price as GET /plan gives it (the plans config, ADR-215): the page quotes it.
+  // Pro's price as GET /plan gives it (the plans config, ADR-362): the page quotes it.
   price: {
     currency: 'USD',
-    perNodeMonth: 3,
-    minimumMonth: 15,
-    annualPerNode: 30,
-    annualMinimumNodes: 5,
+    perNodeMonth: 5,
+    annualPerNode: 50,
+    annualMinimumNodes: 1,
+    devicesPerNode: 3,
   },
 };
 const PRO_BETA: PlanInfo = {
@@ -103,26 +103,36 @@ describe('Plan & billing while billing is off (the beta)', () => {
       'Pro is free until billing starts',
     );
     const estimate = () => wrapper.get('[data-testid="estimate"]').text();
-    // 12 nodes at $3: $36 a month.
-    expect(estimate()).toContain('$36 / month');
-    expect(estimate()).toContain('$3 per node');
+    // 12 nodes at $5: $60 a month.
+    expect(estimate()).toContain('$60 / month');
+    expect(estimate()).toContain('$5 per node');
     expect(wrapper.get('[data-testid="interval-monthly"]').attributes('aria-pressed')).toBe('true');
     await wrapper.get('[data-testid="interval-annual"]').trigger('click');
     expect(wrapper.get('[data-testid="interval-annual"]').attributes('aria-pressed')).toBe('true');
-    // Annual: $30 a node a year, ten months' price, so two months (12 × $6) are saved.
-    expect(estimate()).toContain('$360 / year');
-    expect(estimate()).toContain('$30 per node a year');
-    expect(estimate()).toContain('saves $72 a year');
-    // Below the minimum: annual commits to at least 5 nodes; monthly is the $15 minimum,
-    // which covers the first 5.
-    await wrapper.get('#estimate-nodes').setValue('4');
-    expect(estimate()).toContain('$150 / year');
-    expect(estimate()).toContain('5 nodes minimum');
+    // Annual: $50 a node a year, ten months' price, so two months (12 × $10) are saved.
+    expect(estimate()).toContain('$600 / year');
+    expect(estimate()).toContain('$50 per node a year');
+    expect(estimate()).toContain('saves $120 a year');
+    // No minimum (ADR-362): one node is one node's price, monthly and yearly, and four are four.
+    for (const [nodes, month, year] of [
+      ['1', '$5 / month', '$50 / year'],
+      ['3', '$15 / month', '$150 / year'],
+      ['4', '$20 / month', '$200 / year'],
+      ['10', '$50 / month', '$500 / year'],
+      ['11', '$55 / month', '$550 / year'],
+    ] as const) {
+      await wrapper.get('#estimate-nodes').setValue(nodes);
+      expect(estimate(), nodes).toContain(year);
+      await wrapper.get('[data-testid="interval-monthly"]').trigger('click');
+      expect(estimate(), nodes).toContain(month);
+      await wrapper.get('[data-testid="interval-annual"]').trigger('click');
+    }
+    expect(wrapper.text()).not.toMatch(/minimum/i);
     await wrapper.get('[data-testid="interval-monthly"]').trigger('click');
-    expect(estimate()).toContain('$15 / month');
-    expect(estimate()).toContain('$15 minimum · $3 per node');
-    await wrapper.get('#estimate-nodes').setValue('6');
-    expect(estimate()).toContain('$18 / month');
+    // Three network devices count as one server, said where the count is explained.
+    expect(wrapper.get('[data-testid="how-counted"]').text()).toContain(
+      '3 network devices count as one server',
+    );
 
     const start = wrapper.get('[data-testid="start-beta"]');
     expect(start.text()).toBe('Start Pro, free during beta');

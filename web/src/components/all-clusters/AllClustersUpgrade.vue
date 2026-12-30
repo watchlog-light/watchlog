@@ -24,9 +24,7 @@ const billing = ref<BillingState | null>(null);
 const action = computed(() => upgradeAction(props.access, auth.user?.role, billing.value));
 const price = computed(() => {
   const p = plan.info?.price;
-  return free.value && p
-    ? { perNode: money(p.perNodeMonth, p.currency), minimum: money(p.minimumMonth, p.currency) }
-    : null;
+  return free.value && p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
 });
 const demoUrl = computed(
   () => `${(auth.cloud?.sampleUrl ?? 'https://demo.watchlog.io').replace(/\/$/, '')}/all`,

@@ -279,10 +279,10 @@ async function mock(page: Page, w: World) {
           refusedNodes: 0,
           price: {
             currency: 'USD',
-            perNodeMonth: 3,
-            minimumMonth: 15,
-            annualPerNode: 30,
-            annualMinimumNodes: 5,
+            perNodeMonth: 5,
+            annualPerNode: 50,
+            annualMinimumNodes: 1,
+            devicesPerNode: 3,
           },
         });
       case '/plan/billing':

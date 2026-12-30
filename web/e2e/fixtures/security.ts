@@ -140,7 +140,7 @@ const PLAN_FREE = {
   usage: { clusters: 1, nodes: 3, kubernetesNodes: 0, dockerHosts: 3, users: 1, applications: 0 },
   period: { from: '2027-01-01T00:00:00Z', to: '2027-02-01T00:00:00Z', p95: 3, peak: 3 },
   refusedNodes: 0,
-  price: { currency: 'USD', perNodeMonth: 3, minimumMonth: 15 },
+  price: { currency: 'USD', perNodeMonth: 5 },
 };
 
 const CLOUD = {

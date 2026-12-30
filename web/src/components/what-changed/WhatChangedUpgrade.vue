@@ -61,11 +61,7 @@ const billing = ref<BillingState | null>(null);
 const action = computed(() => upgradeAction(props.access, auth.user?.role, billing.value));
 const price = computed(() => {
   const p = plan.info?.price;
-  if (!free.value || !p) return null;
-  return {
-    perNode: money(p.perNodeMonth, p.currency),
-    minimum: money(p.minimumMonth, p.currency),
-  };
+  return free.value && p ? { perNode: money(p.perNodeMonth, p.currency) } : null;
 });
 const live = computed(() => !!(billing.value?.available && billing.value.live));
 

@@ -2,12 +2,12 @@
 // The sidebar's plan line (0.10.1, design/cloud Sidebar): one compact row instead of the
 // plan card. Cloud only; Community has no plan, so no row. The numbers are GET /plan's, which
 // the shell already reads every minute: no new request.
-//   - Free: "Free · 3 of 5 nodes", a thin bar (warning from 4 of 5) and "Upgrade →";
+//   - Free: "Free · 2 of 3 nodes", a thin bar (warning from 80%) and "Upgrade →";
 //   - Pro (and any plan without a node limit): a "Pro" label and "9 servers · 30 days of
 //     data", "nodes" when every cluster of the org is a Kubernetes cluster. No bar, no upsell.
 import type { PlanInfo } from '@/api/cloud';
 
-/** From this share of the node limit the bar is in the warning colour (4 of 5). */
+/** From this share of the node limit the bar is in the warning colour (3 of 3, or 4 of 5 for an org that kept 5). */
 export const PLAN_WARN_SHARE = 0.8;
 
 export type PlanLine =

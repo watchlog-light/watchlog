@@ -68,9 +68,10 @@ export interface PlanInfo {
   price?: {
     currency: string;
     perNodeMonth: number;
-    minimumMonth: number;
     annualPerNode: number;
     annualMinimumNodes: number;
+    /** Network devices that count as one node or server (ADR-362). */
+    devicesPerNode: number;
   };
   downgrade: {
     graceUntil: string;
