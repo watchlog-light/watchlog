@@ -188,23 +188,25 @@ Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [good 
 Every arrow points the way the connection is opened: agents connect out, and nothing connects in to your machines. With Docker Compose, agents also go through `web`, so only one port is open.
 
 ```mermaid
-flowchart TB
+flowchart LR
+  subgraph yours["Your clusters and servers"]
+    agents["Agents<br/>(node, cluster, server)"]
+    collector["Integrations collector"] -->|"read-only"| apps["Your databases,<br/>queues, web servers"]
+  end
   browser["Browser"] --> web
   clients["AI assistants (MCP),<br/>scripts (REST API)"] --> web
   subgraph server["WatchLog server"]
-    web["web (dashboard)"] --> backend["backend<br/>(API, MCP, ingest)"]
+    web["web<br/>(dashboard)"] --> backend["backend<br/>(API, MCP, ingest)"]
     backend --> pg[("PostgreSQL")]
     backend --> vm[("VictoriaMetrics")]
     worker["alert worker"] --> pg
     worker --> vm
   end
-  worker --> out["Slack, Telegram,<br/>email, webhooks"]
-  subgraph yours["Your clusters and servers"]
-    agents["Agents<br/>(node, cluster, server)"]
-    collector["Integrations collector"] -->|"read-only"| apps["Your databases,<br/>queues, web servers"]
-  end
   agents -->|"every 15 s"| backend
   collector --> backend
+  worker --> out["Slack, Telegram,<br/>email, webhooks"]
+  out ~~~ room[" "]
+  style room fill:none,stroke:none
 ```
 
 ### Repository layout
