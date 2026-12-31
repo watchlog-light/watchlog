@@ -9498,5 +9498,6 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     after Accept. Checked with Cloudflare's own script: no cookie, nothing stored, and the address it reports has no query string.
   - **Cloud, the demo and the status pages stay without it.** Their pages go out with `no-transform` in `Cache-Control`, which forbids Cloudflare to change them. The proxy
     in front of the containers adds it, not the containers: Caddy, in the web image, doesn't compress an answer that carries it. Their Content-Security-Policy stays as it is.
+  - **The blog** is a site of its own and has no such policy, so it gets the counter too. The privacy page says what the blog loads.
 - Consequences: Cloudflare no longer recompresses those pages (zstd); they arrive as gzip from the server, about 1.3 KB more for a status page and nothing for the dashboard.
   Self-hosted: nothing changes. Behind your own Cloudflare zone, the same header at your proxy does the same.
