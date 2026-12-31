@@ -9485,3 +9485,18 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
 - The mode with billing off (`BILLING_LIVE=false`) stays, for an installation that runs Cloud without it. Its texts in the panel now say "free for now" and "until
   billing starts". The names inside stay (`source: 'beta'`, `POST /plan/beta`, `beta_until`): they are stored in databases and called by the billing service.
 - Release notes, older decisions and the phases in the SPEC keep the word; it was true when they were written.
+
+## ADR-366: Cloudflare's visit counter on the marketing site, nowhere else
+
+- Date: 2026-12-31 · Status: accepted (the owner). Adds to ADR-324 (Google Analytics on the marketing site) and keeps its rule for the product
+- Context: Cloudflare, which delivers watchlog.io and its subdomains, adds its Web Analytics script to every HTML page that passes, except for visitors in the EU.
+  The Content-Security-Policy of the site and of Cloud blocked it, so visitors elsewhere saw an error in the console. The demo has no such policy, so nothing
+  there blocked it.
+- Decision:
+  - **watchlog.io allows it and says so.** `script-src` names `https://static.cloudflareinsights.com`; the reports go to `/cdn-cgi/rum` on the site's own domain. The
+    privacy page describes it, says that it doesn't ask, and promises only what is still true. The banner asks about Google Analytics by name, which still loads only
+    after Accept. Checked with Cloudflare's own script: no cookie, nothing stored, and the address it reports has no query string.
+  - **Cloud, the demo and the status pages stay without it.** Their pages go out with `no-transform` in `Cache-Control`, which forbids Cloudflare to change them. The proxy
+    in front of the containers adds it, not the containers: Caddy, in the web image, doesn't compress an answer that carries it. Their Content-Security-Policy stays as it is.
+- Consequences: Cloudflare no longer recompresses those pages (zstd); they arrive as gzip from the server, about 1.3 KB more for a status page and nothing for the dashboard.
+  Self-hosted: nothing changes. Behind your own Cloudflare zone, the same header at your proxy does the same.

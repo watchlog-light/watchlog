@@ -1283,7 +1283,7 @@ Built with Nuxt 4 in static mode, light pages with dark parts (§11, ADR-326), E
 ## 9.3 SEO and analytics
 
 - Each page: unique `<title>`, meta description, Open Graph image (dark, green accent), JSON-LD (`SoftwareApplication`, `FAQPage`).
-- Site analytics: Google Analytics 4 on the marketing site only (ADR-324; Microsoft Clarity until 2026-12-21), loaded only after the visitor accepts, never on token pages; never in the product (ADR-119). UTM parameters captured into `users.signup_source` on signup.
+- Site analytics: Google Analytics 4 on the marketing site only (ADR-324; Microsoft Clarity until 2026-12-21), loaded only after the visitor accepts, never on token pages; and Cloudflare's visit counter, which Cloudflare adds to the site's pages without asking, except in the EU (ADR-366). Never in the product, the demo or the status pages (ADR-119). UTM parameters captured into `users.signup_source` on signup.
 
 # 10. Signup and onboarding — Cloud (shipped in 0.6.0; ADR-175, ADR-176, ADR-179)
 
