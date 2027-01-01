@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -17,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -42,6 +44,7 @@ import (
 	"github.com/watchlog-light/watchlog/agent/internal/nginxlog"
 	"github.com/watchlog-light/watchlog/agent/internal/podmap"
 	"github.com/watchlog-light/watchlog/agent/internal/runner"
+	"github.com/watchlog-light/watchlog/agent/internal/security"
 	"github.com/watchlog-light/watchlog/agent/internal/security/known"
 	"github.com/watchlog-light/watchlog/agent/internal/sender"
 	"github.com/watchlog-light/watchlog/agent/internal/servedby"
@@ -460,6 +463,7 @@ func run(args []string, stdout io.Writer) int {
 				}
 				netCollector.Names = network.ServerNames(ids)
 				resolve := network.DockerResolver(ids)
+				own := serverAddrs(os.DirFS(paths.Proc), time.Now)
 				netCollector.Resolver = func() *network.Resolver {
 					r := resolve()
 					// The server's own listening ports name local destinations (ADR-210).
@@ -468,7 +472,7 @@ func run(args []string, stdout io.Writer) int {
 						for _, l := range groups.Listeners() {
 							ports[l.Port] = network.Dest{Kind: network.DstWorkload, WorkloadKind: l.Kind, Workload: l.Name}
 						}
-						r.SetLocal(ports, network.LocalAddrs())
+						r.SetLocal(ports, own())
 					}
 					return r
 				}
@@ -753,6 +757,31 @@ func run(args []string, stdout io.Writer) int {
 	r.Run(ctx)
 	slog.Info("agent stopped; undelivered batches stay buffered")
 	return 0
+}
+
+// ownAddrsEvery is how long the server's own addresses are kept: they hardly ever change, and
+// the kernel's table of them is long on a server with many routes.
+const ownAddrsEvery = time.Minute
+
+// serverAddrs are the server's own addresses (ADR-369): the machine's, also when the agent runs
+// in a container with a network of its own, where this process only has the container's.
+func serverAddrs(proc fs.FS, now func() time.Time) func() []netip.Addr {
+	var (
+		mu   sync.Mutex
+		at   time.Time
+		last []netip.Addr
+	)
+	return func() []netip.Addr {
+		mu.Lock()
+		defer mu.Unlock()
+		if t := now(); last == nil || t.Sub(at) >= ownAddrsEvery {
+			at = t
+			if _, last = security.HostAddrs(proc); len(last) == 0 {
+				last = network.LocalAddrs()
+			}
+		}
+		return last
+	}
 }
 
 // routeSources are what a server's Served by routes are worked out from (ADR-290): the nginx

@@ -6,9 +6,13 @@ import (
 	"net/netip"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
 
+	"github.com/watchlog-light/watchlog/agent/internal/collectors/network"
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/nics"
 	"github.com/watchlog-light/watchlog/agent/internal/collectors/runtime"
 	"github.com/watchlog-light/watchlog/agent/internal/config"
@@ -131,5 +135,50 @@ func TestRouteSources(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("routes:\n got %v\nwant %v", got, want)
+	}
+}
+
+// The agent's own container has a network of its own: the server's addresses are the machine's,
+// from its first process, and not this process's (ADR-369).
+func TestServerAddrs(t *testing.T) {
+	leaf := func(a string) string { return "     |-- " + a + "\n        /32 host LOCAL\n" }
+	proc := fstest.MapFS{"1/net/fib_trie": {Data: []byte("Main:\n" + leaf("203.0.113.7") + leaf("172.17.0.1"))}}
+	now := time.Unix(1_800_000_000, 0)
+	addrs := serverAddrs(proc, func() time.Time { return now })
+	r := network.NewResolver(nil, nil)
+	r.SetLocal(nil, addrs())
+	for a, own := range map[string]bool{"203.0.113.7": true, "203.0.113.8": false} {
+		if d, ok := r.Resolve(netip.MustParseAddr(a), 22); !ok || d.Own != own || d.Name != "203.0.113.0/24" {
+			t.Errorf("%s:22 → %+v %v, want own=%v", a, d, ok, own)
+		}
+	}
+
+	// Kept for a minute, then read again.
+	proc["1/net/fib_trie"] = &fstest.MapFile{Data: []byte(leaf("198.51.100.4"))}
+	old, next := netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("198.51.100.4")
+	now = now.Add(ownAddrsEvery - time.Second)
+	if got := addrs(); !slices.Contains(got, old) {
+		t.Errorf("within the minute: %v", got)
+	}
+	now = now.Add(time.Second)
+	if got := addrs(); !slices.Equal(got, []netip.Addr{next}) {
+		t.Errorf("after a minute: %v", got)
+	}
+
+	// Without the machine's table, this process's own addresses, as before.
+	if got, want := serverAddrs(fstest.MapFS{}, time.Now)(), network.LocalAddrs(); !slices.Equal(got, want) {
+		t.Errorf("without a table: %v, want %v", got, want)
+	}
+}
+
+// What the table of the server's addresses costs: 200 container networks, read once a minute.
+func BenchmarkServerAddrs(b *testing.B) {
+	var trie strings.Builder
+	for i := range 800 {
+		trie.WriteString("     |-- " + netip.AddrFrom4([4]byte{172, 18, byte(i / 250), byte(i % 250)}).String() + "\n        /32 host LOCAL\n")
+	}
+	proc := fstest.MapFS{"1/net/fib_trie": {Data: []byte(trie.String())}}
+	for b.Loop() {
+		serverAddrs(proc, time.Now)()
 	}
 }
