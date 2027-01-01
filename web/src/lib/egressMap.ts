@@ -528,8 +528,21 @@ export function strangerOf(q: EgressQuestion): Stranger {
 /** "six", "14". */
 const inWords = (n: number, t: T) => (n <= 12 ? t(`egress.map.number.${n}`) : whole(n));
 
+/** Enough tries to say that the way is shut, as the server counts them for a place he knows. */
+const NEVER_MIN_TRIES = 3;
+/** How often a new place was tried, when not one try got through; else 0. */
+function shutTries(q: EgressQuestion, m: EgressMap): number {
+  const p = m.right.find((x) => x.key === q.place);
+  return p && p.failed >= NEVER_MIN_TRIES && p.failed >= p.connections ? p.failed : 0;
+}
+
 /** Who, when it began, whether anything else of his talks to it, and how much went out. */
 function askText(q: EgressQuestion, m: EgressMap, s: Speaker): string {
+  const tries = shutTries(q, m);
+  const text = askWords(q, m, s, tries > 0);
+  return tries ? s.t('egress.map.ask.failed', { text, n: whole(tries) }) : text;
+}
+function askWords(q: EgressQuestion, m: EgressMap, s: Speaker, shut: boolean): string {
   const who = named(q.apps, q.appCount, s);
   const sends = q.sent >= q.received;
   const first = {
@@ -537,14 +550,18 @@ function askText(q: EgressQuestion, m: EgressMap, s: Speaker): string {
     when: momentOf(q.first, s),
   };
   const u = m.question?.updated;
-  const began = s.t(sends ? 'egress.map.ask.send' : 'egress.map.ask.ask', first);
+  const began = s.t(`egress.map.ask.${shut ? 'try' : sends ? 'send' : 'ask'}`, first);
   if (u) {
     const min = Math.max(1, Math.round((Date.parse(q.first) - Date.parse(u.at)) / 60_000));
     const values = { first: began, n: inWords(min, s.t), to: u.to ?? '' };
     return s.t(u.to ? 'egress.map.ask.updatedTo' : 'egress.map.ask.updated', values, min);
   }
   const others = q.others.length
-    ? s.t('egress.map.ask.others', { who: named(q.others, q.others.length, s) }, q.others.length)
+    ? s.t(
+        shut ? 'egress.map.ask.othersTry' : 'egress.map.ask.others',
+        { who: named(q.others, q.others.length, s) },
+        q.others.length,
+      )
     : s.t('egress.map.ask.nobody');
   const much = q.sent >= 1e6 ? s.t('egress.map.ask.wentOut', { size: size(q.sent) }) : '';
   return s.t('egress.map.ask.all', { first: began, others: `${others}${much}` });

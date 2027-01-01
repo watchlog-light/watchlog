@@ -201,6 +201,23 @@ describe('the box beside the map', () => {
     expect(facts(p)).toContain('Updated before it?: Yes, 08:06');
   });
 
+  it('a new place where no try got through says so, and not that something was sent', () => {
+    const m = place(of(FLEET), 'd:cdn-sync.example', { connections: 117, failed: 117 });
+    const q = m.questions[0]!;
+    const fleet = over(m, { questions: [{ ...q, sent: 0, others: ['reverent_austin'] }] });
+    expect(panelOf(fleet, null, false, speaker(FLEET)).text).toBe(
+      'backup first tried it yesterday at 23:14. reverent_austin tries it too. None of 117 tries got through.',
+    );
+    // Two tries say nothing yet, and one that got through is a connection.
+    for (const n of [
+      { connections: 2, failed: 2 },
+      { connections: 117, failed: 116 },
+    ])
+      expect(
+        panelOf(place(of(FLEET), 'd:cdn-sync.example', n), null, false, speaker(FLEET)).text,
+      ).toMatch(/^backup began to send there/);
+  });
+
   it('a place pressed: who, since when, sent and received, every address', () => {
     const p = panelOf(of(FLEET), right('p:amazon-s3-storage'), false, speaker(FLEET));
     expect(p.head).toBe('Amazon S3');
