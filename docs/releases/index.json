@@ -51,6 +51,14 @@
   ],
   "releases": [
     {
+      "version": "1.38.1",
+      "date": "2027-01-01",
+      "kind": "fix",
+      "categories": ["Servers"],
+      "title": "Your own server is known to an agent in Docker too",
+      "summary": "The Egress page names your own server when the agent runs in a container, and says so when no try to a new place got through."
+    },
+    {
       "version": "1.38.0",
       "date": "2027-01-01",
       "kind": "feature",
