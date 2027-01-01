@@ -12,7 +12,6 @@
 // GET /egress/policy suggests a policy for one Kubernetes workload as YAML text (ADR-190):
 // read-only, public for tokens like the other GETs; a Docker fleet gets 404 with the reason.
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
-import { sql } from 'kysely';
 import { Type } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { sendProblem } from '../../lib/problem.js';
@@ -26,7 +25,6 @@ import {
   bestExpectation,
   EGRESS_EXPECTED_MAX,
   EGRESS_PATTERN_MAX,
-  covers,
   identityKey,
   loadExpectations,
   parsePattern,
@@ -35,6 +33,7 @@ import {
   type ParsedExpectation,
 } from './expected.js';
 import type { ClusterKind, SourceIdentity } from './inventory.js';
+import { coversAlert, identityOf, resolveAnswered, SourceInput, SourceOut } from './marks.js';
 import {
   flavourOrder,
   gatherPolicy,
@@ -116,6 +115,9 @@ const RowSchema = Type.Object({
       ids: Type.Array(Type.String({ format: 'uuid' }), {
         description: 'The expectations covering the sources (removing them all undoes it)',
       }),
+      kind: Type.Union([Type.Literal('expected'), Type.Literal('shut')], {
+        description: 'shut: marked "shut on purpose", it should fail',
+      }),
     }),
     Type.Null(),
   ]),
@@ -156,30 +158,6 @@ export const EgressSchema = Type.Object({
 
 const Ident = (description: string) =>
   Type.Optional(Type.String({ minLength: 1, maxLength: 253, description }));
-const SourceInput = Type.Object(
-  {
-    namespace: Ident('Kubernetes: the namespace'),
-    workloadKind: Ident('Kubernetes: the workload kind'),
-    workload: Ident('Kubernetes: the workload'),
-    composeProject: Ident('Docker: the Compose project'),
-    composeService: Ident('Docker: the Compose service'),
-    host: Ident('Docker: the host (a container outside Compose)'),
-    container: Ident('Docker: the container (outside Compose)'),
-  },
-  { additionalProperties: false },
-);
-type SourceIn = Partial<Record<keyof typeof SourceInput.properties, string>>;
-
-const SourceOut = Type.Object({
-  namespace: Type.Optional(Type.String()),
-  workloadKind: Type.Optional(Type.String()),
-  workload: Type.Optional(Type.String()),
-  composeProject: Type.Optional(Type.String()),
-  composeService: Type.Optional(Type.String()),
-  host: Type.Optional(Type.String()),
-  container: Type.Optional(Type.String()),
-});
-
 const ScopeOut = Type.Object({
   node: Type.Optional(Type.String({ description: 'Server fleets: every source on this server' })),
   composeProject: Type.Optional(
@@ -217,6 +195,10 @@ export const ExpectationSchema = Type.Object({
     description: 'The alert it was marked from, and resolved',
   }),
   matches: Type.Integer({ description: 'Inventory rows it covers now' }),
+  kind: Type.Union([Type.Literal('expected'), Type.Literal('shut')], {
+    description:
+      'expected: this is ours; shut: "shut on purpose", this should fail, and an alert is sent when one gets through',
+  }),
 });
 
 const DateTime = Type.String({ format: 'date-time' });
@@ -262,97 +244,10 @@ export const PolicySchema = Type.Object({
   ),
 });
 
-/** The API's source, in the cluster's vocabulary, as the inventory's identity (ADR-185). */
-function identityOf(kind: ClusterKind, s: SourceIn): SourceIdentity | string {
-  if (kind === 'kubernetes') {
-    if (s.composeProject || s.composeService || s.host || s.container)
-      return 'A Kubernetes source is a namespace, workload kind and workload';
-    if (!s.namespace || !s.workloadKind || !s.workload)
-      return 'A Kubernetes source needs namespace, workloadKind and workload';
-    return { namespace: s.namespace, workload_kind: s.workloadKind, workload: s.workload };
-  }
-  // A server's service or process group (ADR-212): on its server.
-  if (s.workloadKind || s.workload) {
-    if (s.namespace || s.composeProject || s.composeService || s.container)
-      return 'A server source is a Compose service, a container on its server, or a service or process group on its server';
-    if (
-      !s.host ||
-      !s.workload ||
-      (s.workloadKind !== 'Service' && s.workloadKind !== 'ProcessGroup')
-    )
-      return 'A service or process group source needs host, workloadKind (Service or ProcessGroup) and workload';
-    return { host: s.host, workload_kind: s.workloadKind, workload: s.workload };
-  }
-  if (s.namespace)
-    return 'A server source is a Compose service, a container on its server, or a service or process group on its server';
-  if (s.composeProject || s.composeService) {
-    if (!s.composeProject || !s.composeService || s.host || s.container)
-      return 'A Compose source needs composeProject and composeService (and nothing else)';
-    return { compose_project: s.composeProject, compose_service: s.composeService };
-  }
-  if (!s.host || !s.container) return 'A Docker source needs host and container';
-  return { host: s.host, container: s.container };
-}
-
 const sourceLabel = (s: SourceIdentity | null) => (s ? Object.values(s).join('/') : 'every source');
 
 /** At most this many sources in one expectation ("these process groups"). */
 const EGRESS_SOURCES_MAX = 500;
-
-/** A source's identity from its alert's labels (the inverse of rules.ts sourceLabels). */
-function identityOfLabels(l: Record<string, string>): SourceIdentity | null {
-  if (l.workload && l.workload_kind && l.namespace)
-    return { namespace: l.namespace, workload_kind: l.workload_kind, workload: l.workload };
-  if (l.workload && l.workload_kind && l.node)
-    return { host: l.node, workload_kind: l.workload_kind, workload: l.workload };
-  if (l.compose_project && l.compose_service)
-    return { compose_project: l.compose_project, compose_service: l.compose_service };
-  if (l.node && l.container) return { host: l.node, container: l.container };
-  return null;
-}
-
-/**
- * Does an expectation cover all of an egress alert: every member of a merged Raw IP alert (all
- * listed), or the source's every destination of a "New external destination" alert, or its one
- * destination? Only then does marking it from the alert resolve the alert: a part left uncovered
- * would open it again with a new message.
- */
-function coversAlert(e: ParsedExpectation, alert: { labels: unknown; details: unknown }): boolean {
-  const labels = (alert.labels ?? {}) as Record<string, string>;
-  const d = (alert.details ?? {}) as {
-    destination?: string;
-    port?: number;
-    class?: string;
-    members?: { labels: Record<string, string> }[];
-    memberCount?: number;
-    destinations?: { destination: string; port: number; class: string }[];
-    count?: number;
-  };
-  if (Array.isArray(d.members)) {
-    if (d.memberCount !== undefined && d.memberCount > d.members.length) return false;
-    return d.members.every((m) => {
-      const source = identityOfLabels(m.labels);
-      return (
-        !!source &&
-        covers(e, {
-          source,
-          destination: d.destination ?? '',
-          port: Number(d.port),
-          destination_class: d.class ?? '',
-        })
-      );
-    });
-  }
-  const source = identityOfLabels(labels);
-  if (!source) return false;
-  if (Array.isArray(d.destinations) && (d.count ?? 0) > d.destinations.length) return false;
-  const list = Array.isArray(d.destinations)
-    ? d.destinations
-    : [{ destination: d.destination ?? '', port: Number(d.port), class: d.class ?? '' }];
-  return list.every((x) =>
-    covers(e, { source, destination: x.destination, port: x.port, destination_class: x.class }),
-  );
-}
 
 /** The API's scope, in the cluster's vocabulary, as stored (ADR-185's label names). */
 function scopeOf(
@@ -438,6 +333,7 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
         createdBy: e.created_by ? (users.get(e.created_by) ?? null) : null,
         alertStateId: e.alert_state_id,
         matches: counts.get(e.id) ?? 0,
+        kind: e.kind,
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -490,6 +386,12 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
             ),
             scope: Type.Optional(ScopeInput),
             comment: Type.Optional(Type.String({ maxLength: 500 })),
+            kind: Type.Optional(
+              Type.Union([Type.Literal('expected'), Type.Literal('shut')], {
+                description:
+                  '"shut": it should fail. The same two alerts stay quiet, and "Something shut is open again" is sent when a connection gets through',
+              }),
+            ),
             alertId: Type.Optional(
               Type.String({
                 format: 'uuid',
@@ -585,6 +487,7 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
           alert_state_id: alert?.id ?? null,
           created_by: request.user!.id,
           comment,
+          kind: body.kind ?? 'expected',
         })
         .onConflict((oc) => oc.doNothing())
         .returning('id')
@@ -599,6 +502,7 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
           cluster: row.id,
           pattern: parsed.pattern.text,
           port: port ?? 'any',
+          ...(body.kind === 'shut' ? { kind: 'shut' } : {}),
           source:
             scopeLabel(scope) ?? (sources ? `${sources.length} sources` : sourceLabel(source)),
         },
@@ -606,22 +510,9 @@ export const egressRoutes: FastifyPluginAsyncTypebox<{
       let alertResolved = false;
       if (alert) {
         const fresh = (await loadExpectations(db, orgId, row.id)).find((e) => e.id === inserted.id);
-        const whole = !!fresh && coversAlert(fresh, alert);
+        const whole = !!fresh && coversAlert([fresh], alert);
         if (whole && alert.state !== 'resolved') {
-          // Resolved at once, with no message: the person marked it, nothing to tell them.
-          const done = await db
-            .updateTable('alert_states')
-            .set({
-              state: 'resolved',
-              resolved_at: new Date(now()),
-              resolved_reason: 'expected',
-              resolved_by: request.user!.id,
-              version: sql`version + 1`,
-            })
-            .where('id', '=', alert.id)
-            .where('state', '<>', 'resolved')
-            .executeTakeFirst();
-          alertResolved = done.numUpdatedRows === 1n;
+          alertResolved = await resolveAnswered(db, alert.id, request.user!.id, now());
         }
         await db
           .insertInto('alert_activity')

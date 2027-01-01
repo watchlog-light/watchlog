@@ -215,6 +215,9 @@ func (c *Collector) Collect() ([]metrics.Sample, error) {
 		out = append(out, e.samples(k, c.Bytes)...)
 	}
 	out = append(out, c.httpSamples(now)...)
+	for _, n := range res.publicNetworks() {
+		out = append(out, metrics.New("watchlog_host_public_network", 1, "network", n))
+	}
 	out = append(out, c.selfMetrics()...)
 	return out, nil
 }
@@ -242,7 +245,8 @@ func (c *Collector) destination(cgroup uint64, src Source, addr netip.Addr, port
 				}
 				dst = Dest{Kind: DstService, Namespace: ns, Service: svc, Port: dst.Port}
 			} else if dst.Kind == DstExternal {
-				dst.Name = name
+				// The name says where it goes, also when it leads back to this server.
+				dst.Name, dst.Own = name, false
 			}
 		}
 	}

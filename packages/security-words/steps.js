@@ -9,6 +9,7 @@ import {
   quoted,
   quotedAddress,
   quotedAll,
+  quotedImage,
   quotedPath,
   quotedPattern,
 } from './names.js';
@@ -284,6 +285,85 @@ const strange = (f, side, level) => [
   programStop(f),
   ...(level === 'break-in' ? [leftBehind(side)] : []),
 ];
+
+/**
+ * The three steps after "No, it isn't ours" on the Egress page (ADR-367): what it says, what
+ * stops it, and the keys it could read. `f` is the source: a container, a Compose service, a
+ * service, a process group, a workload or the one-offs of an image, by the names the agent sent.
+ */
+export function strangerSteps(f) {
+  const words = (key) => step(`stranger_${key}`);
+  // One-offs of an image: each run is gone when somebody looks, so what starts them counts.
+  if (f.kind === 'image') {
+    const image = quotedImage(f.name);
+    const ns = f.namespace && quoted(f.namespace);
+    return f.namespace
+      ? [
+          kubectl('stranger_runs', null, ns && `kubectl -n ${ns} get jobs,pods -o wide`),
+          words('starter'),
+          words('keys'),
+        ]
+      : [
+          step('stranger_runs', null, image && `sudo docker ps -a --filter ancestor=${image}`),
+          step(
+            'stranger_starter',
+            null,
+            image && `sudo grep -rlsF ${image} /etc/cron* /var/spool/cron /etc/systemd/system`,
+          ),
+          words('keys'),
+        ];
+  }
+  const name = quoted(f.name);
+  if (f.kind === 'container')
+    return [
+      step('stranger_log', null, name && `sudo docker logs --tail 50 ${name}`),
+      step('stranger_freeze', null, name && `sudo docker pause ${name}`),
+      step('stranger_keys', null, name && `sudo docker inspect ${name}`),
+    ];
+  if (f.kind === 'compose') {
+    const on = name && quoted(f.project) && `sudo docker compose -p ${quoted(f.project)}`;
+    return [
+      step('stranger_log', null, on && `${on} logs --tail 50 ${name}`),
+      step('stranger_freeze', null, on && `${on} pause ${name}`),
+      step('stranger_keys', null, on && `${on} ps -q ${name} | xargs -r sudo docker inspect`),
+    ];
+  }
+  if (f.kind === 'service')
+    return [
+      step('stranger_log', null, name && `sudo journalctl -u ${name} -n 50`),
+      step('stranger_stop', null, name && `sudo systemctl stop ${name}`),
+      step('stranger_keys', null, name && `systemctl cat ${name}`),
+    ];
+  // A group's name is made from a program, a script or a class, so it finds the processes and
+  // never ends one by itself.
+  if (f.kind === 'group')
+    return [
+      step('stranger_who', null, name && `ps -eo pid,user,lstart,args | grep -F ${name}`),
+      words('freeze_group'),
+      words('keys'),
+    ];
+  const kind = KINDS[f.workloadKind];
+  const ns = quoted(f.namespace);
+  const can = kind && ns && isPlain(f.name);
+  const on = can && `kubectl -n ${ns}`;
+  const it = can && `'${kind}/${f.name}'`;
+  const cron = kind === 'cronjob';
+  const stop = {
+    deployment: `${on} scale ${it} --replicas=0`,
+    statefulset: `${on} scale ${it} --replicas=0`,
+    daemonset: `${on} patch ${it} -p '{"spec":{"template":{"spec":{"nodeSelector":{"stopped":"yes"}}}}}'`,
+    job: `${on} patch ${it} -p '{"spec":{"suspend":true}}'`,
+    cronjob: `${on} patch ${it} -p '{"spec":{"suspend":true}}'`,
+    pod: `${on} delete ${it}`,
+  }[kind];
+  return [
+    cron
+      ? kubectl('stranger_runs', null, can && `${on} get jobs,pods`)
+      : kubectl('stranger_log', null, can && `${on} logs ${it} --all-containers --tail=50`),
+    kubectl(cron ? 'stranger_suspend' : 'stranger_stop', null, can && stop),
+    kubectl('stranger_keys', null, can && `${on} describe ${it}`),
+  ];
+}
 
 /** What Egress shows of it. */
 const onEgress = () => [step('net_look'), step('net_expected')];

@@ -462,6 +462,16 @@ export const SECURITY_WORDS = {
     read_token:
       "If it isn't yours, look what the pod's service account may do: somebody else can do the same now.",
     read_other: "If it isn't yours, change what lies there.",
+    stranger_log: 'See what it says',
+    stranger_who: 'See what it is',
+    stranger_runs: 'See its last runs',
+    stranger_starter: 'Find what starts it, and stop that',
+    stranger_freeze: 'Freeze it, traces stay',
+    stranger_freeze_group:
+      'Freeze it, traces stay: sudo kill -STOP and the number at the start of its line',
+    stranger_stop: 'Stop it',
+    stranger_suspend: 'Stop its next runs',
+    stranger_keys: 'Change the keys it can read',
     net_look: 'The Egress page shows where it connects to, since when and how much it sends.',
     net_expected: 'If it is yours, mark the address as expected there too.',
     cloud_off:

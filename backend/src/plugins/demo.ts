@@ -182,6 +182,12 @@ export const DEMO_QUERY_ROUTES: readonly string[] = [
   'GET /api/v1/overview/all',
   // Connections by port, on the Security page (ADR-348).
   'GET /api/v1/security/visits',
+  // The Egress page's map and its list (ADR-367).
+  'GET /api/v1/egress/map',
+  'GET /api/v1/egress/list',
+  'GET /api/v1/egress/new',
+  // What something that is gone tried to reach.
+  'GET /api/v1/clusters/:id/gone',
 ];
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);

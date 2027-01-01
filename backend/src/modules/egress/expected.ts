@@ -11,8 +11,12 @@
 // "Internet" (beyond the agent's cap) names nothing and is never expected.
 // Who it is for: one source (`source`), some sources (`sources`), a scope (`scope`: a server's
 // sources by `node`, a Compose project's by `compose_project`, a namespace's by `namespace`), or
-// every source (none of them).
+// every source (none of them). A one-off container, pod or Job goes away with its random name, so
+// a mark for it names its image (ADR-368): a row then has that `joined` identity beside its own.
+// A mark is one of two kinds: 'expected' (this is ours), or 'shut' (ADR-370: this should fail).
+// Both keep "New external destination" and Raw IP quiet; only 'expected' is ours to allow.
 import { isIPv4, isIPv6 } from 'node:net';
+import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import type { DestinationClass, SourceIdentity } from './inventory.js';
 
@@ -189,8 +193,11 @@ export interface ExpectationScope {
   compose_project?: string;
 }
 
+export type MarkKind = 'expected' | 'shut';
+
 export interface Expectation {
   id: string;
+  kind: MarkKind;
   pattern: string;
   port: number | null;
   source: SourceIdentity | null;
@@ -229,6 +236,8 @@ export function inScope(scope: ExpectationScope, s: SourceIdentity): boolean {
 
 export interface CoverableRow {
   source: SourceIdentity;
+  /** A one-off's identity by image, which marks may name instead of its own (ADR-368). */
+  joined?: SourceIdentity | null;
   destination: string;
   port: number;
   destination_class: string;
@@ -240,10 +249,15 @@ export interface CoverableRow {
  */
 export function covers(e: ParsedExpectation, r: CoverableRow): boolean {
   if (e.port !== null && e.port !== r.port) return false;
-  if (e.source && identityKey(e.source) !== identityKey(r.source)) return false;
-  if (e.sources) {
-    const k = identityKey(r.source);
-    if (!e.sources.some((s) => identityKey(s) === k)) return false;
+  if (e.source || e.sources) {
+    const own = identityKey(r.source);
+    const joined = r.joined ? identityKey(r.joined) : null;
+    const same = (s: SourceIdentity) => {
+      const k = identityKey(s);
+      return k === own || k === joined;
+    };
+    if (e.source && !same(e.source)) return false;
+    if (e.sources && !e.sources.some(same)) return false;
   }
   if (e.scope && !inScope(e.scope, r.source)) return false;
   return patternMatches(e.parsed, r.destination, r.destination_class);
@@ -283,7 +297,11 @@ export function bestExpectation(
   return best;
 }
 
-/** A cluster's expectations, parsed (a row that no longer parses is skipped). */
+/** A mark for exact sources, one exact name or network and one port: what the page's answers make. */
+export const maybeExact = (e: ParsedExpectation): boolean =>
+  (!!e.source || !!e.sources) && e.port !== null && e.parsed.kind !== 'suffix';
+
+/** A cluster's marks of both kinds, parsed (a row that no longer parses is skipped). */
 export async function loadExpectations(
   db: Database,
   orgId: string,
@@ -293,6 +311,7 @@ export async function loadExpectations(
     .selectFrom('egress_expected')
     .select([
       'id',
+      'kind',
       'pattern',
       'port',
       'source',
@@ -313,6 +332,7 @@ export async function loadExpectations(
     if (!parsed.ok) continue;
     out.push({
       id: r.id,
+      kind: r.kind as MarkKind,
       pattern: r.pattern,
       port: r.port,
       source: asIdentity(r.source),
@@ -337,20 +357,45 @@ export function copyOf(e: ParsedExpectation | null) {
   };
 }
 
+/** A one-off's identity by image, as marks and alerts name it (ADR-368). */
+export const imageIdentity = (image: string, namespace?: string): SourceIdentity =>
+  namespace === undefined ? { image } : { namespace, image };
+
+/** The joined identity of a source the inventory has found to be a one-off; null for the rest. */
+export const joinedOf = (
+  source: SourceIdentity,
+  s: { image: string | null; one_off: boolean | null } | undefined,
+): SourceIdentity | null =>
+  s?.one_off && s.image ? imageIdentity(s.image, source.namespace) : null;
+
 /**
  * Brings every inventory row of a cluster in line with its expectations: a covered row gets
  * the most specific expectation's pattern, who marked it and when; an uncovered one gets
  * nothing. Called after each change to the expectations; the minute job fills new rows as it
- * inserts them. Returns how many rows changed.
+ * inserts them, and asks for the rows of `only` once it knows that they are one-offs. Returns
+ * how many rows changed.
  */
 export async function syncExpected(
   db: Database,
   orgId: string,
   clusterId: string,
-  list?: ParsedExpectation[],
+  only?: SourceIdentity[],
 ): Promise<number> {
-  const expectations = list ?? (await loadExpectations(db, orgId, clusterId));
-  const rows = await db
+  if (only?.length === 0) return 0;
+  const expectations = await loadExpectations(db, orgId, clusterId);
+  if (only && expectations.length === 0) return 0;
+  const oneOffs = new Map(
+    (
+      await db
+        .selectFrom('egress_sources')
+        .select(['source', 'image', 'one_off'])
+        .where('org_id', '=', orgId)
+        .where('cluster_id', '=', clusterId)
+        .where('one_off', '=', true)
+        .execute()
+    ).map((r) => [identityKey(asIdentity(r.source)!), r]),
+  );
+  let q = db
     .selectFrom('egress_destinations')
     .select([
       'id',
@@ -363,12 +408,17 @@ export async function syncExpected(
       'approved_at',
     ])
     .where('org_id', '=', orgId)
-    .where('cluster_id', '=', clusterId)
-    .execute();
+    .where('cluster_id', '=', clusterId);
+  if (only) {
+    const keys = only.map((s) => JSON.stringify(s));
+    q = q.where(sql<boolean>`source = ANY(${keys}::jsonb[])`);
+  }
+  const rows = await q.execute();
   const groups = new Map<string, { copy: ReturnType<typeof copyOf>; ids: string[] }>();
   for (const r of rows) {
     const source = asIdentity(r.source)!;
-    const copy = copyOf(bestExpectation(expectations, { ...r, source }));
+    const joined = joinedOf(source, oneOffs.get(identityKey(source)));
+    const copy = copyOf(bestExpectation(expectations, { ...r, source, joined }));
     if (
       copy.pattern === r.pattern &&
       copy.approved_by === r.approved_by &&

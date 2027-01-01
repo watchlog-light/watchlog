@@ -84,6 +84,13 @@ export function problemAbout(i: AboutInput): { kind: ProblemKind; about: Problem
   }
   if (l.device) return out('device', l.device, null);
   if (l.pvc) return out('volume', l.pvc, l.namespace);
+  // One-off containers and Jobs of an image (ADR-368): there is no one object to lead to.
+  if (l.image && !l.container && !l.workload)
+    return out(
+      i.platform === 'server' ? 'container' : 'workload',
+      `${l.image} (one-off)`,
+      l.namespace ?? null,
+    );
   if (i.platform === 'server') {
     if (l.compose_service) return out('container', l.compose_service, l.compose_project);
     if (l.container) return out('container', l.container, l.node ?? l.host);

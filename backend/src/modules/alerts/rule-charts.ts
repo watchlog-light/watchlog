@@ -637,7 +637,7 @@ const podOrContainerStrip = (c: Ctx, t: ChartTarget) =>
 async function egressChart(
   c: Ctx,
   t: ChartTarget,
-  what: 'connections' | 'sent',
+  what: 'connections' | 'sent' | 'through',
 ): ReturnType<Definition> {
   const l = t.labels;
   const m: string[] = ['dst_kind="external"'];
@@ -651,15 +651,23 @@ async function egressChart(
   add('compose_service', l.compose_service);
   add('host', l.compose_service ? undefined : l.node);
   add('container', l.compose_service ? undefined : l.container);
+  // One-off containers and Jobs (ADR-368): any run, whatever its random name.
+  if (l.image)
+    m.push(l.namespace ? 'workload_kind=~"Pod|Job"' : 'container!="", compose_service=""');
   add('dst', l.destination);
   add('dst_port', l.port);
   if (what === 'sent') m.push('dir="sent"');
   const step = Math.max(60, c.step);
-  const metric = what === 'sent' ? 'watchlog_flow_bytes_total' : 'watchlog_flow_connections_total';
+  const metric = {
+    sent: 'watchlog_flow_bytes_total',
+    connections: 'watchlog_flow_connections_total',
+    // The completed handshakes: what got through (ADR-370).
+    through: 'watchlog_flow_connect_latency_seconds_count',
+  }[what];
   const series = await c.range(`sum(increase(${metric}{${m.join(', ')}}[${step}s]))`, step);
   const wide = { ...c, step };
   const panel = linePanel(
-    what,
+    what === 'through' ? 'connections' : what,
     what === 'sent' ? 'bytes' : 'count',
     lines(wide, series, { name: () => `${l.destination ?? ''}${l.port ? `:${l.port}` : ''}` }),
   );
@@ -802,6 +810,7 @@ export const RULE_CHARTS: Record<string, Definition> = {
   'egress.new_destination': (c, t) => egressChart(c, t, 'connections'),
   'egress.raw_ip': (c, t) => egressChart(c, t, 'connections'),
   'egress.large_upload_new': (c, t) => egressChart(c, t, 'sent'),
+  'egress.shut_open': (c, t) => egressChart(c, t, 'through'),
 
   'docker.container.restarts': stripAndUsage(podOrContainerStrip),
 

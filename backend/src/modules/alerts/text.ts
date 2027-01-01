@@ -506,9 +506,13 @@ export function alertText(a: AlertTextInput): AlertText {
   return fallback;
 }
 
-/** "orders", "shop/api" (a Compose service), "redis": the source of an egress alert. */
+/**
+ * "orders", "shop/api" (a Compose service), "redis", "One-off containers from bash" (ADR-368):
+ * the source of an egress alert.
+ */
 export function egressSource(l: Record<string, string>): string {
   if (l.workload) return l.workload;
+  if (l.image) return `One-off ${l.namespace ? 'jobs' : 'containers'} from ${l.image}`;
   if (l.compose_service)
     return l.compose_project ? `${l.compose_project}/${l.compose_service}` : l.compose_service;
   return l.container ?? '';
@@ -537,6 +541,7 @@ function memberNoun(labels: Record<string, string>[], many: boolean): string {
       if (l.group || l.workload_kind === 'ProcessGroup') return 'group';
       if (l.unit || l.workload_kind === 'Service') return 'unit';
       if (l.compose_service) return 'compose';
+      if (l.image) return 'image';
       if (l.container) return 'container';
       if (l.workload) return 'workload';
       return 'other';
@@ -549,6 +554,7 @@ function memberNoun(labels: Record<string, string>[], many: boolean): string {
     compose: ['Compose service', 'Compose services'],
     container: ['container', 'containers'],
     workload: ['workload', 'workloads'],
+    image: ['image', 'images'],
     other: ['source', 'sources'],
   };
   return words[one!]![many ? 1 : 0];
@@ -637,7 +643,9 @@ function egressText(a: AlertTextInput): AlertText | null {
     };
   }
   if (!who || !dest) return null;
-  const docker = !l.workload;
+  const docker = !l.workload && !l.namespace;
+  // "One-off containers from bash" are several; every other source is one.
+  const many = !!l.image;
   switch (a.ruleKey) {
     case 'egress.new_destination': {
       const others = num(d.others);
@@ -676,7 +684,7 @@ function egressText(a: AlertTextInput): AlertText | null {
     }
     case 'egress.raw_ip':
       return {
-        title: `${who} connects to ${target} by IP address`,
+        title: `${who} ${many ? 'connect' : 'connects'} to ${target} by IP address`,
         why: join(
           num(d.connections) !== null && `${counted(num(d.connections)!, 'connection')} in 10 min`,
           'no DNS name behind it',
@@ -693,6 +701,19 @@ function egressText(a: AlertTextInput): AlertText | null {
         ),
         code: [target],
       };
+    case 'egress.shut_open': {
+      // ADR-370: somebody said this should fail, and it no longer does.
+      const n = num(d.connections);
+      const marked = str(d.markedAt);
+      return {
+        title: `Something shut is open again: ${many ? who.replace(/^O/, 'o') : who} got through to ${target}`,
+        why: join(
+          n !== null && `${counted(n, 'connection')} got through in the last hour`,
+          marked && `marked "shut on purpose" on ${dayMonth(marked)}`,
+        ),
+        code: [target],
+      };
+    }
   }
   return null;
 }

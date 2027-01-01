@@ -157,6 +157,18 @@ export declare function stepsOf(
   finding: { code: string; level?: string; facts: SecurityFacts },
   side: SecuritySide,
 ): { text: Phrase; cmd?: string; where?: string }[];
+/** What talks to a place that isn't theirs, by the names the agent sent. */
+export interface Stranger {
+  kind: 'container' | 'compose' | 'service' | 'group' | 'workload' | 'image';
+  name: string;
+  project?: string;
+  namespace?: string;
+  workloadKind?: string;
+}
+/** The three steps after "No, it isn't ours" on the Egress page. */
+export declare function strangerSteps(
+  source: Stranger,
+): { text: Phrase; cmd?: string; where?: string }[];
 /** The first step about a login that wasn't theirs: its sessions end and it can't come back. */
 export declare function lockOut(facts: SecurityFacts): {
   text: Phrase;
@@ -180,6 +192,8 @@ export declare function quotedPath(path: unknown): string | null;
 /** The same as a pattern of `find`, for whoever's home it is in. */
 export declare function quotedPattern(path: unknown): string | null;
 export declare function quotedAddress(address: unknown): string | null;
+/** An image's name without its tag, in quotes; null for anything else. */
+export declare function quotedImage(image: unknown): string | null;
 export declare function portOf(n: unknown): number | null;
 
 type Tree = { [key: string]: string | Tree };

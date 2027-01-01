@@ -377,6 +377,89 @@ describe('every REST route as org B with org A ids', () => {
     }
   });
 
+  it("egress page (ADR-367, ADR-370): B can't read or answer A's clusters' places, nor what is gone; B's own hold none of A's", async () => {
+    const call = async (
+      as: SeededOrg,
+      method: 'GET' | 'POST',
+      url: string,
+      extra: { query?: Record<string, string>; payload?: object } = {},
+    ) =>
+      w.app.inject({
+        method,
+        url: `/api/v1${url}`,
+        cookies: { wl_session: await as.session() },
+        ...extra,
+      });
+    const before = await fingerprint(A.orgId);
+    const reads = (o: SeededOrg, cluster: string): [string, Record<string, string>][] => [
+      ['/egress/map', { cluster, range: '7d' }],
+      ['/egress/list', { cluster, range: '7d' }],
+      ['/egress/new', { cluster }],
+      ['/egress/place-days', { cluster, place: `d:zz${o.label.replace(/^zz/, '')}.example.org` }],
+    ];
+    const items = (o: SeededOrg, cluster: string) => [
+      {
+        destination: `api.${o.label}.example.org`,
+        port: 443,
+        sources: [
+          cluster === o.k8s.id
+            ? { namespace: 'shop', workloadKind: 'Deployment', workload: 'orders' }
+            : { composeProject: `${o.label}-shop`, composeService: 'api' },
+        ],
+      },
+    ];
+    for (const id of [A.k8s.id, A.docker.id]) {
+      for (const [url, query] of reads(A, id)) {
+        const b = await call(B, 'GET', url, { query });
+        expect(b.statusCode, `${url} ${id}`).toBe(404);
+        expect(leaks(b.body, id + JSON.stringify(query))).toEqual([]);
+      }
+      const gone = await call(B, 'GET', `/clusters/${id}/gone`, {
+        query: { kind: 'pod', namespace: 'shop', name: 'orders-1' },
+      });
+      expect(gone.statusCode).toBe(404);
+      expect(leaks(gone.body, id)).toEqual([]);
+      for (const answer of ['ours', 'shut']) {
+        const r = await call(B, 'POST', '/egress/answers', {
+          payload: { cluster: id, answer, items: items(A, id) },
+        });
+        expect(r.statusCode, r.body).toBe(404);
+        expect(leaks(r.body, id + 'zzalpha')).toEqual([]);
+      }
+    }
+    // A's marks by their ids, through B's own cluster and through A's.
+    for (const cluster of [B.k8s.id, A.k8s.id]) {
+      const r = await call(B, 'POST', '/egress/answers/undo', {
+        payload: { cluster, ids: A.expectedIds },
+      });
+      expect(r.statusCode).toBe(404);
+    }
+    expect(await fingerprint(A.orgId)).toEqual(before);
+
+    for (const id of [B.k8s.id, B.docker.id]) {
+      const map = await call(B, 'GET', '/egress/map', { query: { cluster: id, range: '7d' } });
+      expect(map.statusCode, map.body).toBe(200);
+      expect(leaks(map.body)).toEqual([]);
+      const list = await call(B, 'GET', '/egress/list', { query: { cluster: id, range: '7d' } });
+      expect(list.body).toContain('api.zzbeta.example.org');
+      expect(leaks(list.body)).toEqual([]);
+      const done = await call(B, 'POST', '/egress/answers', {
+        payload: { cluster: id, answer: 'ours', items: items(B, id) },
+      });
+      expect(done.statusCode, done.body).toBe(201);
+      const undone = await call(B, 'POST', '/egress/answers/undo', {
+        payload: { cluster: id, ids: done.json().ids },
+      });
+      expect(undone.statusCode).toBe(204);
+    }
+    // The control: A reads its own.
+    for (const id of [A.k8s.id, A.docker.id]) {
+      const list = await call(A, 'GET', '/egress/list', { query: { cluster: id, range: '7d' } });
+      expect(list.body).toContain('api.zzalpha.example.org');
+    }
+    expect(await fingerprint(A.orgId)).toEqual(before);
+  });
+
   it("security (ADR-348): B can't read A's clusters' ports, findings or visits, and B's own hold none of A's", async () => {
     const read = async (as: SeededOrg, url: string, cluster: string) =>
       w.app.inject({

@@ -160,6 +160,58 @@ describe('Docker vocabulary', () => {
   });
 });
 
+describe('Something shut is open again (ADR-370)', () => {
+  const details = {
+    destination: '203.0.113.0/24',
+    port: 22,
+    class: 'public_network',
+    connections: 2,
+    markedAt: '2026-11-10T09:00:00.000Z',
+  };
+  const at = { destination: '203.0.113.0/24', port: '22' };
+
+  it('one-off containers by their image, in every channel, with a link to their rows', () => {
+    const p = payload('server', 'egress.shut_open', { image: 'bash', ...at }, details);
+    const m = renderMessage(p, BASE);
+    const title = 'Something shut is open again: one-off containers from bash got through to';
+    expect(m.items[0]).toMatchObject({
+      title: `${title} 203.0.113.0/24:22`,
+      why: '2 connections got through in the last hour · marked "shut on purpose" on 10 Nov',
+      link: `${BASE}/egress?cluster=c-1&image=bash&q=203.0.113.0%2F24`,
+    });
+    expect(m.subject).toBe(`[Warning] ${title} 203.0.113.0/24:22 in edge-fleet`);
+    expect(telegramText(m)).toContain(`${title} <code>203.0.113.0/24:22</code>`);
+    expect(JSON.stringify(slackBody(m, p))).toContain(`${title} \`203.0.113.0/24:22\``);
+    expect(webhookBody(p, m, Date.parse(AT))).toMatchObject({
+      alerts: [{ labels: { image: 'bash', ...at }, title: `${title} 203.0.113.0/24:22` }],
+    });
+  });
+
+  it('a workload, and the Jobs of an image in a namespace', () => {
+    const one = renderMessage(
+      payload('kubernetes', 'egress.shut_open', { ...KUBE, ...at }, details),
+      BASE,
+    );
+    expect(one.items[0]!.title).toBe(
+      'Something shut is open again: orders got through to 203.0.113.0/24:22',
+    );
+    const jobs = renderMessage(
+      payload(
+        'kubernetes',
+        'egress.shut_open',
+        { namespace: 'shop', image: 'curl', ...at },
+        details,
+      ),
+      BASE,
+    );
+    expect(jobs.items[0]).toMatchObject({
+      title:
+        'Something shut is open again: one-off jobs from curl got through to 203.0.113.0/24:22',
+      link: `${BASE}/egress?cluster=c-1&namespace=shop&image=curl&q=203.0.113.0%2F24`,
+    });
+  });
+});
+
 describe('Large upload and the resolve message', () => {
   it('names the size in MiB, the threshold and the first seen', () => {
     const p = payload('kubernetes', 'egress.large_upload_new', KUBE, {

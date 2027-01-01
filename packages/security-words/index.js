@@ -9,6 +9,6 @@ export * from './quiet.js';
 export * from './render.js';
 export * from './rows.js';
 export { isLogin, isOutside, isProgram, linkedWith, ORDERS, placeKey, whenOf } from './links.js';
-export { lockOut, stepsOf } from './steps.js';
+export { lockOut, stepsOf, strangerSteps } from './steps.js';
 export { CIRCLES, pastTitle, storyOf } from './story.js';
 export { SECURITY_WORDS } from './words.js';

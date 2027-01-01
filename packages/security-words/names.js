@@ -18,6 +18,12 @@ export function quotedAll(names) {
   return all.length > 0 && all.every((n) => n !== null) ? all.join(' ') : null;
 }
 
+const IMAGE = /^[a-z0-9]+(?:[._-]+[a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)*$/i;
+
+/** An image's name without its tag, in quotes; null for anything else. */
+export const quotedImage = (image) =>
+  typeof image === 'string' && image.length <= 253 && IMAGE.test(image) ? `'${image}'` : null;
+
 const FILE = /^(\/[A-Za-z0-9._+][A-Za-z0-9._+-]*)+$/;
 const HOME = /^((?:\/[a-z]+)?\/(?:home|homes|Users)\/)\*\*\*\//;
 

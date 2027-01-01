@@ -378,6 +378,10 @@ export function egressLink(base: string, l: Record<string, string>, clusterId: s
   } else if (l.compose_service) {
     q.set('project', l.compose_project ?? '');
     q.set('service', l.compose_service);
+  } else if (l.image) {
+    // One-off containers or Jobs, joined by their image (ADR-368).
+    if (l.namespace) q.set('namespace', l.namespace);
+    q.set('image', l.image);
   } else {
     if (l.node) q.set('host', l.node);
     if (l.container) q.set('container', l.container);

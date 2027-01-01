@@ -63,6 +63,11 @@ import {
   runEgressMinute,
   type EgressDeps,
 } from './modules/egress/inventory.js';
+import {
+  EGRESS_ONE_OFFS_ALL_EVERY_MS,
+  EGRESS_ONE_OFFS_EVERY_MS,
+  runEgressOneOffs,
+} from './modules/egress/one-offs.js';
 import { listsSource } from './modules/security/lists/current.js';
 import { LISTS_EVERY_MS, refreshLists } from './modules/security/lists/daily.js';
 import { runSecurity, SECURITY_EVERY_MS, type SecurityDeps } from './modules/security/task.js';
@@ -245,6 +250,17 @@ const egressTasks: WorkerTask[] = egress
         name: 'egress-minute',
         everyMs: EGRESS_MINUTE_EVERY_MS,
         run: (now) => runEgressMinute(egress, now),
+      },
+      // One-off containers and Jobs, joined by image (ADR-368); hourly for what was missed.
+      {
+        name: 'egress-one-offs',
+        everyMs: EGRESS_ONE_OFFS_EVERY_MS,
+        run: (now) => runEgressOneOffs(egress, now),
+      },
+      {
+        name: 'egress-one-offs-all',
+        everyMs: EGRESS_ONE_OFFS_ALL_EVERY_MS,
+        run: (now) => runEgressOneOffs(egress, now, true),
       },
       {
         name: 'egress-backfill',

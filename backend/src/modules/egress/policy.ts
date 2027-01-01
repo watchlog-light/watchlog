@@ -584,7 +584,8 @@ export async function gatherPolicy(o: GatherOptions): Promise<Gathered> {
       .where(sql<boolean>`source = ${JSON.stringify(source)}::jsonb`)
       .where('last_seen', '>=', externalFrom)
       .execute(),
-    loadExpectations(db, orgId, cluster.id),
+    // What should fail isn't allowed (ADR-370).
+    loadExpectations(db, orgId, cluster.id).then((l) => l.filter((e) => e.kind === 'expected')),
     db
       .selectFrom('agent_instances')
       .select('capabilities')

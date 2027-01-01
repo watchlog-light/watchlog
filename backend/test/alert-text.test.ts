@@ -318,6 +318,25 @@ describe('alert titles and "why" lines', () => {
         'backup sent 120 MiB to files.example.org:443',
         'in the last hour · threshold 100 MiB · first seen at 10:00 UTC',
       ],
+      [
+        'egress.shut_open',
+        {
+          node: 'web-1',
+          workload_kind: 'ProcessGroup',
+          workload: 'probe',
+          destination: '203.0.113.0/24',
+          port: '22',
+        },
+        {
+          destination: '203.0.113.0/24',
+          port: 22,
+          class: 'public_network',
+          connections: 2,
+          markedAt: '2026-11-03T09:00:00.000Z',
+        },
+        'Something shut is open again: probe got through to 203.0.113.0/24:22',
+        '2 connections got through in the last hour · marked "shut on purpose" on 3 Nov',
+      ],
       // Certificates and scheduled jobs (0.10, ADR-225).
       [
         'cert.expiring',

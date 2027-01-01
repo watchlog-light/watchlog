@@ -418,6 +418,7 @@ describe('Raw IP egress: expectations for raw addresses', () => {
     if (!p.ok) throw new Error(p.reason);
     return {
       id: 'e',
+      kind: 'expected',
       pattern: NET,
       port: null,
       source: null,

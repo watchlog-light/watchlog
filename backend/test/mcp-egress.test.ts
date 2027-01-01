@@ -175,6 +175,12 @@ describe('egress MCP tools on a Kubernetes cluster', () => {
       (r: { destination: string }) => r.destination === 'api.stripe.com',
     );
     expect(stripe).toMatchObject({ class: 'name', port: 443, badges: [] });
+    // The place's name for people, when it is on WatchLog's own list (ADR-367).
+    expect(stripe.place).toBe('Stripe');
+    const placed = (d: string) =>
+      all.data.destinations.find((r: { destination: string }) => r.destination === d).place;
+    expect(placed('new.example.org')).toBeUndefined();
+    expect(placed('203.0.113.0/24')).toBeUndefined();
     expect(stripe.sources).toEqual(
       expect.arrayContaining([
         { namespace: 'shop', workloadKind: 'Deployment', workload: 'orders' },
@@ -362,6 +368,12 @@ describe('egress MCP tools on a Kubernetes cluster', () => {
         matches: 2,
       },
     ]);
+    // "It's shut on purpose" is a mark too, and says so (ADR-370).
+    expect((await mark({ pattern: '203.0.113.0/24', port: 22, kind: 'shut' })).statusCode).toBe(
+      201,
+    );
+    const [shut] = (await mcp.call('get_expected_destinations')).data.expectations;
+    expect(shut).toMatchObject({ pattern: '203.0.113.0/24', port: 22, shutOnPurpose: true });
     const rows = await mcp.call('get_egress', { badge: 'expected' });
     expect(rows.data.destinations).toEqual([
       expect.objectContaining({

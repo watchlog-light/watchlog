@@ -1307,6 +1307,7 @@ export interface EgressExpected {
   created_at: Generated<Timestamp>;
   created_by: string | null;
   id: Generated<string>;
+  kind: Generated<string>;
   org_id: Generated<string>;
   pattern: string;
   port: number | null;
@@ -1318,8 +1319,12 @@ export interface EgressExpected {
 export interface EgressSources {
   cluster_id: string;
   first_seen: Timestamp;
+  image: string | null;
   last_seen: Timestamp;
+  one_off: boolean | null;
   org_id: Generated<string>;
+  ran_from: Timestamp | null;
+  ran_to: Timestamp | null;
   source: Json;
 }
 

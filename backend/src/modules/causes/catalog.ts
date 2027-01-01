@@ -75,4 +75,5 @@ export const EGRESS_ALERT_KEYS: ReadonlySet<string> = new Set([
   'egress.new_destination',
   'egress.raw_ip',
   'egress.large_upload_new',
+  'egress.shut_open',
 ]);

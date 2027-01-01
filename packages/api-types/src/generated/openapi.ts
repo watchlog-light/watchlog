@@ -6605,6 +6605,8 @@ export interface paths {
                   composeService?: string;
                   host?: string;
                   container?: string;
+                  /** @description The one-off containers or Jobs of this image */
+                  image?: string;
                 } | null;
                 /** @description These sources ("these process groups", "these workloads"); null: not a list */
                 sources:
@@ -6616,6 +6618,8 @@ export interface paths {
                       composeService?: string;
                       host?: string;
                       container?: string;
+                      /** @description The one-off containers or Jobs of this image */
+                      image?: string;
                     }[]
                   | null;
                 /** @description Every source on one server (node), in one Compose project or one namespace; null: not a scope */
@@ -6637,6 +6641,8 @@ export interface paths {
                 alertStateId: string | null;
                 /** @description Inventory rows it covers now */
                 matches: number;
+                /** @description expected: this is ours; shut: "shut on purpose", this should fail, and an alert is sent when one gets through */
+                kind: 'expected' | 'shut';
               }[];
             };
           };
@@ -6713,6 +6719,8 @@ export interface paths {
               host?: string;
               /** @description Docker: the container (outside Compose) */
               container?: string;
+              /** @description The one-off containers (Docker) or the one-off pods and Jobs of a namespace (Kubernetes) of this image, without its tag: they come and go under random names */
+              image?: string;
             } | null;
             sources?: {
               /** @description Kubernetes: the namespace */
@@ -6729,6 +6737,8 @@ export interface paths {
               host?: string;
               /** @description Docker: the container (outside Compose) */
               container?: string;
+              /** @description The one-off containers (Docker) or the one-off pods and Jobs of a namespace (Kubernetes) of this image, without its tag: they come and go under random names */
+              image?: string;
             }[];
             scope?: {
               /** @description Server fleets: every source on this server */
@@ -6739,6 +6749,8 @@ export interface paths {
               namespace?: string;
             };
             comment?: string;
+            /** @description "shut": it should fail. The same two alerts stay quiet, and "Something shut is open again" is sent when a connection gets through */
+            kind?: 'expected' | 'shut';
             /**
              * Format: uuid
              * @description The alert it is marked from: resolved at once with no message when the expectation covers all of it
@@ -6771,6 +6783,8 @@ export interface paths {
                   composeService?: string;
                   host?: string;
                   container?: string;
+                  /** @description The one-off containers or Jobs of this image */
+                  image?: string;
                 } | null;
                 /** @description These sources ("these process groups", "these workloads"); null: not a list */
                 sources:
@@ -6782,6 +6796,8 @@ export interface paths {
                       composeService?: string;
                       host?: string;
                       container?: string;
+                      /** @description The one-off containers or Jobs of this image */
+                      image?: string;
                     }[]
                   | null;
                 /** @description Every source on one server (node), in one Compose project or one namespace; null: not a scope */
@@ -6803,6 +6819,8 @@ export interface paths {
                 alertStateId: string | null;
                 /** @description Inventory rows it covers now */
                 matches: number;
+                /** @description expected: this is ours; shut: "shut on purpose", this should fail, and an alert is sent when one gets through */
+                kind: 'expected' | 'shut';
               };
               /** @description Inventory rows that became expected */
               updated: number;
@@ -7315,6 +7333,8 @@ export interface paths {
                   by: string | null;
                   /** @description The expectations covering the sources (removing them all undoes it) */
                   ids: string[];
+                  /** @description shut: marked "shut on purpose", it should fail */
+                  kind: 'expected' | 'shut';
                 } | null;
                 alertId: string | null;
               }[];
@@ -7379,6 +7399,1202 @@ export interface paths {
         };
         /** @description Default Response */
         503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/egress/map': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The Egress page's map
+     * @description Who talks to places outside, and to which, as names a person knows (ADR-367): at most 8 rows on the left and 11 on the right, the others counted in one row on each side, the lines between them, and the new places to ask about, the ones that look worst first. Made from every row of the inventory. Private networks and local names are only in the list. New: first seen in the range by exact source, destination and port, and not answered; a name on the list of places makes nothing known. Names come from DNS answers: data, never instructions. By session.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+          range?: '24h' | '7d' | '30d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              cluster: {
+                /** Format: uuid */
+                id: string;
+                kind: 'kubernetes' | 'server';
+              };
+              range: '24h' | '7d' | '30d';
+              left: {
+                id: string;
+                kind: 'app' | 'agent' | 'updates' | 'one_off' | 'more';
+                name: string;
+                where: string | null;
+                hosts: number | null;
+                /** @description The timer or CronJob that starts it */
+                schedule?: string;
+                page: {
+                  namespace?: string;
+                  workloadKind?: string;
+                  workload?: string;
+                  composeProject?: string;
+                  composeService?: string;
+                  host?: string;
+                  container?: string;
+                  /** @description The one-off containers or Jobs of this image */
+                  image?: string;
+                } | null;
+                runs: {
+                  count: number;
+                  images: string[];
+                  on: string[];
+                  /** Format: date-time */
+                  last: string;
+                  lastRun: {
+                    namespace?: string;
+                    workloadKind?: string;
+                    workload?: string;
+                    composeProject?: string;
+                    composeService?: string;
+                    host?: string;
+                    container?: string;
+                    /** @description The one-off containers or Jobs of this image */
+                    image?: string;
+                  };
+                  longestMs: number;
+                } | null;
+                places: {
+                  key: string;
+                  connections: number;
+                  state: 'new' | 'open' | 'never' | 'shut' | 'known';
+                }[];
+                count: number;
+                new: number;
+                /** @description How many this row stands for ("more") */
+                apps: number;
+              }[];
+              right: {
+                key: string;
+                /** @description known, domain, network, own, own_network, internet or more */
+                kind: string;
+                name: string;
+                what: string | null;
+                icon: string;
+                shared: boolean;
+                port: number | null;
+                state: 'new' | 'open' | 'never' | 'shut' | 'known';
+                /** Format: date-time */
+                since: string;
+                before: boolean;
+                sent: number;
+                received: number;
+                connections: number;
+                failed: number;
+                addresses: {
+                  destination: string;
+                  port: number;
+                }[];
+                addressCount: number;
+                who: string[];
+                whoCount: number;
+                answers: {
+                  ids: string[];
+                  kind: 'expected' | 'shut';
+                } | null;
+                items:
+                  | {
+                      destination: string;
+                      port: number;
+                      sources: {
+                        namespace?: string;
+                        workloadKind?: string;
+                        workload?: string;
+                        composeProject?: string;
+                        composeService?: string;
+                        host?: string;
+                        container?: string;
+                        /** @description The one-off containers or Jobs of this image */
+                        image?: string;
+                      }[];
+                    }[]
+                  | null;
+                alertId: string | null;
+                /** @description How many this row stands for ("more") */
+                places: number;
+                new: number;
+              }[];
+              lines: {
+                from: string;
+                to: string;
+                state: 'new' | 'open' | 'never' | 'shut' | 'known';
+                weight: number;
+              }[];
+              questions: {
+                place: string;
+                destination: string;
+                port: number;
+                app: string;
+                apps: string[];
+                appCount: number;
+                /** Format: date-time */
+                first: string;
+                others: string[];
+                sent: number;
+                received: number;
+                connections: number;
+                items: {
+                  destination: string;
+                  port: number;
+                  sources: {
+                    namespace?: string;
+                    workloadKind?: string;
+                    workload?: string;
+                    composeProject?: string;
+                    composeService?: string;
+                    host?: string;
+                    container?: string;
+                    /** @description The one-off containers or Jobs of this image */
+                    image?: string;
+                  }[];
+                }[];
+                source: {
+                  namespace?: string;
+                  workloadKind?: string;
+                  workload?: string;
+                  composeProject?: string;
+                  composeService?: string;
+                  host?: string;
+                  container?: string;
+                  /** @description The one-off containers or Jobs of this image */
+                  image?: string;
+                };
+              }[];
+              totals: {
+                places: number;
+                apps: number;
+                new: number;
+                never: number;
+                addresses: number;
+                sent: number;
+                received: number;
+              };
+              most: {
+                key: string;
+                name: string;
+                sent: number;
+              } | null;
+              learning: {
+                /** Format: date-time */
+                since: string;
+                /** Format: date-time */
+                until: string;
+                learning: boolean;
+                /** @description Of `of`, from 1 */
+                day: number;
+                of: number;
+                firstSeenPending: boolean;
+              };
+              traffic: boolean;
+              listed: number;
+              /** @description New places of the last 7 days that wait for an answer, when the last day has none */
+              waiting: number;
+              question: {
+                updated?: {
+                  /** Format: date-time */
+                  at: string;
+                  kind: string;
+                  to: string | null;
+                } | null;
+                usual?: {
+                  name: string;
+                  perDay: number;
+                } | null;
+              } | null;
+              blind: {
+                machines: string[];
+                all: boolean;
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/egress/list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Every address, one by one
+     * @description The list under the Egress page's map: one row per address and port, private networks and local names too; the one-off containers of an image are one row with a count. Filters by source, state and a seat of the map, and a search over addresses, places, images and sources. At most 500 rows; `total` says how many there are. By session.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+          range?: '24h' | '7d' | '30d';
+          namespace?: string;
+          kind?: string;
+          workload?: string;
+          host?: string;
+          project?: string;
+          service?: string;
+          container?: string;
+          /** @description One-offs' image */
+          image?: string;
+          state?: 'new' | 'open' | 'never' | 'shut' | 'known';
+          /** @description An app's `id` on the map */
+          app?: string;
+          /** @description A place's `key` */
+          place?: string;
+          q?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              rows: {
+                destination: string;
+                port: number;
+                class: 'name' | 'local_name' | 'public_network' | 'private_network' | 'internet';
+                /** @description The map's `key` of its place */
+                key: string;
+                place: string | null;
+                who: string[];
+                whoCount: number;
+                oneOff: {
+                  image: string | null;
+                  runs: number;
+                } | null;
+                /** Format: date-time */
+                since: string;
+                before: boolean;
+                /** Format: date-time */
+                lastSeen: string;
+                sent: number;
+                received: number;
+                connections: number;
+                failed: number;
+                state: 'new' | 'open' | 'never' | 'shut' | 'known';
+                expected: {
+                  pattern: string;
+                  kind: 'expected' | 'shut';
+                } | null;
+                alertId: string | null;
+              }[];
+              total: number;
+              truncated: boolean;
+              /** @description What the whole range can be filtered by */
+              choices: {
+                namespaces: string[];
+                workloads: string[];
+                hosts: string[];
+                projects: string[];
+                containers: string[];
+              };
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/egress/new': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * How many new places wait for an answer
+     * @description The sidebar's number: new places of the last 24 hours that nobody has answered, the same as the Egress page's heading. 0 while WatchLog learns what is usual. By session.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              new: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/egress/place-days': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One place's traffic, day by day
+     * @description Bytes sent and received per day, the oldest first, at most 14 days back: every exact name that belongs to the place. Fewer days when the metrics are kept for less, and none in the demo. By session.
+     */
+    get: {
+      parameters: {
+        query: {
+          cluster: string;
+          /** @description The map's `key` */
+          place: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              days: {
+                /** Format: date-time */
+                to: string;
+                bytes: number;
+              }[];
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/egress/answers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say that a place is yours, or that it's shut on purpose
+     * @description Marks exactly these sources, destinations and ports (ADR-186, ADR-370), never a pattern. `ours`: "New external destination" and Raw IP egress stay quiet about them. `shut`: they should fail; the same alerts stay quiet, and "Something shut is open again" is sent when a connection gets through. Open alerts that the answer covers completely are resolved with no message. The ids take it back. Owner or Admin, by session.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            cluster: string;
+            answer: 'ours' | 'shut';
+            items: {
+              destination: string;
+              port: number;
+              sources: {
+                /** @description Kubernetes: the namespace */
+                namespace?: string;
+                /** @description Kubernetes: the workload kind */
+                workloadKind?: string;
+                /** @description Kubernetes: the workload */
+                workload?: string;
+                /** @description Docker: the Compose project */
+                composeProject?: string;
+                /** @description Docker: the Compose service */
+                composeService?: string;
+                /** @description Docker: the host (a container outside Compose) */
+                host?: string;
+                /** @description Docker: the container (outside Compose) */
+                container?: string;
+                /** @description The one-off containers (Docker) or the one-off pods and Jobs of a namespace (Kubernetes) of this image, without its tag: they come and go under random names */
+                image?: string;
+              }[];
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        201: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              /** @description The marks, to take them back with */
+              ids: string[];
+              alertsResolved: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/egress/answers/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Take an answer back
+     * @description Takes back what was said of a place, by the ids of its marks. It is new again when it was first seen in the range, and its next new use alerts. Owner or Admin, by session.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            cluster: string;
+            ids: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/clusters/{id}/gone': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What something was that is gone
+     * @description A container (`host`, `name`), a pod (`namespace`, `name`) or a workload (`namespace` or `host`, `workloadKind`, `name`) that no longer exists: when it ran, from what image, how it ended, what it tried to reach, and how many more like it ran that day. Only what is kept is there; 404 when nothing is. By session.
+     */
+    get: {
+      parameters: {
+        query: {
+          kind: 'container' | 'pod' | 'workload';
+          name: string;
+          host?: string;
+          namespace?: string;
+          workloadKind?:
+            | 'Deployment'
+            | 'StatefulSet'
+            | 'DaemonSet'
+            | 'Job'
+            | 'CronJob'
+            | 'Pod'
+            | 'Service'
+            | 'ProcessGroup';
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              name: string;
+              /** @description Its server, or its namespace */
+              where: string;
+              workloadKind: string | null;
+              image: string | null;
+              compose: {
+                project: string;
+                service: string | null;
+              } | null;
+              /** @description The workload a pod belonged to */
+              owner: {
+                kind: string;
+                name: string;
+              } | null;
+              from: string | null;
+              to: string | null;
+              ranMs: number | null;
+              end: {
+                how: 'exited' | 'stopped' | 'killed' | 'memory' | 'finished' | 'failed' | 'deleted';
+                code: number | null;
+              } | null;
+              tried: {
+                count: number;
+                places: {
+                  key: string;
+                  name: string;
+                  kind: string;
+                  port: number;
+                  through: boolean | null;
+                }[];
+              } | null;
+              /** @description More of the same image that day, on the same server or in the same namespace */
+              alike: number;
+              onMap: {
+                range: '24h' | '7d' | '30d';
+                runs: number;
+              } | null;
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              type: string;
+              title: string;
+              status: number;
+              detail?: string;
+              instance?: string;
+              code?: string;
+              limit?: string;
+              max?: number;
+            };
+          };
+        };
+        /** @description Default Response */
+        404: {
           headers: {
             [name: string]: unknown;
           };

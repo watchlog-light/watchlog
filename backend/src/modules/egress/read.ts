@@ -8,8 +8,9 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import type { ClusterScope, QuerySeries, VictoriaQueryClient } from '../../lib/victoria.js';
 import { escapeLabelValue } from '../query/catalog.js';
-import { bestExpectation, loadExpectations } from './expected.js';
+import { bestExpectation, identityKey, loadExpectations } from './expected.js';
 import { egressLearningMs, learningStart } from './learning.js';
+import { loadOneOffs, maybeJoined } from './one-offs.js';
 import {
   sourceOf,
   type ClusterKind,
@@ -69,6 +70,8 @@ export interface EgressSource {
   composeService?: string;
   host?: string;
   container?: string;
+  /** Only in marks: the one-off containers or Jobs of this image. */
+  image?: string;
   firstSeen: string;
   lastSeen: string;
   new: boolean;
@@ -97,6 +100,8 @@ export interface EgressRow {
     by: string | null;
     /** The expectations that cover this row's sources: removing them all is "Undo". */
     ids: string[];
+    /** 'shut': it should fail (ADR-370). */
+    kind: 'expected' | 'shut';
   } | null;
   alertId: string | null;
 }
@@ -158,6 +163,12 @@ const edgeKey = (s: SourceIdentity, destination: string, port: number) =>
 export function sourceView(
   s: SourceIdentity,
 ): Omit<EgressSource, 'firstSeen' | 'lastSeen' | 'new'> {
+  // The one-off containers or Jobs of an image, as marks name them (ADR-368).
+  if (s.image !== undefined) {
+    return s.namespace === undefined
+      ? { image: s.image }
+      : { namespace: s.namespace, image: s.image };
+  }
   if (s.namespace !== undefined) {
     return { namespace: s.namespace, workloadKind: s.workload_kind, workload: s.workload };
   }
@@ -360,7 +371,7 @@ export async function readEgress(
       .where('first_seen', '>=', new Date(f.firstSeenAfter * 1000))
       .where('first_seen_before', '=', false);
   }
-  const [rows, oldest, expectations] = await Promise.all([
+  const [rows, oldest, expectations, oneOffs] = await Promise.all([
     q.execute() as Promise<InventoryRow[]>,
     db
       .selectFrom('egress_sources')
@@ -369,6 +380,7 @@ export async function readEgress(
       .where('cluster_id', '=', cluster.id)
       .executeTakeFirst(),
     loadExpectations(db, orgId, cluster.id),
+    loadOneOffs(db, orgId, cluster.id, new Date(range.fromMs)),
   ]);
   // Who marked the rows' expectations, by name (the copy keeps the user's id).
   const markers = [...new Set(rows.map((r) => r.approved_by).filter((x): x is string => !!x))];
@@ -489,14 +501,11 @@ export async function readEgress(
     // Expected once every source's row is covered (ADR-186: the copy the matcher keeps).
     const covered = members.every((m) => m.pattern);
     if (covered) badges.push('expected');
-    const ids = covered
-      ? [
-          ...new Set(
-            members
-              .map((m) => bestExpectation(expectations, m)?.id)
-              .filter((x): x is string => !!x),
-          ),
-        ]
+    const marks = covered
+      ? members.flatMap((m) => {
+          const joined = maybeJoined(m.source, oneOffs.get(identityKey(m.source)));
+          return bestExpectation(expectations, { ...m, joined }) ?? [];
+        })
       : [];
     sources.sort((a, b) => Number(b.new) - Number(a.new) || b.lastSeen.localeCompare(a.lastSeen));
     all.push({
@@ -520,7 +529,8 @@ export async function readEgress(
             pattern: head.pattern!,
             at: head.approved_at ? head.approved_at.toISOString() : null,
             by: head.approved_by ? (names.get(head.approved_by) ?? null) : null,
-            ids,
+            ids: [...new Set(marks.map((m) => m.id))],
+            kind: marks.length && marks.every((m) => m.kind === 'shut') ? 'shut' : 'expected',
           }
         : null,
       alertId: alertOf.get(groupKey(head.destination, head.port)) ?? null,

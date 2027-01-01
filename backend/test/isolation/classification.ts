@@ -285,6 +285,20 @@ export const ROUTES: Record<string, RouteClass> = {
   // Egress watch (ADR-189, ADR-192): the cluster is a query parameter, so its 404 for B with
   // A's ids and A's control are asserted in cross-org.test.ts ("egress").
   'GET /api/v1/egress': org,
+  // The Egress page's own reads and answers (ADR-367, ADR-370): the cluster is a query parameter
+  // or in the body; B with A's ids gets 404 and A's rows stay (cross-org.test.ts, "egress page").
+  'GET /api/v1/egress/map': org,
+  'GET /api/v1/egress/list': org,
+  'GET /api/v1/egress/new': org,
+  'GET /api/v1/egress/place-days': org,
+  'POST /api/v1/egress/answers': org,
+  'POST /api/v1/egress/answers/undo': org,
+  // What something was that is gone (ADR-367): the same test.
+  'GET /api/v1/clusters/:id/gone': {
+    kind: 'org',
+    query: { kind: 'container', host: 'h', name: 'n' },
+    control: 'nothing of that name was there: 404 for A too (cross-org.test.ts, "egress page")',
+  },
   // Expectations (ADR-186): B with A's cluster or A's expectation id gets 404 and A's rows
   // stay; B's own create and remove work under RLS (cross-org.test.ts, "expectations").
   'GET /api/v1/egress/expected': org,

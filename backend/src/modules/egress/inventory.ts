@@ -248,7 +248,7 @@ async function upsert(db: Database, orgId: string, clusterId: string, rows: Upse
 type ClusterRow = NonNullable<Awaited<ReturnType<typeof clusterForOrg>>>;
 
 /** Runs `fn` for each cluster of each org, inside the org; one cluster's error is reported. */
-async function eachCluster(
+export async function eachCluster(
   deps: EgressDeps,
   job: string,
   fn: (orgId: string, cluster: ClusterRow & { kind: ClusterKind }) => Promise<number>,

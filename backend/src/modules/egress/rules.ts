@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The three default egress rules (ADR-187), for Kubernetes clusters and Docker fleets:
+// The four default egress rules (ADR-187, ADR-370), for Kubernetes clusters and Server fleets:
 //   - egress.new_destination: a source talks to a destination and port that weren't in its
 //     inventory, once the cluster and the source have learned for 7 days; quiet for private
 //     networks, local names and "Internet" (slice 1), and for anything expected (ADR-186);
 //   - egress.raw_ip: connections in 10 minutes to one public raw network and port, one alert per
 //     server (or Compose project) or namespace, for RAW_IP_FOR_SECONDS, until RAW_IP_CLEAR;
 //   - egress.large_upload_new: more than 100 MiB sent in an hour to a destination first seen in
-//     the last 24 hours.
+//     the last 24 hours;
+//   - egress.shut_open: a connection got through to something marked "shut on purpose".
+// One-off containers, pods and Jobs are one source per image (ADR-368): what the image has
+// learned in any run counts for all of them, so a new place raises the alert as for any other.
 // The alert's subject is the source, in its platform's labels (a workload; a Compose service or
 // a container on its host), so probable cause finds it (change_before_egress). Every time comes
 // from the engine's clock (`ctx.now`).
@@ -16,14 +19,22 @@ import type { Condition, DefaultRule } from '../alerts/defaults.js';
 import type { EvalContext, RuleEvaluator } from '../alerts/engine.js';
 import { validCondition } from '../alerts/metric-rules.js';
 import type { Observation, Severity } from '../alerts/state-machine.js';
-import { covers, loadExpectations } from './expected.js';
+import {
+  covers,
+  identityKey,
+  imageIdentity,
+  loadExpectations,
+  type ParsedExpectation,
+} from './expected.js';
 import { edgeOf, SOURCE_LABELS, type ClusterKind, type SourceIdentity } from './inventory.js';
 import { egressLearningMs, learningStart } from './learning.js';
+import { imageHistory, loadOneOffs, maybeJoined, type OneOff } from './one-offs.js';
 import { EGRESS_NEW_CLASSES, EGRESS_NEW_MS } from './read.js';
 
 export const EGRESS_NEW_DESTINATION = 'egress.new_destination';
 export const EGRESS_RAW_IP = 'egress.raw_ip';
 export const EGRESS_LARGE_UPLOAD = 'egress.large_upload_new';
+export const EGRESS_SHUT_OPEN = 'egress.shut_open';
 export const isEgressRule = (key: string | null | undefined): boolean =>
   !!key && key.startsWith('egress.');
 
@@ -46,6 +57,12 @@ export const LARGE_UPLOAD_BYTES = 100 * 2 ** 20;
 
 /** A source's labels on its alert, in the platform's vocabulary (ADR-124). */
 export function sourceLabels(s: SourceIdentity): Record<string, string> {
+  // One-off containers, pods and Jobs of one image (ADR-368).
+  if (s.image !== undefined) {
+    return s.namespace === undefined
+      ? { image: s.image }
+      : { namespace: s.namespace, image: s.image };
+  }
   // A server's service or process group (ADR-212): on its server.
   if (s.workload !== undefined && s.host !== undefined) {
     return { node: s.host, workload_kind: s.workload_kind!, workload: s.workload };
@@ -61,6 +78,8 @@ export function sourceLabels(s: SourceIdentity): Record<string, string> {
 
 /** "shop/Deployment/orders", "shop/api", "docker-01/redis": the fingerprint's source part. */
 function sourceRef(s: SourceIdentity): string {
+  if (s.image !== undefined)
+    return s.namespace === undefined ? `image/${s.image}` : `${s.namespace}/image/${s.image}`;
   if (s.workload !== undefined && s.host !== undefined)
     return `${s.host}/${s.workload_kind}/${s.workload}`;
   if (s.workload !== undefined) return `${s.namespace}/${s.workload_kind}/${s.workload}`;
@@ -134,18 +153,26 @@ async function openGroups(
   );
 }
 
-/** How many sources of the cluster use each destination (any port). */
+/** How many sources of the cluster use each destination (any port); an image's one-offs are one. */
 async function sourcesUsing(
   ctx: EvalContext,
   destinations: string[],
 ): Promise<Map<string, number>> {
   if (destinations.length === 0) return new Map();
   const rows = await ctx.db
-    .selectFrom('egress_destinations')
-    .select(['destination', (eb) => eb.fn.count<string>('source').distinct().as('n')])
-    .where('cluster_id', '=', ctx.cluster.id)
-    .where('destination', 'in', [...new Set(destinations)])
-    .groupBy('destination')
+    .selectFrom('egress_destinations as d')
+    .leftJoin('egress_sources as s', (j) =>
+      j.onRef('s.cluster_id', '=', 'd.cluster_id').onRef('s.source', '=', 'd.source'),
+    )
+    .select([
+      'd.destination',
+      sql<string>`count(DISTINCT CASE WHEN s.one_off THEN to_jsonb(coalesce(s.image, '?')) ELSE d.source END)`.as(
+        'n',
+      ),
+    ])
+    .where('d.cluster_id', '=', ctx.cluster.id)
+    .where('d.destination', 'in', [...new Set(destinations)])
+    .groupBy('d.destination')
     .execute();
   return new Map(rows.map((r) => [r.destination, Number(r.n)]));
 }
@@ -156,7 +183,8 @@ const iso = (d: Date) => d.toISOString();
  * New external destination. A row qualifies when it was first seen after the cluster's and
  * its source's learning ended, is a name or a public network (never a private network, a local
  * name or "Internet"), isn't marked expected (the inventory's copy, kept in sync, ADR-186) and
- * wasn't only "before" the oldest retained sample.
+ * wasn't only "before" the oldest retained sample. For a one-off, the source is its image: both
+ * moments are the earliest of all its runs.
  *
  * One alert per source (ADR-229): a destination first seen in the last 24 hours opens it, and
  * while it is open every new destination of that source joins it (first seen since it
@@ -191,6 +219,8 @@ const newDestination: RuleEvaluator = {
           'd.destination_class',
           'd.first_seen',
           's.first_seen as source_first_seen',
+          's.one_off',
+          's.image',
         ])
         .where('d.cluster_id', '=', ctx.cluster.id)
         .where('d.destination_class', 'in', [...EGRESS_NEW_CLASSES])
@@ -200,7 +230,26 @@ const newDestination: RuleEvaluator = {
         .where('d.last_seen', '>=', new Date(ctx.now - EGRESS_QUIET_MS))
         .execute(),
     ]);
-    const kept = rows.filter((r) => {
+    // One-offs are their image; one whose image isn't known stays a source of its own.
+    const history = rows.some((r) => r.one_off && r.image)
+      ? await imageHistory(ctx.db, ctx.rule.org_id, ctx.cluster.id)
+      : null;
+    const joined: typeof rows = [];
+    const once = new Set<string>();
+    for (const r of rows) {
+      if (!r.one_off || !r.image || !history) {
+        joined.push(r);
+        continue;
+      }
+      const source = imageIdentity(r.image, identity(r.source).namespace);
+      const key = `${identityKey(source)}\u0000${r.destination}\u0000${r.port}`;
+      const h = history.get(identityKey(source));
+      const d = h?.destinations.get(`${r.destination}\u0000${r.port}`);
+      if (once.has(key) || !h || !d || d.before || d.first.getTime() < learnedAt) continue;
+      once.add(key);
+      joined.push({ ...r, source, first_seen: d.first, source_first_seen: h.first });
+    }
+    const kept = joined.filter((r) => {
       const first = new Date(r.first_seen).getTime();
       const sourceFirst = r.source_first_seen ? new Date(r.source_first_seen).getTime() : first;
       // The source is learning (a new workload or container): its destinations are learned.
@@ -460,10 +509,11 @@ const rawIp: RuleEvaluator = {
       `(increase(watchlog_flow_connections_total{dst_kind="external"}[${RAW_IP_WINDOW}])))` +
       `[${RAW_IP_WINDOW}:1m])`;
     // The org's own cluster, read under withOrg by the engine (ADR-174).
-    const [series, open, expected] = await Promise.all([
+    const [series, open, expected, oneOffs] = await Promise.all([
       victoria.query(authorisedScope(ctx.cluster.id), expr, ctx.now / 1000),
       firingFingerprints(ctx),
       loadExpectations(ctx.db, ctx.rule.org_id, ctx.cluster.id),
+      recentOneOffs(ctx),
     ]);
     const groups = new Map<
       string,
@@ -479,6 +529,7 @@ const rawIp: RuleEvaluator = {
       if (e.cls !== 'public_network' || !(e.value > 0)) continue;
       const row = {
         source: e.source,
+        joined: maybeJoined(e.source, oneOffs.get(identityKey(e.source))),
         destination: e.destination,
         port: e.port,
         destination_class: e.cls,
@@ -531,6 +582,87 @@ const rawIp: RuleEvaluator = {
       });
     }
     return out;
+  },
+};
+
+/** What is known of the sources used in the last day that are, or may be, one-offs. */
+const recentOneOffs = (ctx: EvalContext): Promise<Map<string, OneOff>> =>
+  loadOneOffs(ctx.db, ctx.rule.org_id, ctx.cluster.id, new Date(ctx.now - EGRESS_QUIET_MS));
+
+/** "Something shut is open again" looks back this long, and resolves this long after the last. */
+export const SHUT_OPEN_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+export const shutFingerprint = (s: SourceIdentity, destination: string, port: number) =>
+  `egress-shut:${sourceRef(s)}>${destination}:${port}`;
+
+/**
+ * Something shut is open again (ADR-370): a connection to a destination somebody marked "shut on
+ * purpose" got through, which is a completed handshake, not a try. One alert per source (an
+ * image for one-offs), destination and port; it stays while one got through in the last hour.
+ * What got through before the mark was made doesn't count: a younger mark looks back to it.
+ */
+const shutOpen: RuleEvaluator = {
+  kinds: ['kubernetes', 'server'],
+  async evaluate(ctx) {
+    const marks = (await loadExpectations(ctx.db, ctx.rule.org_id, ctx.cluster.id)).filter(
+      (m) => m.kind === 'shut',
+    );
+    if (marks.length === 0) return [];
+    if (!ctx.victoria) throw new Error('VictoriaMetrics is not configured');
+    const kind = ctx.cluster.kind;
+    const victoria = ctx.victoria;
+    // Whole minutes since a young mark, so that few different windows are asked for.
+    const windows = new Map<number, ParsedExpectation[]>();
+    for (const m of marks) {
+      const age = Math.floor((ctx.now - m.created_at.getTime()) / MINUTE_MS);
+      if (age < 1) continue;
+      const w = Math.min(SHUT_OPEN_MS / MINUTE_MS, age);
+      windows.set(w, [...(windows.get(w) ?? []), m]);
+    }
+    if (windows.size === 0) return [];
+    const oneOffs = await recentOneOffs(ctx);
+    const out = new Map<string, Observation>();
+    for (const [minutes, list] of windows) {
+      const series = await victoria.query(
+        authorisedScope(ctx.cluster.id),
+        `sum by (${SOURCE_LABELS[kind]}, dst_kind, dst, dst_port) ` +
+          `(increase(watchlog_flow_connect_latency_seconds_count{dst_kind="external"}[${minutes}m])) > 0`,
+        ctx.now / 1000,
+      );
+      for (const e of perEdge(kind, series).values()) {
+        const joined = maybeJoined(e.source, oneOffs.get(identityKey(e.source)));
+        const row = {
+          source: e.source,
+          joined,
+          destination: e.destination,
+          port: e.port,
+          destination_class: e.cls,
+        };
+        const mark = list.find((m) => covers(m, row));
+        if (!mark) continue;
+        const source = joined ?? e.source;
+        const fp = shutFingerprint(source, e.destination, e.port);
+        const count = Math.max(1, Math.round(e.value));
+        const seen = out.get(fp);
+        if (seen) {
+          (seen.details as { connections: number }).connections += count;
+          continue;
+        }
+        out.set(fp, {
+          fingerprint: fp,
+          severity: ctx.rule.severity as Severity,
+          labels: labelsOf(source, e.destination, e.port),
+          details: {
+            destination: e.destination,
+            port: e.port,
+            class: e.cls,
+            connections: count,
+            markedAt: iso(mark.created_at),
+          },
+        });
+      }
+    }
+    return [...out.values()];
   },
 };
 
@@ -599,7 +731,7 @@ const largeUpload: RuleEvaluator = {
 
 const RAW_IP_CONDITION = { op: '>' as const, value: RAW_IP_VALUE, clear: RAW_IP_CLEAR };
 
-/** The three default rules (ADR-187), warning, on by default, editable like every default. */
+/** The four default rules (ADR-187, ADR-370), warning, on by default, editable like every default. */
 export const EGRESS_RULES: DefaultRule[] = [
   {
     key: EGRESS_NEW_DESTINATION,
@@ -627,5 +759,12 @@ export const EGRESS_RULES: DefaultRule[] = [
     unit: 'bytes',
     condition: { op: '>', value: LARGE_UPLOAD_BYTES },
     evaluator: largeUpload,
+  },
+  {
+    key: EGRESS_SHUT_OPEN,
+    name: 'Something shut is open again',
+    severity: 'warning',
+    forSeconds: 0,
+    evaluator: shutOpen,
   },
 ];

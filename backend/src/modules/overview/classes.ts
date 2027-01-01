@@ -47,6 +47,8 @@ const byClass: Record<ProblemClass, string[]> = {
     'security.break_in',
     // Connections, jobs, certificates, sites
     'network.connections.failed',
+    // Somebody said that it should fail, and it no longer does (ADR-370)
+    'egress.shut_open',
     'job.failed',
     'job.missed',
     'cert.problem',

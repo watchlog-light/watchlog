@@ -289,6 +289,20 @@ export type EgressSource = EgressRow['sources'][number];
 export type EgressExpectations = JsonBody<Responses<'/api/v1/egress/expected', 'get'>[200]>;
 export type EgressExpectation = EgressExpectations['items'][number];
 export type EgressExpectationCreated = JsonBody<Responses<'/api/v1/egress/expected', 'post'>[201]>;
+/** The Egress page's map (ADR-367): who talks, to which places, and what to ask about. */
+export type EgressMap = JsonBody<Responses<'/api/v1/egress/map', 'get'>[200]>;
+export type EgressApp = EgressMap['left'][number];
+export type EgressPlace = EgressMap['right'][number];
+export type EgressLine = EgressMap['lines'][number];
+export type EgressQuestion = EgressMap['questions'][number];
+/** Every address, one by one: the list under the map. */
+export type EgressList = JsonBody<Responses<'/api/v1/egress/list', 'get'>[200]>;
+export type EgressListRow = EgressList['rows'][number];
+export type EgressNew = JsonBody<Responses<'/api/v1/egress/new', 'get'>[200]>;
+export type EgressPlaceDays = JsonBody<Responses<'/api/v1/egress/place-days', 'get'>[200]>;
+export type EgressAnswered = JsonBody<Responses<'/api/v1/egress/answers', 'post'>[201]>;
+/** What a container, a pod or a workload was that no longer exists (ADR-367). */
+export type Gone = JsonBody<Responses<'/api/v1/clusters/{id}/gone', 'get'>[200]>;
 /** The suggested egress policy for a Kubernetes workload (ADR-190): YAML text, never applied. */
 export type EgressPolicy = JsonBody<Responses<'/api/v1/egress/policy', 'get'>[200]>;
 export type EgressPolicyFlavour = EgressPolicy['policies'][number];

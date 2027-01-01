@@ -16,7 +16,9 @@ import {
   sayLine,
   sayPhrase,
   SECURITY_WORDS,
+  strangerSteps,
   templateOf,
+  type Stranger,
 } from '@watchlog/security-words';
 import { samples } from '../../packages/security-words/test/samples.js';
 
@@ -221,4 +223,74 @@ it('there are words for every reason an agent gives for what it couldn’t look 
   for (const why of reasons)
     for (const key of [`blind.${why}`, `blind.${why}_fix`])
       expect(templateOf(key), key).toBeTypeOf('string');
+});
+
+describe('what stops a stranger (Egress, ADR-367)', () => {
+  const SOURCES: Record<string, Stranger> = {
+    container: { kind: 'container', name: 'backup' },
+    compose: { kind: 'compose', name: 'api', project: 'storefront' },
+    service: { kind: 'service', name: 'orders.service' },
+    group: { kind: 'group', name: 'kworkerds' },
+    image: { kind: 'image', name: 'ghcr.io/example/seed' },
+    'image on Kubernetes': { kind: 'image', name: 'bash', namespace: 'shop' },
+    ...Object.fromEntries(
+      ['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Pod'].map((workloadKind) => [
+        workloadKind,
+        { kind: 'workload', name: 'api', namespace: 'shop', workloadKind },
+      ]),
+    ),
+  };
+  const commands = (s: Stranger) => strangerSteps(s).map((x) => x.cmd ?? null);
+
+  it.each(Object.entries(SOURCES))('%s: three steps, each with words', (_, source) => {
+    const steps = strangerSteps(source);
+    expect(steps).toHaveLength(3);
+    for (const s of steps) expect(sayPhrase(s.text, render, dates)).toMatch(/^[A-Z].{5,}$/);
+    expect(new Set(steps.map((s) => s.text.key)).size).toBe(3);
+  });
+
+  it('the commands, by what it is', () => {
+    expect(commands(SOURCES.container!)).toEqual([
+      "sudo docker logs --tail 50 'backup'",
+      "sudo docker pause 'backup'",
+      "sudo docker inspect 'backup'",
+    ]);
+    expect(commands(SOURCES.compose!)).toEqual([
+      "sudo docker compose -p 'storefront' logs --tail 50 'api'",
+      "sudo docker compose -p 'storefront' pause 'api'",
+      "sudo docker compose -p 'storefront' ps -q 'api' | xargs -r sudo docker inspect",
+    ]);
+    expect(commands(SOURCES.service!)).toEqual([
+      "sudo journalctl -u 'orders.service' -n 50",
+      "sudo systemctl stop 'orders.service'",
+      "systemctl cat 'orders.service'",
+    ]);
+    // A group's name is no process: nothing is stopped by it.
+    expect(commands(SOURCES.group!)).toEqual([
+      "ps -eo pid,user,lstart,args | grep -F 'kworkerds'",
+      null,
+      null,
+    ]);
+    expect(commands(SOURCES.Deployment!)[1]).toBe(
+      "kubectl -n 'shop' scale 'deployment/api' --replicas=0",
+    );
+    expect(commands(SOURCES.CronJob!)[1]).toBe(
+      `kubectl -n 'shop' patch 'cronjob/api' -p '{"spec":{"suspend":true}}'`,
+    );
+    expect(commands(SOURCES.Pod!)[1]).toBe("kubectl -n 'shop' delete 'pod/api'");
+  });
+
+  it.each(BAD)('a name that isn’t plain is never put into a command: %j', (bad) => {
+    for (const source of Object.values(SOURCES)) {
+      for (const key of ['name', 'project', 'namespace'] as const) {
+        if (!(key in source)) continue;
+        // No namespace makes it a server's image.
+        if (key === 'namespace' && bad === '') continue;
+        const steps = strangerSteps({ ...source, [key]: bad } as Stranger);
+        expect(steps).toHaveLength(3);
+        for (const s of steps) if (s.cmd && bad) expect(s.cmd).not.toContain(bad);
+        for (const s of steps) expect(s.cmd ?? '').not.toMatch(/null|undefined|''/);
+      }
+    }
+  });
 });

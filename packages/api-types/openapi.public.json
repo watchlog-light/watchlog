@@ -15453,7 +15453,7 @@
                             "anyOf": [
                               {
                                 "type": "object",
-                                "required": ["pattern", "at", "by", "ids"],
+                                "required": ["pattern", "at", "by", "ids", "kind"],
                                 "properties": {
                                   "pattern": {
                                     "type": "string",
@@ -15475,6 +15475,13 @@
                                     "type": "array",
                                     "items": { "type": "string", "format": "uuid" },
                                     "description": "The expectations covering the sources (removing them all undoes it)"
+                                  },
+                                  "kind": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["expected"] },
+                                      { "type": "string", "enum": ["shut"] }
+                                    ],
+                                    "description": "shut: marked \"shut on purpose\", it should fail"
                                   }
                                 }
                               },
@@ -15618,7 +15625,8 @@
                           "createdAt",
                           "createdBy",
                           "alertStateId",
-                          "matches"
+                          "matches",
+                          "kind"
                         ],
                         "properties": {
                           "id": { "type": "string", "format": "uuid" },
@@ -15641,7 +15649,11 @@
                                   "composeProject": { "type": "string" },
                                   "composeService": { "type": "string" },
                                   "host": { "type": "string" },
-                                  "container": { "type": "string" }
+                                  "container": { "type": "string" },
+                                  "image": {
+                                    "type": "string",
+                                    "description": "The one-off containers or Jobs of this image"
+                                  }
                                 }
                               },
                               { "type": "null" }
@@ -15661,7 +15673,11 @@
                                     "composeProject": { "type": "string" },
                                     "composeService": { "type": "string" },
                                     "host": { "type": "string" },
-                                    "container": { "type": "string" }
+                                    "container": { "type": "string" },
+                                    "image": {
+                                      "type": "string",
+                                      "description": "The one-off containers or Jobs of this image"
+                                    }
                                   }
                                 }
                               },
@@ -15708,6 +15724,13 @@
                           "matches": {
                             "type": "integer",
                             "description": "Inventory rows it covers now"
+                          },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "enum": ["expected"] },
+                              { "type": "string", "enum": ["shut"] }
+                            ],
+                            "description": "expected: this is ours; shut: \"shut on purpose\", this should fail, and an alert is sent when one gets through"
                           }
                         }
                       }

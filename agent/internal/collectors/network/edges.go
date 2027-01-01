@@ -49,6 +49,9 @@ func (d Dest) labels() []string {
 	if d.Port != 0 {
 		l = append(l, "dst_port", strconv.Itoa(int(d.Port)))
 	}
+	if d.Own {
+		l = append(l, "dst_own", "true")
+	}
 	return l
 }
 
@@ -113,4 +116,7 @@ func (e *edge) samples(k edgeKey, bytes bool) []metrics.Sample {
 
 // Labels are a destination's series labels (dst_kind, dst_namespace, …), for other
 // collectors that name the same destinations (ADR-251: Nginx's upstream servers).
-func (d Dest) Labels() []string { return d.labels() }
+func (d Dest) Labels() []string {
+	d.Own = false
+	return d.labels()
+}

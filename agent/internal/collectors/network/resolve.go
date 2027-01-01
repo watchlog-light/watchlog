@@ -5,6 +5,7 @@ package network
 import (
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"time"
 
@@ -38,6 +39,10 @@ type Dest struct {
 	Service      string // the Service the client connected through
 	Name         string // node, Docker container, external network or "Internet"
 	Port         uint16
+	// Own: an external network whose exact address is one of this server's own. Name holds
+	// only the /24 or /48, and its other addresses belong to strangers, so only the agent
+	// can tell (ADR-369).
+	Own bool
 }
 
 // departedTTL is how long an address that left the map (a pod deleted, a container
@@ -132,7 +137,7 @@ func (r *Resolver) Resolve(a netip.Addr, port uint16) (Dest, bool) {
 	if r.pending && private(a) {
 		return Dest{Kind: dstUnresolved, Port: port}, true
 	}
-	return Dest{Kind: DstExternal, Name: network(a), Port: port}, true
+	return Dest{Kind: DstExternal, Name: network(a), Port: port, Own: r.localIP[a]}, true
 }
 
 // known is what the current map says the address is, without a port.
@@ -253,6 +258,26 @@ func (r *Resolver) SetLocal(ports map[uint16]Dest, addrs []netip.Addr) {
 	for _, a := range addrs {
 		r.localIP[a.Unmap()] = true
 	}
+}
+
+// maxPublicNetworks bounds watchlog_host_public_network's series per server.
+const maxPublicNetworks = 8
+
+// publicNetworks are the networks of this server's own public addresses, cut to the /24 or
+// /48 an external destination is named by: enough to say "your server's network", never an
+// address (ADR-369).
+func (r *Resolver) publicNetworks() []string {
+	var out []string
+	for a := range r.localIP {
+		if !a.IsGlobalUnicast() || private(a) {
+			continue
+		}
+		if n := network(a); !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out[:min(len(out), maxPublicNetworks)]
 }
 
 // LocalAddrs are the addresses of this machine's interfaces (a server's own addresses).

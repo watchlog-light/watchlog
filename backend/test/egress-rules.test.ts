@@ -46,6 +46,7 @@ const T0 = Date.UTC(2026, 10, 15, 8, 0, 0);
 const NEW = 'egress.new_destination';
 const RAW = 'egress.raw_ip';
 const UPLOAD = 'egress.large_upload_new';
+const SHUT = 'egress.shut_open';
 
 type Source = Record<string, string>;
 const ORDERS: Source = { namespace: 'shop', workload_kind: 'Deployment', workload: 'orders' };
@@ -57,9 +58,12 @@ const REDIS: Source = { host: 'docker-01', container: 'redis' };
 class FakeVictoria {
   raw: QuerySeries[] = [];
   sent: QuerySeries[] = [];
+  /** Completed handshakes, for "Something shut is open again". */
+  through: QuerySeries[] = [];
   queries: string[] = [];
   async query(_scope: ClusterScope, expr: string): Promise<QuerySeries[]> {
     this.queries.push(expr);
+    if (expr.includes('watchlog_flow_connect_latency_seconds_count')) return this.through;
     if (expr.includes('watchlog_flow_connections_total')) return this.raw;
     if (expr.includes('watchlog_flow_bytes_total')) return this.sent;
     return [];
@@ -911,8 +915,178 @@ describe('against a real VictoriaMetrics (slice 1’s shapes)', () => {
 
 // ------------------------------------------------------------------------------ upgrade, Cloud
 
+// ------------------------------------------------------------------------------ one-offs
+
+describe('one-off containers are one source per image (ADR-368)', () => {
+  /** A run as the one-offs' job leaves it: over, under 10 minutes, from this image. */
+  async function run(name: string, image: string, at: number, destinations: [string, number][]) {
+    const source = { host: 'docker-01', container: name };
+    for (const [d, port] of destinations)
+      await seen(source, d, port, at, { sourceFirstSeen: at, lastSeen: at + 5000 });
+    await ctx.db
+      .updateTable('egress_sources')
+      .set({ image, one_off: true, ran_from: new Date(at), ran_to: new Date(at + 20_000) })
+      .where('cluster_id', '=', clusterId)
+      .where(sql<boolean>`source = ${JSON.stringify(source)}::jsonb`)
+      .execute();
+  }
+
+  it('a new place raises the alert once the image has learned, whatever the run is called', async () => {
+    await setup('server');
+    // Two weeks of runs under random names, always to the same place.
+    for (let d = 14; d > 0; d--)
+      await run(`random_${d}`, 'bash', T0 - d * DAY, [['mirror.example', 443]]);
+    await run('happy_euler', 'bash', T0, [['mirror.example', 443]]);
+    await cycle(T0 + MIN);
+    expect(await alerts(NEW)).toEqual([]);
+
+    await run('angry_turing', 'bash', T0 + 2 * MIN, [['paste.example', 443]]);
+    await cycle(T0 + 3 * MIN);
+    const [a, ...rest] = await alerts(NEW);
+    expect(rest).toEqual([]);
+    expect(a).toMatchObject({
+      state: 'firing',
+      fingerprint: 'egress-new:image/bash',
+      labels: { image: 'bash', destination: 'paste.example', port: '443' },
+    });
+    expect(text(a!, NEW).title).toBe(
+      'One-off containers from bash started talking to paste.example:443',
+    );
+    // The next run to the same place is the same alert, not another.
+    await run('sad_curie', 'bash', T0 + 4 * MIN, [['paste.example', 443]]);
+    await cycle(T0 + 5 * MIN);
+    expect(await alerts(NEW)).toHaveLength(1);
+  });
+
+  it('an image learns for 7 days from its first run, like any source', async () => {
+    await setup('server');
+    await run('first', 'shop/tool', T0 - 2 * DAY, [['mirror.example', 443]]);
+    await run('second', 'shop/tool', T0, [['paste.example', 443]]);
+    await cycle(T0 + MIN);
+    expect(await alerts(NEW)).toEqual([]);
+  });
+
+  it('"Yes, it\'s ours" for the image covers the next run; another place still fires', async () => {
+    await setup('server');
+    await run('old', 'bash', T0 - 14 * DAY, [['mirror.example', 443]]);
+    await ctx.db
+      .insertInto('egress_expected')
+      .values({
+        org_id: orgId,
+        cluster_id: clusterId,
+        pattern: 'paste.example',
+        port: 443,
+        source: JSON.stringify({ image: 'bash' }),
+      })
+      .execute();
+    await run('one', 'bash', T0, [['paste.example', 443]]);
+    await run('two', 'bash', T0 + MIN, [['other.example', 443]]);
+    await cycle(T0 + 2 * MIN);
+    expect((await alerts(NEW)).map((a) => (a.labels as Source).destination)).toEqual([
+      'other.example',
+    ]);
+  });
+});
+
+// ------------------------------------------------------------------------------ shut on purpose
+
+describe('Something shut is open again (ADR-370)', () => {
+  const PROBE: Source = { host: 'docker-01', workload_kind: 'ProcessGroup', workload: 'probe' };
+  const NET = '203.0.113.0/24';
+  const probe = (dst = NET, port = '22') => ({
+    ...PROBE,
+    dst_kind: 'external',
+    dst,
+    dst_port: port,
+  });
+  const shut = (o: { source?: Source; at?: number } = {}) =>
+    ctx.db
+      .insertInto('egress_expected')
+      .values({
+        org_id: orgId,
+        cluster_id: clusterId,
+        kind: 'shut',
+        pattern: NET,
+        port: 22,
+        source: JSON.stringify(o.source ?? PROBE),
+        created_at: new Date(o.at ?? T0 - DAY),
+      })
+      .execute();
+
+  it('says so when one gets through, once, and resolves when none has for an hour', async () => {
+    await setup('server');
+    await shut();
+    vm.raw = [series(probe(), 40)];
+    await cycle(T0);
+    // It fails as it should: neither this alert nor Raw IP egress.
+    await cycle(T0 + 15 * MIN);
+    await cycle(T0 + 45 * MIN);
+    expect([await alerts(SHUT), await alerts(RAW)]).toEqual([[], []]);
+
+    vm.through = [series(probe(), 2), series(probe('198.51.100.0/24'), 9)];
+    await cycle(T0 + HOUR);
+    const [a, ...rest] = await alerts(SHUT);
+    expect(rest).toEqual([]);
+    expect(a).toMatchObject({
+      state: 'firing',
+      labels: { node: 'docker-01', workload: 'probe', destination: NET, port: '22' },
+      details: { destination: NET, port: 22, connections: 2 },
+    });
+    expect(text(a!, SHUT)).toEqual({
+      title: `Something shut is open again: probe got through to ${NET}:22`,
+      why: '2 connections got through in the last hour · marked "shut on purpose" on 14 Nov',
+      code: [`${NET}:22`],
+    });
+    vm.through = [];
+    await cycles(T0 + 2 * HOUR);
+    expect((await alerts(SHUT)).map((x) => x.state)).toEqual(['resolved']);
+  });
+
+  it("what got through before the mark doesn't count", async () => {
+    await setup('server');
+    await shut({ at: T0 });
+    vm.through = [series(probe(), 3)];
+    await cycle(T0 + 30_000);
+    expect(await alerts(SHUT)).toEqual([]);
+    await cycle(T0 + 5 * MIN);
+    expect(vm.queries.filter((q) => q.includes('latency_seconds_count')).at(-1)).toContain('[5m]');
+    await cycle(T0 + 3 * HOUR);
+    expect(vm.queries.filter((q) => q.includes('latency_seconds_count')).at(-1)).toContain('[60m]');
+  });
+
+  it('for a one-off image while the run is still going, and on Kubernetes', async () => {
+    await setup('server');
+    await shut({ source: { image: 'bash' } });
+    const source = { host: 'docker-01', container: 'brave_hopper' };
+    await seen(source, NET, 22, T0, { sourceFirstSeen: T0 });
+    await ctx.db
+      .updateTable('egress_sources')
+      .set({ image: 'bash', ran_from: new Date(T0) })
+      .where('cluster_id', '=', clusterId)
+      .execute();
+    vm.through = [series(dockerSeries('brave_hopper', NET, '22'), 1)];
+    await cycle(T0 + MIN);
+    const [a] = await alerts(SHUT);
+    expect(a!.labels).toMatchObject({ image: 'bash', destination: NET });
+    expect(text(a!, SHUT).title).toBe(
+      `Something shut is open again: one-off containers from bash got through to ${NET}:22`,
+    );
+
+    await worker.stop();
+    await setup('kubernetes');
+    await shut({ source: ORDERS });
+    vm.through = [series(kubeSeries('orders', NET, '22'), 1)];
+    await cycle(T0 + 2 * MIN);
+    expect((await alerts(SHUT)).map((x) => x.labels)).toMatchObject([
+      { namespace: 'shop', workload: 'orders', destination: NET, port: '22' },
+    ]);
+  });
+});
+
+// ------------------------------------------------------------------------------ the defaults
+
 describe('the rules arrive with no manual step (ADR-107)', () => {
-  it('an install with the older defaults gets the three, enabled, warning, with their thresholds; edits stay', async () => {
+  it('an install with the older defaults gets the four, enabled, warning, with their thresholds; edits stay', async () => {
     rawHoldSeconds = null;
     onTestFinished(() => {
       rawHoldSeconds = 600;
@@ -961,9 +1135,18 @@ describe('the rules arrive with no manual step (ADR-107)', () => {
         for_seconds: 1500,
         name: 'Raw IP egress',
       },
+      {
+        rule_key: SHUT,
+        enabled: true,
+        severity: 'warning',
+        condition: {},
+        for_seconds: 0,
+        name: 'Something shut is open again',
+      },
     ]);
     expect(rules.find((r) => r.rule_key === 'k8s.pod.pending')!.enabled).toBe(false);
     expect(EGRESS_RULES.map((r) => r.evaluator.kinds)).toEqual([
+      ['kubernetes', 'server'],
       ['kubernetes', 'server'],
       ['kubernetes', 'server'],
       ['kubernetes', 'server'],
@@ -1038,7 +1221,7 @@ describe('Cloud: each org’s rules and alerts as watchlog_app, under Row-Level 
         .where('org_id', '=', o)
         .where('rule_key', 'like', 'egress.%')
         .executeTakeFirstOrThrow();
-      expect(Number(n.n)).toBe(3);
+      expect(Number(n.n)).toBe(4);
     }
     // Without an org setting, watchlog_app sees no inventory and no alert.
     const seenByApp = await appDb

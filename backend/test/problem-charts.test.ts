@@ -82,6 +82,7 @@ describe('the kind of chart', () => {
       'uptime.cert_expiring': 'validity',
       'egress.new_destination': null,
       'egress.raw_ip': null,
+      'egress.shut_open': null,
       'egress.large_upload_new': null,
     });
   });

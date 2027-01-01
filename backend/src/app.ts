@@ -105,7 +105,9 @@ import { PrivacySettings } from './modules/settings/privacy.js';
 import { LogBroker } from './modules/logs/broker.js';
 import { logsRoutes } from './modules/logs/routes.js';
 import { rightSizingRoutes } from './modules/rightsizing/routes.js';
+import { egressMapRoutes } from './modules/egress/map-routes.js';
 import { egressRoutes } from './modules/egress/routes.js';
+import { goneRoutes } from './modules/gone/routes.js';
 import { setEgressLearningDays } from './modules/egress/learning.js';
 import { listsSource } from './modules/security/lists/current.js';
 import { securityRoutes } from './modules/security/routes.js';
@@ -599,6 +601,17 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
       await api.register(logsRoutes, { db: deps.db, settings, broker: logBroker });
       await api.register(rightSizingRoutes, { db: deps.db, rightSizing });
       await api.register(egressRoutes, {
+        db: deps.db,
+        victoria: victoria ?? null,
+        ...(deps.now ? { now: deps.now } : {}),
+      });
+      await api.register(egressMapRoutes, {
+        db: deps.db,
+        victoria: victoria ?? null,
+        demoMode: config.demoMode,
+        ...(deps.now ? { now: deps.now } : {}),
+      });
+      await api.register(goneRoutes, {
         db: deps.db,
         victoria: victoria ?? null,
         ...(deps.now ? { now: deps.now } : {}),
