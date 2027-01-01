@@ -32,6 +32,8 @@ const target = computed(() =>
 const source = computed(() => egressSourceOf(props.alert));
 const sourceQuery = computed(() => egressQueryOf(props.alert));
 const isNew = computed(() => props.alert.rule.key === 'egress.new_destination');
+/** Somebody said the way is shut, and it no longer is (ADR-370). */
+const isShut = computed(() => props.alert.rule.key === 'egress.shut_open');
 /** A source's one alert for every new destination (ADR-229): the list, newest first. */
 const listed = computed(() => props.alert.destinations ?? []);
 const count = computed(() => props.alert.destinationCount ?? listed.value.length);
@@ -81,7 +83,7 @@ const bytes = (r: EgressRow) =>
     <header class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
       <Globe class="size-4.5 shrink-0 text-info-text" aria-hidden="true" />
       <h3 id="egress-alert-title" class="text-14 font-semibold text-text">
-        {{ $t('egress.alert.title') }}
+        {{ $t(isShut ? 'egress.alert.shutTitle' : 'egress.alert.title') }}
       </h3>
       <code
         class="min-w-0 rounded-sm bg-surface-2 px-1.5 py-0.5 font-mono text-13 break-all text-text"
@@ -165,11 +167,14 @@ const bytes = (r: EgressRow) =>
       class="text-13 text-text"
       data-testid="egress-alert-expected"
     >
-      {{
+      <template v-if="page.data.value.row.expected.kind === 'shut'">{{
+        $t('egress.alert.shut', { pattern: page.data.value.row.expected.pattern })
+      }}</template>
+      <template v-else>{{
         $t(alert.state === 'resolved' ? 'egress.alert.expectedResolved' : 'egress.alert.expected', {
           pattern: page.data.value.row.expected.pattern,
         })
-      }}
+      }}</template>
     </p>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -200,6 +205,17 @@ const bytes = (r: EgressRow) =>
         })
       }}
     </p>
-    <p v-else class="text-12 text-text-subtle">{{ $t('egress.alert.stillAlerts') }}</p>
+    <p v-else-if="isShut" class="text-12 text-text-subtle" data-testid="egress-alert-shut">
+      {{ $t('egress.alert.shutQuiet') }}
+    </p>
+    <p v-else class="text-12 text-text-subtle">
+      {{
+        $t(
+          alert.rule.key === 'egress.raw_ip'
+            ? 'egress.alert.stillAlerts'
+            : 'egress.alert.largeAlerts',
+        )
+      }}
+    </p>
   </section>
 </template>

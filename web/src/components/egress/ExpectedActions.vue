@@ -42,6 +42,8 @@ const anyPort = ref(false);
 const shown = computed(() => auth.canManage && props.row.class !== 'internet');
 const expected = computed(() => !!props.row.expected?.ids.length);
 const unit = computed(() => t(`egress.unit.${props.kind}`, 1));
+/** Marked "shut on purpose" (ADR-370): taking it back has its own words. */
+const shut = computed(() => props.row.expected?.kind === 'shut');
 
 function start() {
   scope.value = sources.value.length === 1 ? '0' : 'all';
@@ -90,7 +92,7 @@ async function undo() {
     for (const id of props.row.expected?.ids ?? []) {
       await api(`/egress/expected/${id}`, { method: 'DELETE' });
     }
-    toast.show(t('egress.expected.undone'));
+    toast.show(t(shut.value ? 'egress.expected.notShutDone' : 'egress.expected.undone'));
     emit('changed');
   } catch {
     toast.show(t('egress.expected.failed'), 'warning');
@@ -113,7 +115,7 @@ async function undo() {
       "
       data-testid="expected-undo"
       @click="undo"
-      >{{ $t('egress.expected.undo') }}</BaseButton
+      >{{ $t(shut ? 'egress.expected.notShut' : 'egress.expected.undo') }}</BaseButton
     >
     <BaseButton v-else variant="secondary" data-testid="expected-mark" @click="start">{{
       $t('egress.expected.mark')

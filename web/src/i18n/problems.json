@@ -1052,6 +1052,12 @@
       "line": "{value} of its connections fail.",
       "to": "its calls fail"
     },
+    "r_egress_shut_open": {
+      "title": "{name} gets through to {target}",
+      "short": "{name} got through a way you shut",
+      "line": "You said this way is shut on purpose, and it is open again.",
+      "to": "open again"
+    },
     "r_uptime_down": {
       "title": "{name} doesn't answer",
       "line": "{error}",

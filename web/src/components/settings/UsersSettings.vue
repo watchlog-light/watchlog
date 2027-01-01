@@ -313,7 +313,7 @@ const roleCards = computed(() => {
   }));
 });
 const auditText = (a: UserList['audit'][number]) =>
-  t(`users.audit.${a.action}`, {
+  t(`users.audit.${a.action}${a.details.kind === 'shut' ? '_shut' : ''}`, {
     subject: a.subject ?? '—',
     ...Object.fromEntries(Object.entries(a.details).map(([k, v]) => [k, String(v)])),
   });

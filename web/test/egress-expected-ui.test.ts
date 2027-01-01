@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Expected destinations in the dashboard (ADR-186, v0.7 slice 4): "Mark expected" and "Undo"
-// on the Egress page's rows and in "Talks to the internet" (for one source or every workload /
-// container, this destination or a pattern, this port or any), the expectations list with
-// Remove and Add, the "Expected" and "Expected · <pattern>" labels, the role gate (only Owners
-// and Admins see the buttons), and "New" as the API counts it. Kubernetes and Docker.
+// Expected destinations in the dashboard (ADR-186, ADR-370): "Mark expected" and "Undo" on the
+// alert's page and in "Talks to the internet" (for one source or every workload / container,
+// this destination or a pattern, this port or any), "Marked as yours" on the Egress page with
+// Remove and Add, the "Expected", "Expected · <pattern>" and "Shut on purpose" labels, the role
+// gate (only Owners and Admins see the buttons), and "New" as the API counts it.
 import type { EgressExpectation, EgressRow } from '@watchlog/api-types';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EgressBadges from '@/components/egress/EgressBadges.vue';
-import EgressTable from '@/components/egress/EgressTable.vue';
-import ExpectationsList from '@/components/egress/ExpectationsList.vue';
+import EgressMarks from '@/components/egress/EgressMarks.vue';
+import ExpectedActions from '@/components/egress/ExpectedActions.vue';
 import TalksToInternet from '@/components/egress/TalksToInternet.vue';
 import { showsPattern, sourceInput, suggestPattern } from '@/lib/egress';
+import type { Speaker } from '@/lib/egressMap';
 import { useAuthStore } from '@/stores/auth';
 import { mockFetch, problem, USER } from './fetch-mock';
 import { createPlugins } from './helpers';
@@ -66,6 +67,7 @@ const expected = (pattern: string, ids = ['e1']) => ({
   at: iso(D),
   by: 'Ada Admin',
   ids,
+  kind: 'expected' as const,
 });
 
 let mounted: VueWrapper | null = null;
@@ -186,49 +188,51 @@ const ROWS: EgressRow[] = [
   row('Internet', { port: 0, kind: 'internet', class: 'internet' }),
 ];
 
-describe('"Mark expected" and "Undo" on the Egress page rows', () => {
+describe('"Mark expected" and "Undo" on a destination', () => {
+  const actions = (r: EgressRow, role?: string, clusterId = K8S, kind = 'kubernetes') =>
+    mountWith(ExpectedActions, { row: r, clusterId, kind }, role);
+
   it('Owners and Admins see them on every row but "Internet"; Viewers never', async () => {
-    for (const role of ['owner', 'admin']) {
-      const w = await mountWith(
-        EgressTable,
-        { rows: ROWS, clusterId: K8S, kind: 'kubernetes' },
-        role,
-      );
-      const rows = w.findAll('[data-testid="egress-row"]');
-      expect(rows.map((r) => r.find('[data-testid="expected-mark"]').exists())).toEqual([
-        true,
-        false,
-        false,
-        false,
-      ]);
-      expect(rows.map((r) => r.find('[data-testid="expected-undo"]').exists())).toEqual([
-        false,
-        true,
-        true,
-        false,
-      ]);
-      expect(w.findAll('[data-testid="egress-card"] [data-testid="expected-mark"]')).toHaveLength(
-        1,
-      );
-      mounted!.unmount();
+    const buttons = async (r: EgressRow, role: string) => {
+      const w = await actions(r, role);
+      const has = ['mark', 'undo'].filter((b) => w.find(`[data-testid="expected-${b}"]`).exists());
+      w.unmount();
       mounted = null;
+      return has;
+    };
+    for (const role of ['owner', 'admin']) {
+      const all = [];
+      for (const r of ROWS) all.push(await buttons(r, role));
+      expect(all).toEqual([['mark'], ['undo'], ['undo'], []]);
     }
-    const v = await mountWith(
-      EgressTable,
-      { rows: ROWS, clusterId: K8S, kind: 'kubernetes' },
-      'viewer',
-    );
-    expect(v.find('[data-testid="expected-mark"]').exists()).toBe(false);
-    expect(v.find('[data-testid="expected-undo"]').exists()).toBe(false);
-    expect(v.text()).not.toContain('Actions');
+    for (const r of ROWS) expect(await buttons(r, 'viewer')).toEqual([]);
+  });
+
+  it('what is shut on purpose says so, and is taken back in its own words (ADR-370)', async () => {
+    const shut = row('203.0.113.0/24', {
+      port: 22,
+      class: 'public_network',
+      badges: ['expected'],
+      expected: { ...expected('203.0.113.0/24'), kind: 'shut' },
+    });
+    const badge = await mountWith(EgressBadges, { row: shut });
+    expect(badge.get('[data-badge="expected"]').text()).toBe('Shut on purpose');
+    badge.unmount();
+    mockFetch({ 'DELETE /api/v1/egress/expected/e1': { status: 204 } });
+    const w = await actions(shut);
+    const undo = w.get('[data-testid="expected-undo"]');
+    expect(undo.text()).toBe('It isn’t shut on purpose');
+    await undo.trigger('click');
+    await flushPromises();
+    expect(w.emitted('changed')).toHaveLength(1);
   });
 
   it('Kubernetes: one workload, this destination and port', async () => {
     const { calls } = mockFetch({
       'POST /api/v1/egress/expected': { status: 201, body: { expectation: {}, updated: 1 } },
     });
-    const w = await mountWith(EgressTable, { rows: ROWS, clusterId: K8S, kind: 'kubernetes' });
-    await w.get('[data-testid="egress-row"] [data-testid="expected-mark"]').trigger('click');
+    const w = await actions(ROWS[0]!);
+    await w.get('[data-testid="expected-mark"]').trigger('click');
     await flushPromises();
     expect(dialog()!.textContent).toContain('telemetry.example.net:443');
     // Two sources: "every workload" is the default; pick one.
@@ -260,7 +264,7 @@ describe('"Mark expected" and "Undo" on the Egress page rows', () => {
         { status: 201, body: { expectation: {}, updated: 3 } },
       ],
     });
-    const w = await mountWith(EgressTable, { rows: ROWS, clusterId: K8S, kind: 'kubernetes' });
+    const w = await actions(ROWS[0]!);
     await w.get('[data-testid="expected-mark"]').trigger('click');
     await flushPromises();
     await click(inDialog('what-pattern'));
@@ -280,8 +284,8 @@ describe('"Mark expected" and "Undo" on the Egress page rows', () => {
     const { calls } = mockFetch({
       'POST /api/v1/egress/expected': { status: 201, body: { expectation: {}, updated: 1 } },
     });
-    const rows = [row('hooks.slack.com', { sources: [composeSource] })];
-    const w = await mountWith(EgressTable, { rows, clusterId: FLEET, kind: 'server' });
+    const slack = row('hooks.slack.com', { sources: [composeSource] });
+    const w = await actions(slack, undefined, FLEET, 'server');
     await w.get('[data-testid="expected-mark"]').trigger('click');
     await flushPromises();
     const labels = [...dialog()!.querySelectorAll('label')].map((l) => l.textContent!.trim());
@@ -303,8 +307,8 @@ describe('"Mark expected" and "Undo" on the Egress page rows', () => {
       'DELETE /api/v1/egress/expected/e2': { status: 204 },
       'DELETE /api/v1/egress/expected/e3': { status: 204 },
     });
-    const w = await mountWith(EgressTable, { rows: ROWS, clusterId: K8S, kind: 'kubernetes' });
-    const undo = w.findAll('[data-testid="egress-row"]')[2]!.get('[data-testid="expected-undo"]');
+    const w = await actions(ROWS[2]!);
+    const undo = w.get('[data-testid="expected-undo"]');
     expect(undo.attributes('title')).toContain('Removes *.amazonaws.com');
     await undo.trigger('click');
     await flushPromises();
@@ -413,7 +417,7 @@ describe('"Talks to the internet": marking from a source page', () => {
   });
 });
 
-describe('the expectations list', () => {
+describe('"Marked as yours", under the list', () => {
   const list = (cluster: string) => `GET /api/v1/egress/expected?cluster=${cluster}`;
   const item = (over: Partial<EgressExpectation>): EgressExpectation => ({
     id: 'e1',
@@ -427,8 +431,18 @@ describe('the expectations list', () => {
     createdAt: iso(2 * H),
     createdBy: 'Ada Admin',
     matches: 3,
+    kind: 'expected',
     ...over,
   });
+  const marks = async (cluster: string, side: Speaker['side'], role?: string) => {
+    const s = {
+      t: (await createPlugins('/')).i18n.global.t,
+      now: NOW,
+      range: '24h',
+      side,
+    } as never;
+    return mountWith(EgressMarks, { clusterId: cluster, s, size: 'wide' }, role);
+  };
 
   it('Kubernetes: patterns, ports, sources and who; Remove and Add', async () => {
     const { calls } = mockFetch({
@@ -445,6 +459,13 @@ describe('the expectations list', () => {
                 source: { namespace: 'shop', workloadKind: 'Deployment', workload: 'orders' },
                 matches: 1,
               }),
+              item({
+                id: 'e3',
+                pattern: '203.0.113.0/24',
+                port: 22,
+                kind: 'shut',
+                source: { namespace: 'shop', image: 'bash' },
+              }),
             ],
           },
         },
@@ -457,47 +478,51 @@ describe('the expectations list', () => {
         { status: 201, body: { expectation: {}, updated: 0 } },
       ],
     });
-    const w = await mountWith(ExpectationsList, { clusterId: K8S, kind: 'kubernetes', now: NOW });
-    const items = w.findAll('[data-testid="expectation"]');
-    expect(items).toHaveLength(2);
-    expect(items[0]!.text()).toContain('*.amazonaws.com · any port');
-    expect(items[0]!.text()).toContain('Every workload');
-    expect(items[0]!.text()).toContain('covers 3 destinations now');
-    expect(items[0]!.text()).toContain('by Ada Admin, 2 h ago');
-    expect(items[1]!.text()).toContain('api.stripe.com:443');
-    expect(items[1]!.text()).toContain('shop / orders');
-    expect(items[1]!.text()).toContain('covers 1 destination now');
-    expect(w.get('[data-testid="expectations-count"]').text()).toBe('2');
+    const w = await marks(K8S, 'kubernetes');
+    const items = w.findAll('[data-testid="mark"]');
+    expect(
+      items.map((i) =>
+        i
+          .findAll('.what span')
+          .map((x) => x.text().replace(/\s+/g, ' '))
+          .join(' '),
+      ),
+    ).toEqual([
+      '*.amazonaws.com every workload · any port · covers 3 addresses now · by Ada Admin, today',
+      'api.stripe.com:443 shop / orders · covers 1 address now · by Ada Admin, today',
+      '203.0.113.0/24:22 shut on purpose · shop / one-off jobs from bash · covers 3 addresses now · by Ada Admin, today',
+    ]);
+    expect(w.get('[data-testid="marks-count"]').text()).toBe('3');
 
-    await items[0]!.get('[data-testid="expectation-remove"]').trigger('click');
+    await items[0]!.get('[data-testid="mark-remove"]').trigger('click');
     await flushPromises();
     expect(calls.some((c) => c.method === 'DELETE' && c.path.endsWith('/e1'))).toBe(true);
-    expect(w.findAll('[data-testid="expectation"]')).toHaveLength(1);
+    expect(w.findAll('[data-testid="mark"]')).toHaveLength(1);
     expect(w.emitted('changed')).toHaveLength(1);
 
     // Add: a bad port is caught here; the server's reason is shown; then it goes through.
-    await w.get('[data-testid="expectations-pattern"] input').setValue('10.0.0.0/7');
-    await w.get('[data-testid="expectations-port"] input').setValue('99999');
-    await w.get('[data-testid="expectations-add"]').trigger('submit');
+    await w.get('[data-testid="marks-pattern"]').setValue('10.0.0.0/7');
+    await w.get('[data-testid="marks-port"]').setValue('99999');
+    await w.get('[data-testid="marks-add"]').trigger('submit');
     await flushPromises();
-    expect(w.get('[data-testid="expectations-error"]').text()).toContain('1 to 65535');
-    await w.get('[data-testid="expectations-port"] input').setValue('');
-    await w.get('[data-testid="expectations-add"]').trigger('submit');
+    expect(w.get('[data-testid="marks-error"]').text()).toContain('1 to 65535');
+    await w.get('[data-testid="marks-port"]').setValue('');
+    await w.get('[data-testid="marks-add"]').trigger('submit');
     await flushPromises();
-    expect(w.get('[data-testid="expectations-error"]').text()).toContain('at least /8');
-    await w.get('[data-testid="expectations-pattern"] input').setValue('10.0.0.0/8');
-    await w.get('[data-testid="expectations-port"] input').setValue('5432');
-    await w.get('[data-testid="expectations-add"]').trigger('submit');
+    expect(w.get('[data-testid="marks-error"]').text()).toContain('at least /8');
+    await w.get('[data-testid="marks-pattern"]').setValue('10.0.0.0/8');
+    await w.get('[data-testid="marks-port"]').setValue('5432');
+    await w.get('[data-testid="marks-add"]').trigger('submit');
     await flushPromises();
     expect(calls.filter((c) => c.method === 'POST').at(-1)!.body).toEqual({
       cluster: K8S,
       pattern: '10.0.0.0/8',
       port: 5432,
     });
-    expect(w.get('[data-testid="expectations-empty"]').text()).toContain('*.amazonaws.com');
+    expect(w.get('[data-testid="marks-empty"]').text()).toContain('*.amazonaws.com');
   });
 
-  it('Docker: the fleet’s words; a Viewer reads it with no Remove and no Add', async () => {
+  it('Servers: the fleet’s words; a Viewer reads it with no Remove and no Add', async () => {
     mockFetch({
       [list(FLEET)]: {
         status: 200,
@@ -505,20 +530,18 @@ describe('the expectations list', () => {
           items: [
             item({ source: { composeProject: 'storefront', composeService: 'api' } }),
             item({ id: 'e2', pattern: 'hooks.slack.com', source: null }),
+            item({ id: 'e3', pattern: 'hooks.slack.com', source: { image: 'bash' } }),
           ],
         },
       },
     });
-    const w = await mountWith(
-      ExpectationsList,
-      { clusterId: FLEET, kind: 'server', now: NOW },
-      'viewer',
-    );
-    const items = w.findAll('[data-testid="expectation"]');
-    expect(items[0]!.text()).toContain('storefront · api');
-    expect(items[1]!.text()).toContain('Every container or Compose service');
-    expect(w.find('[data-testid="expectation-remove"]').exists()).toBe(false);
-    expect(w.find('[data-testid="expectations-add"]').exists()).toBe(false);
+    const w = await marks(FLEET, 'servers', 'viewer');
+    const items = w.findAll('[data-testid="mark"]').map((i) => i.text());
+    expect(items[0]).toContain('storefront · api');
+    expect(items[1]).toContain('everything on your servers');
+    expect(items[2]).toContain('One-off containers from bash');
+    expect(w.find('[data-testid="mark-remove"]').exists()).toBe(false);
+    expect(w.find('[data-testid="marks-add"]').exists()).toBe(false);
   });
 });
 
@@ -529,10 +552,13 @@ describe('"New" as the API counts it (private networks and local names never New
       row('10.244.1.0/24', { class: 'private_network', kind: 'network', private: true }),
       row('redis', { class: 'local_name', port: 6379 }),
     ];
-    const w = await mountWith(EgressTable, { rows, clusterId: K8S, kind: 'kubernetes' }, 'viewer');
-    const badges = w
-      .findAll('[data-testid="egress-row"]')
-      .map((r) => r.findAll('[data-badge],[data-class]').map((b) => b.text()));
+    const badges = [];
+    for (const r of rows) {
+      const w = await mountWith(EgressBadges, { row: r }, 'viewer');
+      badges.push(w.findAll('[data-badge],[data-class]').map((b) => b.text()));
+      w.unmount();
+      mounted = null;
+    }
     expect(badges).toEqual([['New'], ['Private network'], ['Local name']]);
   });
 });

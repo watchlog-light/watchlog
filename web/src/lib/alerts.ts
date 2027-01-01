@@ -161,6 +161,12 @@ export function egressSourceOf(a: Pick<Alert, 'labels'>): EgressSource {
   if (l.compose_service) {
     return { composeProject: l.compose_project, composeService: l.compose_service } as EgressSource;
   }
+  // One-off containers or Jobs, joined by their image (ADR-368).
+  if (l.image)
+    return {
+      ...(l.namespace ? { namespace: l.namespace } : {}),
+      image: l.image,
+    } as unknown as EgressSource;
   return { host: l.node, container: l.container } as EgressSource;
 }
 
@@ -172,6 +178,8 @@ export function egressQueryOf(a: Pick<Alert, 'labels'>): Record<string, string> 
     Object.assign(q, { namespace: l.namespace, kind: l.workload_kind, workload: l.workload });
   else if (l.compose_service)
     Object.assign(q, { project: l.compose_project, service: l.compose_service });
+  else if (l.image)
+    Object.assign(q, { ...(l.namespace ? { namespace: l.namespace } : {}), image: l.image });
   else Object.assign(q, { host: l.node, container: l.container });
   return q;
 }

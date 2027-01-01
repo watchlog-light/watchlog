@@ -926,7 +926,7 @@ describe('elsewhere, the same in small', () => {
     const learningPath = `GET /api/v1/what-changed/learning?cluster=${K8S.id}`;
     const base: Routes = {
       'GET /api/v1/clusters': { status: 200, body: { clusters: [K8S] } },
-      [`GET /api/v1/egress?cluster=${K8S.id}`]: { status: 200, body: { summary: { new: 0 } } },
+      [`GET /api/v1/egress/new?cluster=${K8S.id}`]: { status: 200, body: { new: 0 } },
     };
     const mountSidebar = async (plan: PlanInfo | null, cloud = true) => {
       vi.useFakeTimers({ toFake: ['Date'] });

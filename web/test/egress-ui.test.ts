@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Egress watch in the dashboard (ADR-188, v0.7 slice 3): the Egress page for a Kubernetes
-// cluster and a Server fleet (badges, labels, filters in each platform's words, the empty,
-// loading and error states, the phone cards), "Talks to the internet" on the source pages,
-// and the navigation's "N new". Answers are in the shape the API gave on the slice's own stack.
+// Egress watch in the dashboard (ADR-188): its words and paths, "Talks to the internet" on the
+// source pages of a Kubernetes cluster and a Server fleet, and the navigation's "N new". The
+// Egress page itself: egress-map.test.ts and egress-page-ui.test.ts.
 import type { Egress, EgressRow } from '@watchlog/api-types';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
-import EgressTable from '@/components/egress/EgressTable.vue';
 import TalksToInternet from '@/components/egress/TalksToInternet.vue';
 import { ago, egressPath, firstSeenText, percent, sourceLink, sourceName } from '@/lib/egress';
 import { useAuthStore } from '@/stores/auth';
 import { useClustersStore } from '@/stores/clusters';
-import { useEgressStore } from '@/stores/egress';
-import EgressPage from '@/views/EgressPage.vue';
 import { FLEET } from './docker-fixtures';
 import { mockFetch, USER } from './fetch-mock';
-import { chooseOption, chosenIn, createPlugins, optionsOf } from './helpers';
+import { createPlugins } from './helpers';
 
 const NOW = Date.UTC(2026, 10, 15, 9, 30, 0);
 const H = 3_600_000;
@@ -92,7 +88,13 @@ const K8S_ROWS: EgressRow[] = [
   row('10.96.0.0/24', { kind: 'network', class: 'private_network', private: true }),
   row('s3.eu-central-1.amazonaws.com', {
     badges: ['expected'],
-    expected: { pattern: '*.amazonaws.com', at: iso(D), by: 'Ada Admin', ids: ['e1'] },
+    expected: {
+      pattern: '*.amazonaws.com',
+      at: iso(D),
+      by: 'Ada Admin',
+      ids: ['e1'],
+      kind: 'expected',
+    },
     sources: [
       row('x').sources[0]!,
       { ...row('x').sources[0]!, workloadKind: 'StatefulSet', workload: 'db' },
@@ -205,281 +207,8 @@ async function mountWith(component: object, path: string, props: object = {}) {
   return { w, plugins };
 }
 
-describe('the destinations table', () => {
-  it('shows badges, labels, sources and numbers, and a card per destination on phones', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-    const { w } = await mountWith(EgressTable, '/egress', {
-      rows: K8S_ROWS,
-      clusterId: CLUSTER.id,
-    });
-    const rows = w.findAll('[data-testid="egress-row"]');
-    expect(rows).toHaveLength(K8S_ROWS.length);
-    const badges = (i: number) =>
-      rows[i]!.findAll('[data-badge],[data-class]').map((b) => b.text());
-    expect(badges(0)).toEqual(['New']);
-    expect(badges(1)).toEqual(['New', 'Raw IP']);
-    expect(badges(2)).toEqual(['Failing']);
-    expect(badges(3)).toEqual(['Private network']);
-    expect(badges(4)).toEqual(['Expected · *.amazonaws.com']);
-    expect(badges(5)).toEqual(['Local name']);
-    expect(badges(6)).toEqual(['Names not kept']);
-    expect(rows[0]!.text()).toContain('telemetry-check.example.net:443');
-    expect(rows[0]!.text()).toContain('3 h ago');
-    // "Internet" has no port and names nothing.
-    expect(rows[6]!.text()).toContain('Other destinations');
-    expect(rows[6]!.text()).not.toContain(':0');
-    expect(rows[2]!.text()).toContain('33 %');
-    expect(rows[2]!.text()).toContain('wl-test / every-minute');
-    expect(rows[4]!.findAll('li').map((l) => l.text())).toEqual(['wl-test / web', 'wl-test / db']);
-    expect(rows[7]!.text()).toContain('before Oct 31');
-    expect(rows[0]!.text()).toContain('960');
-    // Names are text, never links (ADR-129); sources link to their pages.
-    expect(rows[0]!.find('a[href*="telemetry"]').exists()).toBe(false);
-    expect(rows[0]!.get('a').attributes('href')).toContain('wname=web');
-    // The table from 768 px, cards below.
-    expect(w.get('[data-testid="egress-table"]').classes()).toEqual(
-      expect.arrayContaining(['hidden', 'md:block']),
-    );
-    expect(w.get('[data-testid="egress-cards"]').classes()).toContain('md:hidden');
-    const cards = w.findAll('[data-testid="egress-card"]');
-    expect(cards).toHaveLength(K8S_ROWS.length);
-    expect(cards[1]!.text()).toContain('Raw IP');
-    expect(cards[2]!.text()).toContain('33 % failed');
-  });
-});
-
 const egressUrl = (q = '') => `GET /api/v1/egress?cluster=${CLUSTER.id}${q}`;
 const dockerUrl = (q = '') => `GET /api/v1/egress?cluster=${FLEET.id}${q}`;
-
-describe('the Egress page', () => {
-  it('Kubernetes: the header, the counts, the rows, and the nav’s new count', async () => {
-    mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [CLUSTER] } },
-      [egressUrl()]: { status: 200, body: answer(K8S_ROWS) },
-    });
-    const { w } = await mountWith(EgressPage, '/egress');
-    expect(w.get('[data-testid="egress-title"]').text()).toBe(
-      'What acme-prod talks to on the internet',
-    );
-    expect(w.get('[data-testid="egress-learning"]').text()).toContain(
-      'Learned from 41 days of traffic.',
-    );
-    expect(w.get('[data-testid="egress-learning"]').text()).toContain('your workloads received');
-    const summary = w.get('[data-testid="egress-summary"]').text();
-    expect(summary).toContain('from 5 workloads');
-    expect(summary).toContain('never seen before from their workload');
-    expect(w.get('[data-testid="summary-new"]').classes()).toContain('border-warning');
-    expect(w.findAll('[data-testid="egress-row"]')).toHaveLength(K8S_ROWS.length);
-    expect(w.find('[data-testid="filter-namespace"]').exists()).toBe(true);
-    expect(w.find('[data-testid="filter-host"]').exists()).toBe(false);
-    expect(await optionsOf(w, 'filter-namespace')).toEqual(['All namespaces', 'wl-test']);
-    expect(w.get('[data-testid="egress-footer"]').text()).toContain('forgotten');
-    expect(useEgressStore().newCount[CLUSTER.id]).toBe(2);
-    w.unmount();
-  });
-
-  it('Kubernetes: a badge chip, a namespace and the range go to the API and the URL', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-    const { calls } = mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [CLUSTER] } },
-      [egressUrl()]: { status: 200, body: answer(K8S_ROWS) },
-      [egressUrl('&badge=new')]: { status: 200, body: answer(K8S_ROWS.slice(0, 2)) },
-      [egressUrl('&namespace=wl-test&badge=new')]: {
-        status: 200,
-        body: answer(K8S_ROWS.slice(0, 2)),
-      },
-      [egressUrl(`&namespace=wl-test&badge=new&from=${NOW / 1000 - 7 * 86_400}`)]: {
-        status: 200,
-        body: answer([]),
-      },
-    });
-    const { w, plugins } = await mountWith(EgressPage, '/egress');
-    await w.get('[data-testid="chip-new"]').trigger('click');
-    await flushPromises();
-    expect(plugins.router.currentRoute.value.query.badge).toBe('new');
-    expect(w.get('[data-testid="chip-new"]').attributes('aria-pressed')).toBe('true');
-    expect(w.findAll('[data-testid="egress-row"]')).toHaveLength(2);
-    await chooseOption(w, 'filter-namespace', 'wl-test');
-    await flushPromises();
-    expect(plugins.router.currentRoute.value.query.namespace).toBe('wl-test');
-    await w.get('[data-testid="egress-range"] button:nth-child(3)').trigger('click');
-    await flushPromises();
-    expect(plugins.router.currentRoute.value.query.range).toBe('7d');
-    expect(calls.map((c) => c.path).at(-1)).toContain('from=');
-    // Nothing matches: the "no match" state with a way back.
-    expect(w.find('[data-testid="egress-no-match"]').exists()).toBe(true);
-    w.unmount();
-  });
-
-  it('Docker: hosts, Compose projects and containers, in the fleet’s words', async () => {
-    mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [FLEET] } },
-      [dockerUrl()]: {
-        status: 200,
-        body: answer(DOCKER_ROWS, {
-          cluster: { id: FLEET.id, kind: 'server' },
-          summary: { destinations: 2, sources: 2, new: 1, rawIp: 0, failing: 0 },
-        }),
-      },
-    });
-    const { w } = await mountWith(EgressPage, '/egress');
-    expect(w.find('[data-testid="filter-namespace"]').exists()).toBe(false);
-    expect(await optionsOf(w, 'filter-host')).toEqual(['All hosts', 'docker-02']);
-    expect(await optionsOf(w, 'filter-project')).toEqual(['All Compose projects', 'storefront']);
-    expect(await optionsOf(w, 'filter-container')).toEqual(['All containers', 'cron']);
-    expect(w.get('[data-testid="egress-summary"]').text()).toContain(
-      'from 2 containers and Compose services',
-    );
-    expect(w.text()).toContain('storefront · api');
-    expect(w.text()).toContain('cron (docker-02)');
-    expect(w.text()).not.toContain('namespace');
-    w.unmount();
-  });
-
-  it('Docker: a deep link from a Compose service page keeps its filters', async () => {
-    const { calls } = mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [FLEET] } },
-      [dockerUrl('&project=storefront&service=api')]: {
-        status: 200,
-        body: answer(DOCKER_ROWS.slice(1), { cluster: { id: FLEET.id, kind: 'server' } }),
-      },
-    });
-    const { w } = await mountWith(EgressPage, '/egress?project=storefront&service=api');
-    expect(calls.filter((c) => c.path.startsWith('/api/v1/egress?')).at(-1)!.path).toBe(
-      `/api/v1/egress?cluster=${FLEET.id}&project=storefront&service=api`,
-    );
-    expect(w.get('[data-testid="egress-service"]').text()).toBe('Compose service storefront · api');
-    expect(chosenIn(w, 'filter-project')).toBe('storefront');
-    w.unmount();
-  });
-
-  it('empty: nothing has talked to the internet yet, in each platform’s words', async () => {
-    mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [FLEET] } },
-      [dockerUrl()]: {
-        status: 200,
-        body: answer([], {
-          cluster: { id: FLEET.id, kind: 'server' },
-          learning: {
-            since: iso(D),
-            until: iso(-6 * D),
-            learning: true,
-            days: 1,
-            firstSeenPending: false,
-          },
-          summary: { destinations: 0, sources: 0, new: 0, rawIp: 0, failing: 0 },
-        }),
-      },
-    });
-    const { w } = await mountWith(EgressPage, '/egress');
-    expect(w.get('[data-testid="egress-empty"]').text()).toContain(
-      'No service, process or container connected',
-    );
-    expect(w.get('[data-testid="egress-learning"]').text()).toContain('Learning until Nov 21');
-    w.unmount();
-  });
-
-  it('right after an upgrade, until the first-seen look-back has run: says so, and nothing is New', async () => {
-    // The API's answer in that window (slice 10b): no New badge, a count of 0, firstSeenPending.
-    for (const [c, url] of [
-      [CLUSTER, egressUrl()],
-      [FLEET, dockerUrl()],
-    ] as const) {
-      mockFetch({
-        'GET /api/v1/clusters': { status: 200, body: { clusters: [c] } },
-        [url]: {
-          status: 200,
-          body: answer(
-            K8S_ROWS.map((r) => ({
-              ...r,
-              badges: r.badges.filter((b) => b !== 'new'),
-              sources: r.sources.map((s) => ({ ...s, new: false })),
-            })),
-            {
-              cluster: { id: c.id, kind: c.kind as 'kubernetes' | 'server' },
-              learning: {
-                since: iso(0),
-                until: iso(-7 * D),
-                learning: true,
-                days: 41,
-                firstSeenPending: true,
-              },
-              summary: { destinations: K8S_ROWS.length, sources: 5, new: 0, rawIp: 1, failing: 1 },
-            },
-          ),
-        },
-      });
-      const { w } = await mountWith(EgressPage, '/egress');
-      const line = w.get('[data-testid="egress-learning"]').text();
-      expect(line).toContain('Learning first-seen times from the traffic history…');
-      expect(line).not.toContain('Learning until');
-      const rows = w.findAll('[data-testid="egress-row"]');
-      expect(rows).toHaveLength(K8S_ROWS.length);
-      expect(rows.filter((r) => /\bNew\b/.test(r.text()))).toEqual([]);
-      expect(useEgressStore().newCount[c.id]).toBe(0);
-      w.unmount();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('no cluster: says to connect one', async () => {
-    mockFetch({ 'GET /api/v1/clusters': { status: 200, body: { clusters: [] } } });
-    const { w } = await mountWith(EgressPage, '/egress');
-    expect(w.text()).toContain('Connect a Kubernetes cluster or a Server fleet');
-    w.unmount();
-  });
-
-  it('error: offers Retry, and a retry shows the rows', async () => {
-    mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [CLUSTER] } },
-      [egressUrl()]: [
-        { status: 503, body: { title: 'Service Unavailable', status: 503 } },
-        { status: 200, body: answer(K8S_ROWS) },
-      ],
-    });
-    const { w } = await mountWith(EgressPage, '/egress');
-    expect(w.get('[data-testid="error-state"]').text()).toContain("Couldn't load the destinations");
-    await w.get('[data-testid="error-state"] button').trigger('click');
-    await flushPromises();
-    expect(w.find('[data-testid="error-state"]').exists()).toBe(false);
-    expect(w.findAll('[data-testid="egress-row"]').length).toBeGreaterThan(0);
-    w.unmount();
-  });
-
-  it('loading: the skeleton after 150 ms, then the data', async () => {
-    vi.useFakeTimers();
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const path = String(input);
-        const body = path.endsWith('/clusters')
-          ? { clusters: [CLUSTER] }
-          : (await gate, answer(K8S_ROWS));
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }),
-    );
-    const plugins = await createPlugins('/egress');
-    useAuthStore().user = USER;
-    const w = mount(EgressPage, {
-      global: { plugins: [plugins.router, plugins.i18n, plugins.pinia] },
-    });
-    await vi.advanceTimersByTimeAsync(160);
-    expect(w.find('[data-testid="egress-skeleton"]').exists()).toBe(true);
-    release();
-    await vi.advanceTimersByTimeAsync(10);
-    await flushPromises();
-    expect(w.find('[data-testid="egress-skeleton"]').exists()).toBe(false);
-    expect(w.findAll('[data-testid="egress-row"]')).toHaveLength(K8S_ROWS.length);
-    w.unmount();
-  });
-});
 
 describe('"Talks to the internet" on a source page', () => {
   const month = (q: string) =>
@@ -588,12 +317,7 @@ describe('the navigation', () => {
   it('shows "N new" beside Egress for a Kubernetes cluster and a Server fleet', async () => {
     for (const c of [CLUSTER, FLEET]) {
       mockFetch({
-        [`GET /api/v1/egress?cluster=${c.id}`]: {
-          status: 200,
-          body: answer([], {
-            summary: { destinations: 3, sources: 1, new: 2, rawIp: 0, failing: 0 },
-          }),
-        },
+        [`GET /api/v1/egress/new?cluster=${c.id}`]: { status: 200, body: { new: 2 } },
       });
       const { router, i18n, pinia } = await createPlugins('/');
       const clusters = useClustersStore();
@@ -612,19 +336,7 @@ describe('the navigation', () => {
   it('shows no count while the API says 0 (the first-seen look-back hasn’t run yet)', async () => {
     for (const c of [CLUSTER, FLEET]) {
       mockFetch({
-        [`GET /api/v1/egress?cluster=${c.id}`]: {
-          status: 200,
-          body: answer([], {
-            learning: {
-              since: iso(0),
-              until: iso(-7 * D),
-              learning: true,
-              days: 41,
-              firstSeenPending: true,
-            },
-            summary: { destinations: 3, sources: 1, new: 0, rawIp: 0, failing: 0 },
-          }),
-        },
+        [`GET /api/v1/egress/new?cluster=${c.id}`]: { status: 200, body: { new: 0 } },
       });
       const { router, i18n, pinia } = await createPlugins('/');
       const clusters = useClustersStore();

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Egress } from '@watchlog/api-types';
+import type { EgressNew } from '@watchlog/api-types';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
-import { egressPath } from '@/lib/egress';
 
-// The navigation's "N new" beside Egress (ADR-188): destinations first seen in the last 24
-// hours, per cluster. The Egress page sets it on every unfiltered load; the sidebar reads it
-// once per selected cluster. A failed read leaves no count (the page says what failed).
+// The navigation's "N new" beside Egress (ADR-188, ADR-367): new places of the last 24 hours
+// that wait for an answer, per cluster, the same number as the Egress page's heading. The page
+// sets it on every load of the day's map; the sidebar reads it once per selected cluster. A
+// failed read leaves no count (the page says what failed).
 export const useEgressStore = defineStore('egress', () => {
   const newCount = ref<Record<string, number>>({});
   const asked = new Set<string>();
@@ -20,8 +20,8 @@ export const useEgressStore = defineStore('egress', () => {
     if (asked.has(clusterId)) return;
     asked.add(clusterId);
     try {
-      const res = await api<Egress>(egressPath(clusterId, {}));
-      set(clusterId, res.summary.new);
+      const res = await api<EgressNew>(`/egress/new?cluster=${encodeURIComponent(clusterId)}`);
+      set(clusterId, res.new);
     } catch {
       asked.delete(clusterId);
     }

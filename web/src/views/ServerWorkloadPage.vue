@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { api } from '@/api/client';
 import CausePanel from '@/components/causes/CausePanel.vue';
+import GoneCard from '@/components/gone/GoneCard.vue';
 import TonePill from '@/components/kube/TonePill.vue';
 import LogsPanel from '@/components/logs/LogsPanel.vue';
 import SourceChip from '@/components/servers/SourceChip.vue';
@@ -39,6 +40,22 @@ const page = useLoader(async () => {
   );
 });
 const d = computed(() => page.data.value);
+// What it was, once it is gone (ADR-367).
+const gone = computed(() => {
+  const cluster = fleetStore.fleet?.id;
+  const [source, ...rest] = id.value.split(':');
+  if (!cluster || (page.error.value as { status?: number } | undefined)?.status !== 404)
+    return null;
+  return {
+    cluster,
+    ask: {
+      kind: 'workload' as const,
+      host: server.value,
+      workloadKind: source === 'service' ? ('Service' as const) : ('ProcessGroup' as const),
+      name: rest.join(':'),
+    },
+  };
+});
 const w = computed(() => d.value?.workload);
 
 const clock = (unix: number) =>
@@ -171,6 +188,7 @@ onMounted(() => {
 <template>
   <div class="flex flex-col gap-5">
     <nav
+      v-if="!gone"
       class="flex flex-wrap items-center gap-1.5 text-13 text-text-muted"
       aria-label="breadcrumb"
     >
@@ -194,8 +212,14 @@ onMounted(() => {
         >
       </template>
     </nav>
+    <GoneCard
+      v-if="gone"
+      :cluster-id="gone.cluster"
+      :ask="gone.ask"
+      :back="{ label: server, to: { name: 'server', params: { server } } }"
+    />
     <ErrorState
-      v-if="page.error.value"
+      v-else-if="page.error.value"
       :inline="page.loaded.value"
       :message="$t('servers.errors.workloadNotFound')"
       :retrying="page.loading.value"

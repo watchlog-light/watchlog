@@ -10,6 +10,7 @@ import TimeSeriesChart, { type ChartSeries } from '@/components/charts/TimeSerie
 import CausePanel from '@/components/causes/CausePanel.vue';
 import TalksToInternet from '@/components/egress/TalksToInternet.vue';
 import EgressPolicy from '@/components/egress/EgressPolicy.vue';
+import GoneCard from '@/components/gone/GoneCard.vue';
 import ContainerDiagnosis from '@/components/docker/ContainerDiagnosis.vue';
 import ContainerStatePill from '@/components/docker/ContainerStatePill.vue';
 import LogsPanel from '@/components/logs/LogsPanel.vue';
@@ -90,13 +91,25 @@ const page = useLoader(async () => {
 });
 const container = computed(() => page.data.value);
 const notFound = computed(() => page.loaded.value && !container.value);
+// Gone a moment ago: its charts still have something to show.
+const hasCharts = computed(() =>
+  [cpu, memory, network, io].some((q) => (q.data.value?.series.length ?? 0) > 0),
+);
 
 onMounted(page.load);
 </script>
 
 <template>
   <div class="flex flex-col gap-6">
+    <!-- What it was, once it is gone (ADR-367); the card has the way back. -->
+    <GoneCard
+      v-if="notFound && clusterId"
+      :cluster-id="clusterId"
+      :ask="{ kind: 'container', host: hostName, name }"
+      :back="{ label: hostName, to: { name: 'docker-host', params: { host: hostName } } }"
+    />
     <RouterLink
+      v-else
       :to="{ name: 'docker-host', params: { host: hostName } }"
       class="inline-flex items-center gap-1.5 self-start text-13 text-text-muted hover:text-text max-lg:min-h-11"
     >
@@ -117,10 +130,6 @@ onMounted(page.load);
       :class="{ invisible: !page.skeleton.value }"
       :label="$t('common.loading')"
     />
-    <p v-if="notFound" class="text-14 text-text-muted">
-      {{ $t('docker.errors.containerNotFound') }}
-    </p>
-
     <header v-if="container" class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-3">
         <h2 class="text-20 font-semibold text-text">{{ container.name }}</h2>
@@ -211,7 +220,7 @@ onMounted(page.load);
     <!-- Why there is no egress policy on Docker (ADR-190, ADR-124's exception). -->
     <EgressPolicy v-if="container && clusterId" :cluster-id="clusterId" kind="server" />
 
-    <div v-if="!notFound" class="grid gap-4 lg:grid-cols-2">
+    <div v-if="!notFound || hasCharts" class="grid gap-4 lg:grid-cols-2">
       <TimeSeriesChart
         :title="cpuChart.title"
         unit="ratio"

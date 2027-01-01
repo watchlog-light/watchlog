@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { Boxes, Hourglass, SearchX, X } from '@lucide/vue';
 import type { KubePodList, KubeWorkloadList } from '@watchlog/api-types';
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { usePolling } from '@/composables/usePolling';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api/client';
@@ -10,6 +10,7 @@ import PinnedMetrics from '@/components/own-metrics/PinnedMetrics.vue';
 import CausePanel from '@/components/causes/CausePanel.vue';
 import TalksToInternet from '@/components/egress/TalksToInternet.vue';
 import EgressPolicy from '@/components/egress/EgressPolicy.vue';
+import GoneCard from '@/components/gone/GoneCard.vue';
 import RightSizingPanel from '@/components/rightsizing/RightSizingPanel.vue';
 import PodList from '@/components/kube/PodList.vue';
 import WorkloadList from '@/components/kube/WorkloadList.vue';
@@ -25,6 +26,7 @@ import ToggleSwitch from '@/components/ui/ToggleSwitch.vue';
 import { useListFilter } from '@/composables/useListFilter';
 import { useLoader } from '@/composables/useLoader';
 import { useNamespaceFilter, withQuery } from '@/composables/useNamespaceFilter';
+import type { GoneAsk } from '@/lib/gone';
 import { RANGE_SECONDS } from '@/lib/time';
 import { filterPods, filterWorkloads, severityOf } from '@/lib/workloads';
 import { useKubeStore } from '@/stores/kube';
@@ -60,6 +62,24 @@ const owner = computed(() =>
       }
     : null,
 );
+// One workload was asked for and it isn't there any more: what it was (ADR-367).
+const gone = computed<GoneAsk | null>(() => {
+  const o = owner.value;
+  const cluster = page.data.value;
+  if (!o || !cluster || view.value !== 'pods' || !podsLoaded.value) return null;
+  if (ns.selected.value.length && !ns.selected.value.includes(o.namespace)) return null;
+  const is = (r: { namespace: string }, kind: string | null, name: string | null) =>
+    r.namespace === o.namespace && kind === o.kind && name === o.name;
+  if (workloads.value.some((w) => is(w, w.kind, w.name))) return null;
+  if (pods.value.some((p) => is(p, p.workloadKind, p.workload))) return null;
+  const { kind, name, namespace } = o;
+  return kind === 'Pod'
+    ? { kind: 'pod', namespace, name }
+    : { kind: 'workload', namespace, workloadKind: kind, name };
+});
+const goneKey = computed(() => (gone.value ? JSON.stringify(gone.value) : ''));
+/** Nothing is kept of this one: the list says that nothing matches, as for any filter. */
+const unknown = ref('');
 const range = computed(() => Math.max(300, RANGE_SECONDS[ui.timeRange]));
 
 // The pod list (7 MB at 15,000 pods) is loaded only for the Pods level.
@@ -176,6 +196,14 @@ onMounted(() => {
         :description="$t('kube.waiting.description')"
         :action-label="$t('kube.waiting.action')"
         :action-to="{ name: 'cluster-settings', params: { id: kube.cluster.id } }"
+      />
+      <GoneCard
+        v-else-if="gone && goneKey !== unknown"
+        :key="goneKey"
+        :cluster-id="page.data.value!.clusterId"
+        :ask="gone"
+        :back="{ label: $t('nav.workloads'), to: { name: 'workloads' } }"
+        @nothing="unknown = goneKey"
       />
       <template v-else>
         <div class="flex flex-wrap items-center gap-2.5">

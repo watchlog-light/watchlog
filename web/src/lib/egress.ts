@@ -6,22 +6,14 @@ import type { Egress, EgressRow, EgressSource } from '@watchlog/api-types';
 import type { RouteLocationRaw } from 'vue-router';
 
 export type EgressRange = '1h' | '24h' | '7d' | '30d';
-export const EGRESS_RANGES: EgressRange[] = ['1h', '24h', '7d', '30d'];
 export const EGRESS_RANGE_SECONDS: Record<EgressRange, number> = {
   '1h': 3600,
   '24h': 86_400,
   '7d': 7 * 86_400,
   '30d': 30 * 86_400,
 };
-/** The public demo answers at most the last 24 hours (the backend's demo range cap). */
-export const DEMO_EGRESS_RANGES: EgressRange[] = ['1h', '24h'];
-/** The ranges the Egress page offers: up to 30 days, up to 24 hours in the demo. */
-export const egressRanges = (demo: boolean): EgressRange[] =>
-  demo ? DEMO_EGRESS_RANGES : EGRESS_RANGES;
 /** The history a source's or an alert's card reads: 30 days, 24 hours in the demo. */
 export const egressHistoryRange = (demo: boolean): EgressRange => (demo ? '24h' : '30d');
-export const EGRESS_BADGE_FILTERS = ['new', 'raw_ip', 'failing', 'not_expected'] as const;
-export type EgressBadgeFilter = (typeof EGRESS_BADGE_FILTERS)[number];
 
 /** The API's filters (Kubernetes: namespace, kind, workload; Docker: host, project, ...). */
 export type EgressQuery = Partial<
@@ -54,8 +46,17 @@ export function egressPath(
   return `/egress?${p.toString()}`;
 }
 
+/** What a source is called by, without what it did. */
+type SourceName = Omit<EgressSource, 'firstSeen' | 'lastSeen' | 'new'>;
+
 /** A source in its platform's words: "shop / orders", "storefront · api", "cron on h2". */
-export function sourceName(s: EgressSource): string {
+export function sourceName(s: SourceName & { image?: string }): string {
+  // One-off containers or Jobs, joined by their image (ADR-368).
+  if (s.image !== undefined) {
+    return s.namespace !== undefined
+      ? `${s.namespace} / one-off jobs from ${s.image}`
+      : `One-off containers from ${s.image}`;
+  }
   // A server's service or process group (ADR-212): "orders.service on app-1".
   if (s.workload !== undefined && s.host !== undefined) return `${s.workload} (${s.host})`;
   if (s.workload !== undefined) return `${s.namespace} / ${s.workload}`;
@@ -64,7 +65,7 @@ export function sourceName(s: EgressSource): string {
 }
 
 /** Where a source's own page is: the workload's pods, the Compose service, the container. */
-export function sourceLink(s: EgressSource, clusterId: string): RouteLocationRaw {
+export function sourceLink(s: SourceName, clusterId: string): RouteLocationRaw {
   if (s.workload !== undefined && s.host !== undefined) {
     return {
       name: 'server-workload',

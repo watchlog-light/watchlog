@@ -2,13 +2,12 @@
 // The egress alerts in the dashboard (ADR-187, v0.7 slice 5): the alert detail's "Where it
 // talks" card (the destination as code, first connection, connections, bytes, other sources,
 // "Mark expected" for the source or every source, the Egress page filtered to the source and
-// destination, why "New" is quiet), the Egress row's "View alert", and the helpers that read an
-// egress alert's labels. Kubernetes and Docker.
+// destination, why "New" is quiet), something shut that is open again (ADR-370), and the helpers
+// that read an egress alert's labels. Kubernetes and Docker.
 import type { AlertDetail, Egress, EgressRow } from '@watchlog/api-types';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EgressAlertCard from '@/components/egress/EgressAlertCard.vue';
-import EgressTable from '@/components/egress/EgressTable.vue';
 import {
   alertScope,
   alertTarget,
@@ -241,7 +240,7 @@ describe('Where it talks, on the alert detail', () => {
 
   it('Kubernetes: another workload uses it; an expected row says the alert resolves', async () => {
     const mine = row('cdn-update-check.xyz', {
-      expected: { pattern: '*.xyz.example', at: iso(H), by: 'Ada', ids: ['e1'] },
+      expected: { pattern: '*.xyz.example', at: iso(H), by: 'Ada', ids: ['e1'], kind: 'expected' },
       failedRatio: 0.25,
     });
     mockFetch({
@@ -312,7 +311,7 @@ describe('Where it talks, on the alert detail', () => {
     expect(w.find('[data-testid="expected-mark"]').exists()).toBe(false);
     expect(w.find('[data-testid="egress-alert-quiet"]').exists()).toBe(false);
     expect(w.text()).toContain(
-      "Marking a destination expected doesn't silence Raw IP or Large upload",
+      'Marking a destination expected silences this alert and “New external destination” for it.',
     );
   });
 
@@ -328,20 +327,52 @@ describe('Where it talks, on the alert detail', () => {
   });
 });
 
-describe('View alert on the Egress page', () => {
-  it('a row with a firing alert links to it, on the table and the phone cards', async () => {
-    const rows = [
-      row('cdn-update-check.xyz', { alertId: '01a19300-0000-7000-8000-000000000005' }),
-      row('quiet.example.org'),
-    ];
-    const w = await mountWith(EgressTable, { rows, clusterId: K8S.id, kind: 'kubernetes' });
-    const links = w.findAll('[data-testid="egress-view-alert"]');
-    expect(links).toHaveLength(2);
-    expect(links.map((l) => l.attributes('href'))).toEqual([
-      '/alerts/01a19300-0000-7000-8000-000000000005',
-      '/alerts/01a19300-0000-7000-8000-000000000005',
-    ]);
-    expect(links[0]!.text()).toBe('View alert');
+describe('something shut that is open again (ADR-370)', () => {
+  const shutRow = row('203.0.113.0/24', {
+    port: 22,
+    class: 'public_network',
+    badges: ['expected'],
+    expected: { pattern: '203.0.113.0/24', at: iso(D), by: 'Ada', ids: ['e7'], kind: 'shut' },
+  });
+  const shut = (labels: Record<string, string>, cluster: typeof K8S) =>
+    alert({
+      labels: { ...labels, destination: '203.0.113.0/24', port: '22' },
+      cluster,
+      rule: {
+        id: 'r-shut',
+        key: 'egress.shut_open',
+        name: 'Something shut is open again',
+        metric: null,
+      },
+    } as never);
+
+  it.each([
+    ['Kubernetes: one-off Jobs', K8S, { namespace: 'shop', image: 'bash' }],
+    ['Servers: one-off containers', FLEET, { image: 'bash' }],
+  ])('%s: what was marked, the way to take it back, and when it ends', async (_, cluster, q) => {
+    const labels = q as Record<string, string>;
+    const { calls } = mockFetch({
+      [get(cluster.id, { ...labels, q: '203.0.113.0/24' })]: {
+        status: 200,
+        body: answer([shutRow], cluster.kind),
+      },
+      [get(cluster.id, { q: '203.0.113.0/24' })]: {
+        status: 200,
+        body: answer([shutRow], cluster.kind),
+      },
+      'DELETE /api/v1/egress/expected/e7': { status: 204 },
+    });
+    const w = await mountWith(EgressAlertCard, { alert: shut(labels, cluster), now: NOW });
+    expect(w.get('h3').text()).toBe('Shut, and open again');
+    expect(w.get('[data-testid="egress-alert-expected"]').text()).toBe(
+      'You marked 203.0.113.0/24 shut on purpose, and something got through. Look at the firewall on the way there.',
+    );
+    expect(w.get('[data-testid="egress-alert-shut"]').text()).toContain('an hour after the last');
+    const back = w.get('[data-testid="expected-undo"]');
+    expect(back.text()).toBe('It isn’t shut on purpose');
+    await back.trigger('click');
+    await flushPromises();
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
   });
 });
 

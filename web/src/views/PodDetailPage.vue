@@ -11,6 +11,7 @@ import { api } from '@/api/client';
 import TimeSeriesChart, { type ChartSeries } from '@/components/charts/TimeSeriesChart.vue';
 import CausePanel from '@/components/causes/CausePanel.vue';
 import TalksToInternet from '@/components/egress/TalksToInternet.vue';
+import GoneCard from '@/components/gone/GoneCard.vue';
 import EventList from '@/components/kube/EventList.vue';
 import TonePill from '@/components/kube/TonePill.vue';
 import LogsPanel from '@/components/logs/LogsPanel.vue';
@@ -53,6 +54,12 @@ const page = useLoader(async () => {
 const detail = computed(() => page.data.value ?? null);
 const pod = computed(() => detail.value?.pod);
 const notFound = computed(() => page.loaded.value && !pod.value);
+// Gone a moment ago: its charts still have something to show.
+const hasCharts = computed(() => charts.some((c) => (c.q.data.value?.series.length ?? 0) > 0));
+const toPods = computed(() => ({
+  name: 'workloads',
+  query: { view: 'pods', ...(route.query.ns ? { ns: route.query.ns } : {}) },
+}));
 const containers = computed(() => (detail.value?.containers ?? []).filter((c) => !c.init));
 
 const scope = computed(() => ({ namespace: namespace.value, pod: name.value }));
@@ -149,11 +156,16 @@ onMounted(() => {
 
 <template>
   <div class="flex flex-col gap-6">
+    <!-- What it was, once it is gone (ADR-367); the card has the way back. -->
+    <GoneCard
+      v-if="notFound && clusterId"
+      :cluster-id="clusterId"
+      :ask="{ kind: 'pod', namespace, name }"
+      :back="{ label: $t('kube.pod.back'), to: toPods }"
+    />
     <RouterLink
-      :to="{
-        name: 'workloads',
-        query: { view: 'pods', ...($route.query.ns ? { ns: $route.query.ns } : {}) },
-      }"
+      v-else
+      :to="toPods"
       class="inline-flex items-center gap-1.5 self-start text-13 text-text-muted hover:text-text max-lg:min-h-11"
     >
       <ArrowLeft class="size-4" aria-hidden="true" />
@@ -171,9 +183,6 @@ onMounted(() => {
       :class="{ invisible: !page.skeleton.value }"
       :label="$t('common.loading')"
     />
-    <p v-if="notFound" class="text-14 text-text-muted" data-testid="not-found">
-      {{ $t('kube.pod.notFound') }}
-    </p>
 
     <template v-if="pod && detail">
       <header class="flex flex-wrap items-start justify-between gap-3">
@@ -354,7 +363,7 @@ onMounted(() => {
       </section>
     </template>
 
-    <div v-if="!notFound" class="grid gap-4 lg:grid-cols-2">
+    <div v-if="!notFound || hasCharts" class="grid gap-4 lg:grid-cols-2">
       <TimeSeriesChart
         v-for="c in charts"
         :key="c.metric"

@@ -476,6 +476,12 @@ function ruleWords(s: Speak, p: ProblemsItem, now: number): Picked | null {
           target: p.labels.dst_workload ?? p.labels.dst_service ?? p.labels.dst ?? 'the Internet',
         },
       };
+    // Somebody said that the way is shut, and it no longer is (ADR-370).
+    case 'egress.shut_open': {
+      const port = str(f.port) ?? num(f.port) ?? p.labels.port;
+      const to = str(f.destination) ?? p.labels.destination;
+      return { topic, values: { target: to && port ? `${to}:${port}` : (to ?? 'the outside') } };
+    }
     case 'uptime.down':
       return {
         topic,

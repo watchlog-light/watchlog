@@ -38,7 +38,10 @@ const showClass = computed(() => label.value && props.row.class !== 'public_netw
           : undefined
       "
     >
-      <template v-if="b === 'expected' && showsPattern(row)">
+      <template v-if="b === 'expected' && row.expected?.kind === 'shut'">{{
+        $t('egress.badge.shut')
+      }}</template>
+      <template v-else-if="b === 'expected' && showsPattern(row)">
         {{ $t('egress.badge.expectedPattern', { pattern: row.expected!.pattern }) }}
       </template>
       <template v-else>{{ $t(`egress.badge.${b}`) }}</template>

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Egress watch in the public demo: the backend answers at most the last 24 hours there
-// ("The demo shows at most the last 24 hours."), so the Egress page offers 1 h and 24 h only,
+// ("The demo shows at most the last 24 hours."), so the Egress page offers no other range,
 // and the source and alert cards read the last day instead of 30 days, on a Kubernetes
 // cluster and a Server fleet. A request for longer is not mocked here, so it would fail the
 // read and show the error state.
@@ -9,9 +9,10 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EgressAlertCard from '@/components/egress/EgressAlertCard.vue';
 import TalksToInternet from '@/components/egress/TalksToInternet.vue';
-import { EGRESS_RANGES, egressHistoryRange, egressPath, egressRanges } from '@/lib/egress';
+import { egressHistoryRange, egressPath } from '@/lib/egress';
 import { useAuthStore } from '@/stores/auth';
 import EgressPage from '@/views/EgressPage.vue';
+import { FLEET as SERVERS, KUBE, mapOf, NOW as MAP_NOW } from '../e2e/fixtures/egress';
 import { FLEET } from './docker-fixtures';
 import { mockFetch, USER } from './fetch-mock';
 import { createPlugins } from './helpers';
@@ -107,39 +108,30 @@ const day = (cluster: string, q: Record<string, string> = {}) =>
   `GET /api/v1${egressPath(cluster, q, '24h', NOW)}`;
 
 describe('the demo’s ranges', () => {
-  it('offers 1 h and 24 h in the demo, up to 30 days elsewhere; the cards read 24 h there', () => {
-    expect(egressRanges(true)).toEqual(['1h', '24h']);
-    expect(egressRanges(false)).toEqual(EGRESS_RANGES);
+  it('the cards read 24 h in the demo, 30 days elsewhere', () => {
     expect(egressHistoryRange(true)).toBe('24h');
     expect(egressHistoryRange(false)).toBe('30d');
   });
 });
 
 describe('the Egress page in the demo', () => {
-  it('Kubernetes: two ranges, and a 7-day link opens the last 24 hours', async () => {
+  it.each([
+    ['Kubernetes', K8S, KUBE, '7d'],
+    ['Servers', FLEET, SERVERS, '30d'],
+  ])('%s: no ranges to choose, and a longer link opens today', async (_, cluster, scene, range) => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
+    vi.setSystemTime(MAP_NOW);
     const { calls } = mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [K8S] } },
-      [day(K8S.id)]: { status: 200, body: answer([k8sRow], K8S.id, 'kubernetes') },
+      'GET /api/v1/clusters': { status: 200, body: { clusters: [cluster] } },
+      [`GET /api/v1/egress/map?cluster=${cluster.id}`]: {
+        status: 200,
+        body: mapOf(scene, { marks: new Map() }, '24h'),
+      },
     });
-    const { w } = await mountDemo(EgressPage, `/egress?cluster=${K8S.id}&range=7d`);
-    expect(w.findAll('[data-testid="egress-range"] button')).toHaveLength(2);
-    expect(calls.some((c) => c.path.includes('from='))).toBe(false);
-    expect(w.findAll('[data-testid="egress-row"]')).toHaveLength(1);
-  });
-
-  it('Docker: two ranges, and the fleet’s rows load', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-    const { calls } = mockFetch({
-      'GET /api/v1/clusters': { status: 200, body: { clusters: [FLEET] } },
-      [day(FLEET.id)]: { status: 200, body: answer([dockerRow], FLEET.id, 'docker') },
-    });
-    const { w } = await mountDemo(EgressPage, `/egress?cluster=${FLEET.id}&range=30d`);
-    expect(w.findAll('[data-testid="egress-range"] button')).toHaveLength(2);
-    expect(calls.some((c) => c.path.includes('from='))).toBe(false);
-    expect(w.findAll('[data-testid="egress-row"]')).toHaveLength(1);
+    const { w } = await mountDemo(EgressPage, `/egress?cluster=${cluster.id}&range=${range}`);
+    expect(w.find('[data-testid="egress-map"]').exists()).toBe(true);
+    expect(w.find('[data-testid="egress-range"]').exists()).toBe(false);
+    expect(calls.filter((c) => c.path.includes(range))).toEqual([]);
   });
 });
 

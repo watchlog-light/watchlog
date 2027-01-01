@@ -96,6 +96,7 @@ const texts = (w: ReturnType<typeof mount>, testid: string) =>
   w.findAll(`[data-testid="${testid}"]`).map((x) => x.text());
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
@@ -820,6 +821,8 @@ describe('a step under an application names the product the collector found', ()
 describe('a workload at 0 on purpose (ADR-321)', () => {
   it('says it is scaled to 0, how, and links the callers whose calls fail', async () => {
     const at = '2026-12-21T06:00:03.730Z';
+    // A day later: in another year the sentence names the year too.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(at) + 86_400_000 });
     const a = answer(kubeDep);
     const { w } = await render({
       ...a,

@@ -100,6 +100,7 @@ async function remove(e: ExpectedItem) {
               : $t('alerts.quiet.expectedTab.port', { port: e.port })
           }}
           · {{ forWhat(e) }} · {{ e.cluster.name }}
+          <template v-if="e.kind === 'shut'"> · {{ $t('alerts.quiet.expectedTab.shut') }}</template>
         </p>
         <p class="mt-1 text-12 text-text-muted" data-testid="expected-by">
           {{ byWhom(e) }}
