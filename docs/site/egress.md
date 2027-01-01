@@ -69,6 +69,8 @@ The page is one picture. On the left are your services (on Kubernetes, your work
 right the places they talk to, with a line for every pair. The heading is the answer: "Two new
 places since yesterday", or "Nothing new". Choose Today (the last 24 hours), 7 days or 30 days.
 
+![The Egress page of the demo's server: seven services on the left, eight places on the right, green lines between them, and one amber line from demo-backup to cdn-sync.example, new today. Beside the picture, the question "Is this yours?" with how much was sent, what is usual, and the buttons "Yes, it's ours" and "No"](../images/egress.png)
+
 - **A place** is who a destination belongs to. `api.stripe.com` and `files.stripe.com` are both
   Stripe; a name WatchLog doesn't know is its own domain (`cdn-sync.example`); an address without
   a name is its network. The alerts, the API and the MCP tools say **destination**: that is one
@@ -143,6 +145,8 @@ you can also add a name or a pattern for everything ([expected destinations](#ex
 A container, pod or workload that no longer exists still has its page, for as long as WatchLog knows
 something about it: when it ran, how it ended, its image, and where it connected to. Alerts, events
 and Egress link to it. Without anything left, the page says so and leads back.
+
+![The page of a container that ran for 5 seconds and is gone: its image bash:5, what it tried, the server's own SSH port, which never got through, that it ended by itself with code 0, and 18 more like it that day](../images/egress-gone.png)
 
 ### On a workload, pod, container or Compose service page
 
