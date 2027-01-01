@@ -9501,3 +9501,58 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **The blog** is a site of its own and has no such policy, so it gets the counter too. The privacy page says what the blog loads.
 - Consequences: Cloudflare no longer recompresses those pages (zstd); they arrive as gzip from the server, about 1.3 KB more for a status page and nothing for the dashboard.
   Self-hosted: nothing changes. Behind your own Cloudflare zone, the same header at your proxy does the same.
+
+## ADR-367: The Egress page is one picture of places, and asks about what is new
+
+- Date: 2027-01-01 · Status: accepted. Replaces the page of ADR-188; its inventory (ADR-185), its API (ADR-189) and its rules (ADR-187) stay
+- Context: the page was a table of up to 500 destinations with four counts above it. On a fleet of a few servers that is well over a hundred rows, most of them containers that had
+  run for seconds. Nobody could say from it whether something was wrong, and "Mark expected" stood on every row.
+- Decision:
+  - **A place is who a destination belongs to,** and the picture shows places: the services on the left, the places on the right, a line for each pair. A place is found by
+    WatchLog's own list of well-known services, matched by whole labels from the right; else it is the name's registrable domain (Public Suffix List, private part included, so two
+    strangers under one shared domain are two places); else the `/24` or `/48`. API fields, MCP tools and alerts keep the word "destination": one exact name or network and its port.
+  - **A place's name never makes anything known.** "New" is decided per source, destination and port, as before. An attacker rents the same clouds as everybody, so a new bucket in a
+    known cloud is a question like any other, with its exact name, and a place under which anybody can publish is asked about before one where nobody can.
+  - **New** on this page: the first connection is in the chosen range, and nobody has answered. The number in the heading, in the menu and the questions come from the same rows.
+  - **An answer is exact.** "Yes, it's ours" marks the sources, destinations and ports that the question named, in one transaction, and resolves their open alert without a
+    message. Patterns and marks for every source are made in the list, where their text says what they cover. "No" stores nothing: it shows three steps from the same builder as
+    Security's (ADR-360), each command run on Ubuntu, Debian, Rocky and kind. A name that isn't plain is never put into a command.
+  - **At most 8 rows on the left and 11 on the right,** the "more" row among them. New ones come first, then what never gets through, then the most traffic, in steps of four times as
+    much, so that two rows don't swap seats every minute. The order on both sides is the one in which the lines cross least, from the links alone.
+  - **Never gets through:** at least 3 tries in the range and none through. Tries are TCP only, so UDP is never said to fail.
+  - Private networks and local names aren't on the picture and aren't counted (ADR-188). The list under it has them.
+  - **The page of something that is gone** (`GET /clusters/:id/gone`) says what is still known of a container, pod or workload: when it ran, how it ended, its image, where it
+    connected to. It reads the events, the deleted objects and the inventory; nothing is stored for it. Alerts live longer than what they are about.
+- The routes behind the page (`/egress/map`, `/list`, `/new`, `/place-days`, `/answers`) are the page's own: they take a session, and aren't in the public API.
+- Rejected: country, owner or reputation of an address. WatchLog would have to send every address somewhere, or ship a database that is wrong within weeks.
+
+## ADR-368: One-off containers, pods and jobs are one source for each image
+
+- Date: 2027-01-01 · Status: accepted. Amends ADR-185 (the identity of a source)
+- Context: `docker run` gives every run a random name, and a source's identity was that name. Each run was a source of its own, learned for 7 days and was gone after seconds. On a
+  server that runs jobs in containers they are most of the sources. None could ever raise "New external destination", and a mark for one was worth nothing for the next.
+- Decision: a container outside Compose whose whole life, from the first start of that name to the last end, was under 10 minutes is a one-off; on Kubernetes, a pod without a controller and
+  a Job without a CronJob that finished. Who reads joins them by **image, without tag and digest**: what the image has learned in any run counts for all, the alert is one for the
+  image, and a mark names the image. The inventory keeps the exact source beside it, so nothing is lost and one version back still runs.
+- What decides it comes from what is stored already: Docker's events with image and exit code, and the objects. What isn't known stays undecided and stands by its name.
+- A name that comes back another day, such as a nightly `backup`, is a source like any other.
+- Consequences: an image somebody else publishes under the same name counts as the same source. That is already so for a Compose service.
+
+## ADR-369: The agent says which addresses are the server's own
+
+- Date: 2027-01-01 · Status: accepted. Adds to ADR-104 (destinations as a name or a network) and ADR-116
+- Context: a server that calls itself by its public address showed as a raw network of strangers. WatchLog gets only the `/24`, so the backend can't tell the server from its neighbours.
+- Decision: the agent adds `dst_own="true"` to a flow whose address is exactly one of its server's own, and sends the networks of its public addresses as
+  `watchlog_host_public_network` (at most 8, `/24` or `/48`). The page then says "Your server, SSH". The same network without the exact address says "Your server's network", which is no proof.
+- No address is sent that wasn't before. An older agent sends neither, and its page shows the network as until now.
+
+## ADR-370: "Shut on purpose" is a second kind of mark, with an alert of its own
+
+- Date: 2027-01-01 · Status: accepted. Amends ADR-186 (expected destinations) and ADR-187 (the rules)
+- Context: what never gets through is often right: the port was shut, and something still knocks. Marking it expected kept it quiet, and then nobody would have noticed the day
+  the firewall was open again.
+- Decision: `egress_expected.kind` is `expected` or `shut`. Both keep "New external destination" and "Raw IP egress" quiet. For `shut`, a fourth default rule, **Something shut is open
+  again** (`egress.shut_open`, warning), fires when a connection gets through: a finished handshake, never a try, counted from the minute the mark was made. One alert for each source,
+  destination and port; it resolves after an hour in which none got through. On Problems it is breakage, not a question.
+- A mark has one kind: answering again changes it, and never leaves two that contradict each other.
+- One version back reads `shut` as expected, so it stays quiet and nothing breaks.

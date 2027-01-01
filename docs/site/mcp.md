@@ -272,7 +272,9 @@ alert.
   cut, it says so, and which argument narrows it (for example "pass `namespace`").
 - **Metrics:** at most 24 hours, 10 series and 60 points per series.
 - **Egress:** `get_egress` lists at most 50 destinations over up to 30 days (24 hours by
-  default); `get_new_destinations` at most 30, over up to 7 days ([Egress watch](egress.md)).
+  default); `get_new_destinations` at most 30, over up to 7 days. `place` is who a destination belongs to, when
+  WatchLog knows its name, and never a sign that it is safe; `shutOnPurpose` says that it should fail
+  ([Egress watch](egress.md)).
 - **What changed:** `get_what_changed` lists at most 30 rows over at most 24 hours (the last
   hour by default, or the window around an alert). During the first 7 days it lists
   nothing and says so: `learning` carries when learning started (`since`), when it is ready

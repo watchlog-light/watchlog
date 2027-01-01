@@ -273,6 +273,8 @@ expiry and a job that fails, misses a run or runs far longer than usual
 Connections are attributed to the service or process group that opens them, with HTTP
 requests and latency for plain HTTP/1.x. They need Linux 5.8 or newer with BTF (Ubuntu 20.10,
 Debian 11 and RHEL 8.2 on). Egress and What changed include services and process groups.
+[Egress](egress.md) also knows your servers' own public addresses, and joins containers that run once and are
+gone under their image.
 
 ## The switch port
 

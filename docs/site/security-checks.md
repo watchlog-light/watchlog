@@ -621,7 +621,7 @@ well-known ones, such as Cloudflare or Google, and else the network, not the add
 
 ## Network
 
-Whom your machines and workloads talk to. [Egress](egress.md) has the whole list; here is what a
+Whom your machines and workloads talk to. [Egress](egress.md) has all of it, and asks whether a new place is yours; here is what a
 break-in would show. Two lists are compared **on your own machine**, and what was looked up there is
 never sent.
 

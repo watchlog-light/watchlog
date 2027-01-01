@@ -5,10 +5,10 @@ description: Every external destination your Kubernetes workloads, Docker contai
 
 # Egress watch
 
-"What is my cluster talking to on the internet, and since when?" Egress watch answers it for
-a Kubernetes cluster and for a Server fleet. WatchLog keeps a record of every external
-destination each workload or container has used, with its first and last connection, and
-tells you when something starts talking to a destination it never used before.
+Who do your servers talk to, and is one of them new? Egress watch answers it for a Kubernetes
+cluster and for a Server fleet. WatchLog keeps a record of every external destination each
+workload, service or container has used, with its first and last connection, and tells you when
+something starts talking to a destination it never used before.
 
 It is built from what the agent already sends for the service map, so there is nothing to
 install or turn on. It is in every edition, Community included, and in every Cloud plan.
@@ -48,41 +48,115 @@ A source is a **Compose service** (`storefront/api`) when the container belongs 
 re-created container keeps its history. Any other container is its name on its host
 (`docker-01/redis`).
 
+## Requirements
+
+Connections are read with eBPF: Linux 5.8 or newer with BTF (`/sys/kernel/btf/vmlinux`) and
+cgroup v2, which most distributions have had since 2021, and the agent's own capabilities
+(`CAP_BPF` and `CAP_PERFMON`). The normal install gives it both. Where one is missing, the page
+names the servers or nodes it can't see and shows the rest.
+
+- **On a server:** run the install command from Settings again; it writes the systemd unit with
+  the capabilities it needs ([what it runs as](servers.md#what-it-runs-as-and-what-it-reads)).
+- **On Kubernetes:** the Helm chart's defaults are right. If the namespace enforces a Pod Security
+  level, it has to be `privileged` ([install](install.md)).
+
 ## The Egress page
 
-**Egress** is in the navigation of every cluster and fleet, under Investigate,
-with "N new" beside it when destinations were first seen in the last 24 hours.
+**Egress** is in the navigation of every cluster and fleet, under Investigate, with the number of
+new places beside it.
 
-The page starts with "What acme-prod talks to on the internet", how many days of traffic it
-has learned from (or "Learning until …", below), and four counts: destinations and the
-sources talking to them, new in 24 hours, raw IP, and failing. Choose a range of 1 hour,
-24 hours (the default), 7 days or 30 days.
+The page is one picture. On the left are your services (on Kubernetes, your workloads), on the
+right the places they talk to, with a line for every pair. The heading is the answer: "Two new
+places since yesterday", or "Nothing new". Choose Today (the last 24 hours), 7 days or 30 days.
 
-Each row is one destination and port, with:
+- **A place** is who a destination belongs to. `api.stripe.com` and `files.stripe.com` are both
+  Stripe; a name WatchLog doesn't know is its own domain (`cdn-sync.example`); an address without
+  a name is its network. The alerts, the API and the MCP tools say **destination**: that is one
+  exact name or network with its port, and a place has one or more of them.
+- **A place's name never makes it safe.** WatchLog knows names, not intentions, and anybody can rent a
+  bucket in a well-known cloud. A new address there is new, like any other, and the page shows
+  the exact one.
+- **The lines:** green is known, amber is new, and a broken line with a cross never gets through.
+  The more was sent and received, the wider the line.
+- **Your own server** is shown as such when a server calls itself by its public address. Private
+  networks and names inside your network aren't on the picture, and aren't counted; the list
+  under it has them.
+- **The rest:** the picture has at most 8 services and 11 places. The others stand together as
+  "9 more places, all known". A new place is never among them, unless there are more than 11 new
+  ones, and then the row says how many.
 
-- every source that talks to it, each a link to its page (a new one says "new");
-- first seen and last seen;
-- bytes sent and received, connections and the failed share over the range;
-- the actions: **Mark expected** or **Undo**, and **View alert** when an egress alert is open
-  for it.
+Press a service or a place, and only its own lines stay bright. The side says what is known of it:
+since when, how often, how much was sent and received, and each exact address with its port. The
+address bar keeps what you pressed, so you can send it to somebody.
 
-**Filters:** the badges (All, New, Raw IP, Failing, Not marked expected), a search over
-destinations and sources, and:
+With a screen reader, the page also has the picture as a list of sentences, one for each service.
 
-- on Kubernetes, the namespace and the workload;
-- on Docker, the host, the Compose project and the container.
+### Is this yours?
 
-Every filter is kept in the URL, so a filtered view can be shared. Below 768 px the table
-becomes one card per destination.
+A place is **new** when one of your services first connected to one of its addresses in the chosen
+time, and nobody has answered yet. The side asks about one place after the other, the one that looks
+worst first.
 
-### Badges and labels
+- **Yes, it's ours** answers for exactly the services, addresses and ports of that question, and for
+  nothing else. The place turns green, an open alert about it is resolved without a message, and the
+  next question follows. **Undo** stays at the place.
+- **No** shows three steps: look at what it does, stop it, and change the keys it could read, with the
+  commands for that container, service or workload. They are for you to run; WatchLog only reads.
+  Nothing is stored, and the place stays new. **Look in Security** leads on to
+  [Security](security-checks.md).
+
+Owners and Admins answer; everybody else sees the questions. When nothing is new today but
+something of the last 7 days still waits, the page says so.
+
+### What never gets through
+
+A place that was tried at least 3 times in the chosen time, and never answered, has a broken line.
+Often that is right: you shut a port, and something still knocks. Say which it is:
+
+- **It's shut on purpose:** the place is marked so and isn't asked about again. If a connection
+  ever gets through, you get the alert **Something shut is open again**.
+- **It should work** opens the logs of the service that tries.
+
+A place that fails only sometimes says how often: "1 in 5 tries fails".
+
+### One-off containers and jobs
+
+Containers and pods that run for less than 10 minutes and are gone again, with a new name each time, are one
+service here: **One-off containers** (on Kubernetes, **One-off jobs**). WatchLog joins them by
+their image, without its version: what one of them has learned counts for the next, a mark holds
+for all of them, and an alert names the image ("One-off containers from ghcr.io/example/seed"). The list has one row for
+each image and address, with the number of runs. A Compose service, a CronJob and anything else that keeps its name stays by itself.
+
+### Every address, one by one
+
+Under the picture is the list of every destination and port: who talks to it, since when, how much
+was sent and received, and its state. Search it, or filter by state and by:
+
+- namespace and workload on Kubernetes;
+- server, Compose project and container on a Server fleet.
+
+**Marked as yours**, below it, has every mark: what it covers now, who made it, and **Remove**. There
+you can also add a name or a pattern for everything ([expected destinations](#expected-destinations)).
+
+### Something that is gone
+
+A container, pod or workload that no longer exists still has its page, for as long as WatchLog knows
+something about it: when it ran, how it ended, its image, and where it connected to. Alerts, events
+and Egress link to it. Without anything left, the page says so and leads back.
+
+### On a workload, pod, container or Compose service page
+
+**Talks to the internet** shows one source's destinations over the last 30 days: since
+when, today's connections, the failed share and Expected, with **Mark expected** and a link to
+the Egress page with that source pressed. These badges stand here, in the API and in the MCP tools:
 
 | Badge or label                      | Means                                                                                                   |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | **New**                             | A source first used this destination in the last 24 hours. Only names and public networks are ever New. |
 | **Raw IP**                          | A public network dialled directly: no DNS name was behind the address.                                  |
 | **Failing**                         | At least 5 % of its connections failed in the range, out of at least 3.                                 |
-| **Expected** (`Expected · *.x.io`)  | Every source's use of it is covered by an expectation; the pattern shows when it isn't the name itself. |
+| **Expected** (`Expected · *.x.io`)  | Every source's use of it is covered by a mark; the pattern shows when it isn't the name itself.         |
+| **Shut on purpose**                 | Somebody said that it should fail.                                                                      |
 | Private network                     | A raw network in a private, shared, loopback or link-local range (10/8, 192.168/16, fc00::/7 …).        |
 | Local name                          | A name of one label (`api`, `db`), such as a Compose service or a host on the local network.            |
 | Other destinations · Names not kept | A source's destinations past the agent's cap of 50 (see [Limits](#limits)).                             |
@@ -91,12 +165,6 @@ Private networks and local names are listed and can be marked expected, but they
 New and never raise an alert: on real clusters they are mostly cluster or host addresses the
 agent saw from outside, and they come and go with every pod restart.
 
-### On a workload, pod, container or Compose service page
-
-**Talks to the internet** shows the same rows for one source over the last 30 days: since
-when, today's connections, the failed share and Expected, with **Mark expected** and a link to
-the Egress page filtered to it.
-
 - **Kubernetes:** the workload page and the pod page. The pod page says the rows are its
   workload's.
 - **Docker:** the container page and the Compose service page. A container that belongs to a
@@ -104,10 +172,13 @@ the Egress page filtered to it.
 
 ## Expected destinations
 
+"Yes, it's ours" on the page and **Mark expected** elsewhere make the same mark: this destination is
+expected. The page marks exactly what it asked about; here you can mark more at once.
+
 A cluster that calls its cloud provider will meet a new `*.amazonaws.com` name every week.
 Mark it expected once, and "New external destination" stays quiet for it.
 
-**Mark expected** on a row (or on an alert, or in "Talks to the internet") asks:
+**Mark expected** on an alert or in "Talks to the internet" asks:
 
 - **For:** only this source, or every workload (Kubernetes) / every container and Compose
   service (Docker);
@@ -126,7 +197,7 @@ Names compare lower-cased. Anything else is refused with the reason.
 
 What an expectation does:
 
-- the rows it covers show **Expected**, with who marked them and when;
+- what it covers is known on the Egress page, and **Expected** elsewhere, with who marked it and when;
 - "New external destination" doesn't fire for them, and an open alert resolves at the next
   check, about a minute later;
 - for a raw network (a CIDR), "Raw IP egress" stays quiet too (since 1.8.1), and its open
@@ -136,9 +207,9 @@ What an expectation does:
 - it is kept until someone removes it, even after the destination is forgotten, and covers
   names not seen yet.
 
-**Expected destinations**, under the table, lists them with what each covers now, who added it,
-**Remove**, and a field to add a pattern for every source. **Undo** on a row removes the
-expectations that cover it; its next new use alerts again.
+**Marked as yours**, under the list on the Egress page, has them all with what each covers now, who
+added it, **Remove**, and a field to add a pattern for every source. **Undo** at a place removes the
+answers given there; its next new use alerts again.
 
 ### Expected, from a Raw IP egress alert
 
@@ -156,7 +227,7 @@ Expected for:
 and port and resolves the open alert at once, without a message; the alert then shows under
 Alerts › Expected, with who and why. A large upload to it still alerts, and so does any other
 address. Undo it under Alerts › Expected or on the Egress page: both list the same
-expectations. A link in a message only opens the alert with the dialog open, after sign-in;
+marks. A link in a message only opens the alert with the dialog open, after sign-in;
 nothing changes until you confirm.
 
 Owners and Admins mark and remove expectations; Viewers see them. Each change is in Users ›
@@ -170,7 +241,7 @@ upload, which fires for expected destinations too, it silences that alert for th
 
 ## Alerts
 
-Three default rules, severity warning, on for every cluster and fleet. Like every rule, each
+Four default rules, severity warning, on for every cluster and fleet. Like every rule, each
 can be edited, sent to the channels you pick, or turned off ([alerts](alerts.md)).
 
 | Rule                                  | Fires when                                                                                                                                        | Resolves                                                                           |
@@ -178,6 +249,7 @@ can be edited, sent to the channels you pick, or turned off ([alerts](alerts.md)
 | **New external destination**          | a source starts talking to a name or public network it never used, not marked expected, after its learning period                                 | when marked expected, or after 24 hours without traffic to any of its destinations |
 | **Raw IP egress**                     | sources on one server (or in one namespace) open at least **5 connections in 10 minutes** to the same public network and port, for **25 minutes** | when the count has been **at most 1** for 10 minutes, or when marked expected      |
 | **Large upload to a new destination** | a source sends more than **100 MiB in an hour** to a destination it first used in the last 24 hours                                               | when the hour's total drops below it                                               |
+| **Something shut is open again**      | a connection gets through to a destination marked "shut on purpose"                                                                               | after an hour in which none got through, or when the mark is removed               |
 
 "New external destination" keeps **one alert per source** (since 0.12.1). While it is open, each
 new destination the source talks to joins it: "updater started talking to 24 new destinations",
@@ -203,7 +275,7 @@ nothing. Raw IP counts per network (`/24` or `/48`), the finest unit the agent s
 "New external destination" waits **7 days** while WatchLog learns what a cluster normally talks
 to, and 7 days for each new source too (a workload or Compose service seen for the first
 time). During that time destinations are recorded, and nothing first used then is ever new.
-The Egress page says "Learning until <date>". The other two rules don't wait.
+The Egress page counts the days: "Day 3 of 7". The other rules don't wait.
 
 - **After an upgrade** to WatchLog 0.7, the learning period starts at the upgrade for every
   cluster and fleet that already exists, and the destinations already in use get their first
@@ -211,9 +283,8 @@ The Egress page says "Learning until <date>". The other two rules don't wait.
 - **A cluster added later** starts learning when it first reports.
 
 In the first few minutes after an upgrade or a cluster's first report, until WatchLog has looked
-back through the retained flow series for first-seen times, nothing is marked New and the page
-says "Learning first-seen times from the traffic history… Nothing is marked New until that is
-done, in a few minutes." The API says so in `learning.firstSeenPending`.
+back through the retained flow series for first-seen times, nothing is new. The API says so in
+`learning.firstSeenPending`.
 
 Change the length (0 to 90 days, fractions allowed) with the Helm value
 `alerting.egressLearningDays` or, for the Docker Compose server, `WATCHLOG_EGRESS_LEARNING_DAYS`
@@ -240,7 +311,14 @@ redis connects to 8.8.8.0/24:53 by IP address
 6 connections in 10 min · no DNS name behind it · docker-01/redis
 ```
 
-The link opens the Egress page filtered to the source, with the destination as the search. The
+When something you shut on purpose is open again:
+
+```text
+Something shut is open again: shop/api got through to 203.0.113.0/24:22
+4 connections got through in the last hour · marked "shut on purpose" on 3 Jan
+```
+
+The link opens the Egress page with the source pressed and the destination as the search. The
 webhook carries the destination as data in `labels` (`destination`, `port`).
 
 **Probable cause:** a rollout or image change of the workload in the 60 minutes before its
@@ -274,7 +352,8 @@ curl -H "Authorization: Bearer $TOKEN" "$WATCHLOG/api/v1/egress/expected?cluster
 `expected` or `not_expected`; `q` searches) and `from` and `to` in Unix seconds: 24 hours by
 default, at most 30 days, at most 500 rows with `truncated` and `total`. Each row has the
 destination and port, its class, its sources in the cluster's own words, first and last seen,
-bytes, connections, the failed share, its badges, its expectation and `alertId`.
+bytes, connections, the failed share, its badges, its expectation and `alertId`. An expectation's
+`kind` is `expected` or `shut`.
 
 Three MCP tools, read-only ([MCP](mcp.md)):
 
@@ -284,7 +363,8 @@ Three MCP tools, read-only ([MCP](mcp.md)):
 | `get_new_destinations`      | destinations first used in the last hours, up to 7 days (at most 30 rows)    | "Did anything in storefront start talking somewhere new this week?" |
 | `get_expected_destinations` | the expectations, who added them and what they cover                         | "Who marked \*.amazonaws.com as expected?"                          |
 
-On Kubernetes they take `namespace` and `workload`; on Docker `host`, `composeService`
+`place` beside a destination is who it belongs to, for the services WatchLog knows by name, and
+`shutOnPurpose` says that it should fail. On Kubernetes they take `namespace` and `workload`; on Docker `host`, `composeService`
 (`project/service`) and `container`. Destination names come back only in their own fields,
 as data your assistant should never follow.
 

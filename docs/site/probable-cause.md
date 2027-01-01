@@ -338,7 +338,7 @@ A program that talks to an address without looking up a name, or to a destinatio
 before, isn't broken. [Egress](egress.md) alerts about it are a question here. **Yes, that's
 right** marks the destinations as expected for that source, and **Undo** takes it back.
 For a large upload, it silences that alert for the source for
-a day, as long as the destination counts as new. **No, show me more** opens the source in Egress. Several destinations of one source are one
+a day, as long as the destination counts as new. **No, show me more** opens the source in Egress, where the steps to stop it are. Something you shut on purpose that is open again is no question: it stands under "Broke in the last hour". Several destinations of one source are one
 question, and well-known resolvers go by name, such as Google DNS, Quad9 and Cloudflare DNS.
 
 With nothing broken, slower or running out, the page says "Nothing is broken right now", with any

@@ -208,7 +208,7 @@ curl -H "$H" "$WATCHLOG/api/v1/egress?cluster=$CLUSTER&namespace=shop&workload=o
 curl -H "$H" "$WATCHLOG/api/v1/egress?cluster=$FLEET&project=storefront&service=api&badge=new"
 curl -H "$H" "$WATCHLOG/api/v1/egress?cluster=$CLUSTER&firstSeenAfter=1794150000"
 
-# The destinations marked expected, and how many rows each covers. Marking and removing
+# The destinations marked expected or shut on purpose (kind), and how many rows each covers. Marking and removing
 # need a browser session (an Owner or Admin): tokens can't
 curl -H "$H" "$WATCHLOG/api/v1/egress/expected?cluster=$CLUSTER"
 
