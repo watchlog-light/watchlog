@@ -28,4 +28,8 @@ regexes = [
   # (backend/test/anomaly-demo.test.ts, commit 9ddd345), `ruleKey: 'k8s.cpu.throttled'`,
   # read as a generic API key.
   '''k8s\.cpu\.throttled''',
+  # Reviewed 2027-01-01: Let's Encrypt's public address in a list of example
+  # destinations (backend/test/egress-map.test.ts, commit 3bf40282), after 'auth.docker.io',
+  # read as a generic API key.
+  '''acme-v02\.api\.letsencrypt\.org''',
 ]
