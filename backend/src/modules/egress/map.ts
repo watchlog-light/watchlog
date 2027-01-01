@@ -278,12 +278,21 @@ export function isNew(r: MapRow, w: When): boolean {
   return !first.before && ms >= w.fromMs && ms >= w.learnedMs;
 }
 
-/** Tried, and never through, in the range. */
-const isNever = (r: MapRow) =>
-  r.through === 0 &&
-  r.connections >= NEVER_MIN_TRIES &&
-  r.failed >= NEVER_MIN_TRIES &&
-  r.received === 0;
+/** Nothing of it got through in the range. */
+const shutOut = (r: MapRow) => r.through === 0 && r.received === 0;
+
+/**
+ * Tried, and never through, in the range: together, since each run of a one-off tries once. What
+ * was marked "shut on purpose" doesn't count: it is answered.
+ */
+function isNever(rows: MapRow[]): boolean {
+  const open = rows.filter((r) => r.mark?.kind !== 'shut');
+  return (
+    open.every(shutOut) &&
+    sum(open, 'connections') >= NEVER_MIN_TRIES &&
+    sum(open, 'failed') >= NEVER_MIN_TRIES
+  );
+}
 
 /** Did anything of it say how it went? A row without traffic in the range says nothing. */
 const quiet = (r: MapRow) => r.connections === 0 && r.sent === 0 && r.received === 0;
@@ -294,9 +303,7 @@ function stateOf(rows: MapRow[], fresh: Set<MapRow>): PlaceState {
   const spoke = rows.filter((r) => !quiet(r));
   // Shut on purpose stays so without a single try in the range.
   if ((spoke.length ? spoke : rows).every((r) => r.mark?.kind === 'shut')) return 'shut';
-  return spoke.length > 0 && spoke.every((r) => isNever(r) || r.mark?.kind === 'shut')
-    ? 'never'
-    : 'known';
+  return isNever(spoke) ? 'never' : 'known';
 }
 
 const MB = 1e6;

@@ -21,8 +21,7 @@ import {
   type SourceIdentity,
 } from './inventory.js';
 
-export const EGRESS_ONE_OFFS_EVERY_MS = 60_000;
-/** The same for every source not decided yet, as after an upgrade. */
+/** Every source not decided yet, as after an upgrade; the recent ones with each minute job. */
 export const EGRESS_ONE_OFFS_ALL_EVERY_MS = 3_600_000;
 /** Longer than this, or still running, isn't a one-off. */
 export const ONE_OFF_MAX_MS = 10 * 60_000;

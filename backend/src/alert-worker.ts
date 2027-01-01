@@ -63,11 +63,7 @@ import {
   runEgressMinute,
   type EgressDeps,
 } from './modules/egress/inventory.js';
-import {
-  EGRESS_ONE_OFFS_ALL_EVERY_MS,
-  EGRESS_ONE_OFFS_EVERY_MS,
-  runEgressOneOffs,
-} from './modules/egress/one-offs.js';
+import { EGRESS_ONE_OFFS_ALL_EVERY_MS, runEgressOneOffs } from './modules/egress/one-offs.js';
 import { listsSource } from './modules/security/lists/current.js';
 import { LISTS_EVERY_MS, refreshLists } from './modules/security/lists/daily.js';
 import { runSecurity, SECURITY_EVERY_MS, type SecurityDeps } from './modules/security/task.js';
@@ -249,14 +245,14 @@ const egressTasks: WorkerTask[] = egress
       {
         name: 'egress-minute',
         everyMs: EGRESS_MINUTE_EVERY_MS,
-        run: (now) => runEgressMinute(egress, now),
+        // One-off containers and Jobs, joined by image (ADR-368), right after: a run that was just
+        // found would otherwise be a new service with a random name until the next minute.
+        run: async (now) => {
+          await runEgressMinute(egress, now);
+          await runEgressOneOffs(egress, now);
+        },
       },
-      // One-off containers and Jobs, joined by image (ADR-368); hourly for what was missed.
-      {
-        name: 'egress-one-offs',
-        everyMs: EGRESS_ONE_OFFS_EVERY_MS,
-        run: (now) => runEgressOneOffs(egress, now),
-      },
+      // Hourly for what was missed.
       {
         name: 'egress-one-offs-all',
         everyMs: EGRESS_ONE_OFFS_ALL_EVERY_MS,

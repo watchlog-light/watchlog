@@ -204,6 +204,27 @@ describe('states', () => {
     expect(state({ ...never, through: null })).toBe('known');
     // One through is not "never".
     expect(state({ ...never, failed: 19, through: 1 })).toBe('known');
+    // Each run of a one-off tries once, and they are counted together; two tries are still too few.
+    const runs = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        row(container(`run_${i}`), '203.0.113.0/24', {
+          ...never,
+          connections: 1,
+          failed: 1,
+          port: 22,
+          own: true,
+          oneOff: ran('bash', i * HOUR, 5000),
+        }),
+      );
+    for (const [n, want] of [
+      [2, 'known'],
+      [25, 'never'],
+    ] as const) {
+      const m = buildMap([row(compose('api'), 'api.stripe.com'), ...runs(n)], DAY_WINDOW);
+      expect(m.right.find((p) => p.kind === 'own')!.state).toBe(want);
+      expect(m.lines.find((l) => l.from === 'one-off')!.state).toBe(want);
+      expect(m.totals.never).toBe(want === 'never' ? 1 : 0);
+    }
   });
 
   it('one of its names gets through: the place is known, the line that fails is broken', () => {

@@ -211,12 +211,10 @@ export class EgressTraffic {
     };
   }
 
-  /** Bytes sent by the sources in the week before, per destination and port, a day on average. */
-  usual(c: EgressCluster, sources: SourceIdentity[], key: string): Promise<Map<string, number>> {
-    return this.keep(`usual ${c.id} ${key}`, 600_000, async () => {
+  /** Bytes sent by the sources in the last 7 days, per destination and port. */
+  week(c: EgressCluster, sources: SourceIdentity[], key: string): Promise<Map<string, number>> {
+    return this.keep(`week ${c.id} ${key}`, 600_000, async () => {
       const out = new Map<string, number>();
-      const seen = c.first_seen_at?.getTime() ?? c.created_at.getTime();
-      const days = Math.min(7, Math.max(1, (this.now() - seen) / DAY_MS));
       for (const m of matchersOf(sources)) {
         const series = await this.victoria.query(
           c.scope,
@@ -225,7 +223,7 @@ export class EgressTraffic {
         );
         for (const s of series) {
           const k = `${s.labels.dst}\u0000${Number(s.labels.dst_port ?? 0)}`;
-          out.set(k, (out.get(k) ?? 0) + (s.points[0]?.[1] ?? 0) / days);
+          out.set(k, (out.get(k) ?? 0) + (s.points[0]?.[1] ?? 0));
         }
       }
       return out;
@@ -478,7 +476,7 @@ export async function readMap(
       range === '24h' && map.totals.new === 0
         ? newPlaces(rows, windowOf(cluster, 7 * DAY_S, nowMs))
         : 0,
-    question: first ? await aboutQuestion(db, traffic, orgId, cluster, map, rows) : null,
+    question: first ? await aboutQuestion(db, traffic, orgId, cluster, map, rows, nowMs) : null,
     blind,
   };
 }
@@ -565,15 +563,17 @@ async function aboutQuestion(
   cluster: EgressCluster,
   map: EgressMap,
   rows: MapRow[],
+  nowMs: number,
 ): Promise<MapAnswer['question']> {
   const q = map.questions[0]!;
   const out: NonNullable<MapAnswer['question']> = {};
   const updated = await updatedBefore(db, orgId, cluster, q.source, new Date(q.first));
   if (updated !== undefined) out.updated = updated;
   if (traffic) {
-    const sent = await traffic
-      .usual(cluster, [q.source], identityKey(q.source))
-      .catch(() => new Map<string, number>());
+    // A copy: the answer is kept for the next ten minutes, and names are taken out of it below.
+    const sent = new Map(
+      await traffic.week(cluster, [q.source], identityKey(q.source)).catch(() => []),
+    );
     const byPlace = new Map<string, { name: string; perDay: number }>();
     for (const r of rows) {
       const v = sent.get(`${r.destination}\u0000${r.port}`);
@@ -582,7 +582,9 @@ async function aboutQuestion(
       // One destination once, whoever else talks to it.
       sent.delete(`${r.destination}\u0000${r.port}`);
       const have = byPlace.get(p.key);
-      byPlace.set(p.key, { name: p.name, perDay: (have?.perDay ?? 0) + v });
+      // A day on average, since it is used: what began on Monday isn't spread over a week.
+      const days = Math.min(7, Math.max(1, (nowMs - r.firstSeen.getTime()) / DAY_MS));
+      byPlace.set(p.key, { name: p.name, perDay: (have?.perDay ?? 0) + v / days });
     }
     const most = [...byPlace.values()].sort((a, b) => b.perDay - a.perDay)[0];
     if (most && most.perDay >= 1) out.usual = { name: most.name, perDay: Math.round(most.perDay) };

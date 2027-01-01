@@ -285,6 +285,8 @@ describe('a Server fleet', () => {
       source: { composeProject: 'shop', composeService: 'backup' },
     });
     expect(m.question.usual).toMatchObject({ name: 'Amazon S3' });
+    // The page asks every minute: what is kept for a while still says the same.
+    expect((await map('24h')).question).toEqual(m.question);
     expect(m.totals).toMatchObject({ places: 6, apps: 4, new: 2, never: 1 });
     // The list has the local name and the private network too.
     expect(m.listed).toBe(8);
