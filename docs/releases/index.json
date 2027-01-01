@@ -51,6 +51,19 @@
   ],
   "releases": [
     {
+      "version": "1.38.0",
+      "date": "2027-01-01",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "Who your servers talk to, as one picture",
+      "summary": "The Egress page is one picture of your services and the places they talk to. When a place is new, it asks whether it is yours, and gives the steps when it isn't.",
+      "highlights": [
+        "**Places, not addresses:** known in green, new in amber, and what never gets through",
+        "**\"Is this yours?\":** one question at a time, answered with one press",
+        "**One-off containers** count as one service, and what is gone keeps its page"
+      ]
+    },
+    {
       "version": "1.37.1",
       "date": "2026-12-30",
       "kind": "feature",
