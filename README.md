@@ -38,7 +38,7 @@ This installs WatchLog itself. It needs Kubernetes 1.26 or newer with Helm 3.8, 
 ### Kubernetes
 
 ```bash
-helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.37.1 \
+helm install watchlog oci://ghcr.io/watchlog-light/charts/watchlog --version 1.38.0 \
   --namespace watchlog --create-namespace
 kubectl -n watchlog rollout status deploy/watchlog-backend
 kubectl -n watchlog port-forward svc/watchlog-web 8080
@@ -50,11 +50,11 @@ Open http://localhost:8080. In a second terminal, get the setup code: `kubectl -
 
 ```bash
 mkdir watchlog && cd watchlog
-curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/compose.yaml
-curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.37.1/deploy/docker/.env.example
+curl -fsSLO https://raw.githubusercontent.com/watchlog-light/watchlog/v1.38.0/deploy/docker/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/watchlog-light/watchlog/v1.38.0/deploy/docker/.env.example
 ```
 
-In `.env`, set `WATCHLOG_DB_PASSWORD` and `WATCHLOG_SECRET_KEY` (`openssl rand -hex 32` for each), `WATCHLOG_PUBLIC_URL` (this host's address, such as `http://10.0.0.5:8080`) and `WATCHLOG_VERSION=1.37.1`. Then:
+In `.env`, set `WATCHLOG_DB_PASSWORD` and `WATCHLOG_SECRET_KEY` (`openssl rand -hex 32` for each), `WATCHLOG_PUBLIC_URL` (this host's address, such as `http://10.0.0.5:8080`) and `WATCHLOG_VERSION=1.38.0`. Then:
 
 ```bash
 docker compose up -d && docker compose logs backend | grep "setup code"
