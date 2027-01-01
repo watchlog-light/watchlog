@@ -155,7 +155,7 @@ const clearAll = () => {
         <ComboBox
           v-for="x in selects"
           :key="x.key"
-          class="w-44"
+          class="pick w-44"
           variant="page"
           :model-value="x.value"
           :options="x.options"
@@ -335,6 +335,17 @@ details[open] .caret {
 }
 .search input::-webkit-search-cancel-button {
   display: none;
+}
+/* The picker's own look is for the page behind the cards: here it is one of the row's pills. */
+.tools :deep(.pick [data-testid^='filter-']) {
+  min-height: 44px;
+  padding: 0 16px 0 18px;
+  border-radius: 999px;
+  background: var(--page-raised);
+  box-shadow: none;
+}
+.tools :deep(.pick [data-testid^='filter-']:hover) {
+  background: var(--page-pill);
 }
 .seg {
   display: flex;

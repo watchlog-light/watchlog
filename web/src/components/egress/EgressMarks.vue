@@ -215,6 +215,9 @@ form {
   padding-top: 14px;
   border-top: 1px solid var(--page-hairline);
 }
+p + form {
+  margin-top: 14px;
+}
 label {
   display: flex;
   flex-direction: column;
