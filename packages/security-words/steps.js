@@ -304,7 +304,13 @@ export function strangerSteps(f) {
           words('keys'),
         ]
       : [
-          step('stranger_runs', null, image && `sudo docker ps -a --filter ancestor=${image}`),
+          // Kept ones and removed ones. Not by `ancestor=`: without a tag that is only `:latest`.
+          step(
+            'stranger_runs',
+            null,
+            image &&
+              `(sudo docker ps -a; sudo docker events --since 24h --until 0s --filter event=start) | grep -F ${image}`,
+          ),
           step(
             'stranger_starter',
             null,
@@ -348,20 +354,27 @@ export function strangerSteps(f) {
   const on = can && `kubectl -n ${ns}`;
   const it = can && `'${kind}/${f.name}'`;
   const cron = kind === 'cronjob';
+  const keys = kubectl('stranger_keys', null, can && `${on} describe ${it}`);
+  // A pod without a controller can only be deleted, and then nothing says any more what it read.
+  if (kind === 'pod')
+    return [
+      kubectl('stranger_log', null, can && `${on} logs ${it} --all-containers --tail=50`),
+      keys,
+      kubectl('stranger_stop', null, can && `${on} delete ${it}`),
+    ];
   const stop = {
     deployment: `${on} scale ${it} --replicas=0`,
     statefulset: `${on} scale ${it} --replicas=0`,
     daemonset: `${on} patch ${it} -p '{"spec":{"template":{"spec":{"nodeSelector":{"stopped":"yes"}}}}}'`,
     job: `${on} patch ${it} -p '{"spec":{"suspend":true}}'`,
     cronjob: `${on} patch ${it} -p '{"spec":{"suspend":true}}'`,
-    pod: `${on} delete ${it}`,
   }[kind];
   return [
     cron
       ? kubectl('stranger_runs', null, can && `${on} get jobs,pods`)
       : kubectl('stranger_log', null, can && `${on} logs ${it} --all-containers --tail=50`),
     kubectl(cron ? 'stranger_suspend' : 'stranger_stop', null, can && stop),
-    kubectl('stranger_keys', null, can && `${on} describe ${it}`),
+    keys,
   ];
 }
 

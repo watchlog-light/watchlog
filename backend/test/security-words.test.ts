@@ -277,7 +277,16 @@ describe('what stops a stranger (Egress, ADR-367)', () => {
     expect(commands(SOURCES.CronJob!)[1]).toBe(
       `kubectl -n 'shop' patch 'cronjob/api' -p '{"spec":{"suspend":true}}'`,
     );
-    expect(commands(SOURCES.Pod!)[1]).toBe("kubectl -n 'shop' delete 'pod/api'");
+    // Deleted last: a pod that is gone no longer says what it read.
+    expect(commands(SOURCES.Pod!)).toEqual([
+      "kubectl -n 'shop' logs 'pod/api' --all-containers --tail=50",
+      "kubectl -n 'shop' describe 'pod/api'",
+      "kubectl -n 'shop' delete 'pod/api'",
+    ]);
+    // An image has no tag here, and its runs are gone: `ancestor=` would find none of them.
+    expect(commands(SOURCES.image!)[0]).toBe(
+      "(sudo docker ps -a; sudo docker events --since 24h --until 0s --filter event=start) | grep -F 'ghcr.io/example/seed'",
+    );
   });
 
   it.each(BAD)('a name that isn’t plain is never put into a command: %j', (bad) => {
