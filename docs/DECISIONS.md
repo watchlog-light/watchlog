@@ -9556,3 +9556,13 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   destination and port; it resolves after an hour in which none got through. On Problems it is breakage, not a question.
 - A mark has one kind: answering again changes it, and never leaves two that contradict each other.
 - One version back reads `shut` as expected, so it stays quiet and nothing breaks.
+
+## ADR-371: The marketing site's Egress page looks like the Security pages and keeps its address
+
+- Date: 2027-01-01 · Status: accepted. About the marketing site (ADR-114) only, and adds to ADR-361: the product and its API don't change
+- Context: the page `/features/egress/` showed the Egress page from before 1.38.0. The owner approved a drawing: a server, the places it talks to, and one nobody knows yet.
+- Decision:
+  - **The same look and the same rules as the Security pages:** measured against the drawing, plain HTML first, a script on this page only, no exception in the content policy. The address stays, and so do the links to it.
+  - **What the page may say** is checked against the docs and the alerts' own texts. It doesn't promise to see everything, and says what it misses. It says that the commands on it show one moment only.
+  - **The product pictures come from the live demo,** by the script that stops when the page doesn't show what the picture is for.
+- Consequences: `docs/site/egress.md` and the alerts' texts are what the page's words hang on. Who changes them reads the page again.
