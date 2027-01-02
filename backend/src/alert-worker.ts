@@ -53,6 +53,7 @@ import type { WorkerTask } from './modules/alerts/worker.js';
 import { FunnelRecorder } from './modules/funnel/recorder.js';
 import { DAY7_EVERY_MS, recordDay7Active } from './modules/funnel/day7.js';
 import { LIFECYCLE_EVERY_MS, sendLifecycleEmails } from './modules/lifecycle/job.js';
+import { AGENT_FACTS_EVERY_MS, agentFactsTask } from './modules/internal/agent-facts.js';
 import { deleteOldFunnelRows, FUNNEL_RETENTION_EVERY_MS } from './modules/funnel/retention.js';
 import {
   EGRESS_BACKFILL_EVERY_MS,
@@ -224,6 +225,16 @@ const cloudTasks: WorkerTask[] = funnel
           if (gone) log.info({ gone }, 'funnel rows past 180 days deleted');
         },
       },
+      // The Cloud admin's Agents page (ADR-372): services and systems from the metrics.
+      ...(victoria
+        ? [
+            {
+              name: 'agent-facts',
+              everyMs: AGENT_FACTS_EVERY_MS,
+              run: agentFactsTask({ systemDb, victoria, log }),
+            },
+          ]
+        : []),
       {
         name: 'funnel-day7',
         everyMs: DAY7_EVERY_MS,

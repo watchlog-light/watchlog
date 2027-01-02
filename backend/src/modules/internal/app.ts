@@ -39,6 +39,8 @@ export interface InternalAppDeps {
    * setting them aside now (1.0.3): the staff's view of the limits on sending.
    */
   ownCalls?: () => { calls: OwnCallCounts; shedding: string | null };
+  /** The version this WatchLog serves, for the Cloud admin's Agents page (ADR-372). */
+  version?: string;
   /** Measurements (ADR-296): the API process's, where Uptime runs in Cloud. */
   measurements?: MeasurementsService | null;
   /** Test hooks. */
@@ -326,6 +328,7 @@ export async function buildInternalApp(
     settings: deps.settings,
     now: deps.now,
     staffEmails: cfg.staffEmails,
+    ...(deps.version ? { version: deps.version } : {}),
     measurements: deps.measurements ?? null,
   });
 

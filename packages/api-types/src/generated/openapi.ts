@@ -24998,6 +24998,7 @@ export interface paths {
                   id: string;
                   name: string;
                 } | null;
+                seen?: 'session' | 'list';
               }[];
               activity: {
                 /** Format: date-time */

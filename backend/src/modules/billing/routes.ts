@@ -202,9 +202,10 @@ export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = asy
         const { interval, nodes: wanted, returnTo = 'billing' } = request.body;
         const orgId = request.user!.org.id;
         const running = Math.max(1, await billableNow(db, orgId));
+        const nodes = interval === 'annual' ? (wanted ?? running) : Math.max(running, wanted ?? 0);
         const page = await b.checkout(orgId, {
           interval,
-          nodes: interval === 'annual' ? (wanted ?? running) : Math.max(running, wanted ?? 0),
+          nodes,
           email: request.user!.email,
           orgName: request.user!.org.name,
           ...(returnTo === 'billing' ? {} : { returnTo }),
@@ -213,7 +214,7 @@ export const billingRoutes: FastifyPluginAsyncTypebox<BillingRouteOptions> = asy
           name: 'checkout_opened',
           orgId,
           userId: request.user!.id,
-          props: { from: returnTo, interval },
+          props: { from: returnTo, interval, nodes: String(nodes) },
         });
         return page;
       }),

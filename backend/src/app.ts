@@ -18,6 +18,7 @@ import { authRoutes } from './modules/auth/routes.js';
 import { clusterRoutes } from './modules/clusters/routes.js';
 import { ensureBootstrapCluster } from './modules/clusters/bootstrap.js';
 import { ensureEventPartitions } from './modules/events/partitions.js';
+import { AgentDays } from './modules/ingest/agent-days.js';
 import { ingestRoutes } from './modules/ingest/routes.js';
 import { TokenCache } from './modules/ingest/token-cache.js';
 import type { Pressure } from './modules/ingest/pressure.js';
@@ -226,6 +227,8 @@ declare module 'fastify' {
     license: LicenseService;
     /** Cloud: the nodes ingest saw, for the bill (SR-8); null in Community. */
     nodeSightings: NodeSightings | null;
+    /** Cloud: what each agent sent and what was refused, by day (ADR-372). */
+    agentDays: AgentDays | null;
     /** Cloud with Uptime: measurements (ADR-296), shared with the internal API's app. */
     measurements: MeasurementsService | null;
   }
@@ -381,6 +384,13 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
   // Cloud: the nodes the written series name, counted for the bill next to heartbeats (SR-8).
   const nodeSightings = entitlements ? new NodeSightings(deps.db, app.log) : null;
   app.decorate('nodeSightings', nodeSightings);
+  // Cloud: what each agent sent and what was refused, for the Cloud admin (ADR-372).
+  const agentDays = entitlements ? new AgentDays(systemDb, app.log, deps.now) : null;
+  app.decorate('agentDays', agentDays);
+  if (agentDays) {
+    app.addHook('onReady', async () => agentDays.start());
+    app.addHook('onClose', () => agentDays.stop());
+  }
   // Cloud: each org's active series, capped at ingest (SR-3).
   const seriesGate = entitlements ? new SeriesGate(entitlements, app.log) : null;
   // Send test and Telegram's getMe go out through the outbound proxy (ADR-080).
@@ -893,6 +903,7 @@ export async function buildApp(config: Config, deps: AppDeps): Promise<FastifyIn
     nodeGate,
     seriesGate,
     nodeSightings,
+    agentDays,
     own: ownIngest,
     metricWriteBucket: deps.ingestBuckets?.metricWrite,
     metricPushBucket: deps.ingestBuckets?.metricPush,

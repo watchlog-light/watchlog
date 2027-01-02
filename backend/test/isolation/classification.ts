@@ -677,6 +677,12 @@ export const INTERNAL_ROUTES = [
   // The Cloud admin's Users page (0.9.9): read-only, never a secret.
   'GET /internal/admin/users',
   'GET /internal/admin/users/:id',
+  // Agents, keys and the overview (ADR-372): how many of each kind and whose, never which.
+  'GET /internal/admin/overview',
+  'GET /internal/admin/counts',
+  'GET /internal/admin/agents',
+  'GET /internal/admin/agents/:id',
+  'GET /internal/admin/keys',
   // Paths (ADR-311): each new account's path and timeline; marking a test account.
   'GET /internal/admin/paths',
   'GET /internal/admin/paths/:id',

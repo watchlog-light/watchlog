@@ -73849,6 +73849,18 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "seen": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": ["session"]
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["list"]
+                              }
+                            ]
                           }
                         }
                       }

@@ -152,6 +152,14 @@ const view = (r: UserFacts): Static<typeof AdminUserRow> => ({
   lastActiveAt: iso(r.last_active_at),
 });
 
+/** How many weeks in a row up to now (7 days each, counted back from now) have a visit. */
+export function weeksInARow(visits: Date[], now: Date): number {
+  const weeks = new Set(visits.map((v) => Math.floor((now.getTime() - v.getTime()) / (7 * DAY))));
+  let n = 0;
+  while (weeks.has(n)) n++;
+  return n;
+}
+
 export interface AdminUsersDeps {
   systemDb: Database;
   now: () => Date;
@@ -318,6 +326,16 @@ export function adminUserRoutes(app: InternalApp, { systemDb, now }: AdminUsersD
                 steps: Type.Array(Type.Object({ name: Type.String(), at: Nullable(Iso) })),
               }),
             ),
+            /** From signing up to paying (ADR-372). */
+            way: Type.Object({
+              verifiedAt: Nullable(Iso),
+              /** Where alerts go: the first destination that isn't email, or email. */
+              alerts: Nullable(Type.Object({ type: Type.String(), at: Iso })),
+              /** Weeks in a row, up to this one, with a visit (the last 180 days). */
+              weeks: Type.Integer(),
+              checkoutAt: Nullable(Iso),
+              paidAt: Nullable(Iso),
+            }),
           }),
           401: ProblemSchema,
           404: ProblemSchema,
@@ -333,7 +351,8 @@ export function adminUserRoutes(app: InternalApp, { systemDb, now }: AdminUsersD
       const row = found.rows[0];
       if (!row) return sendProblem(reply, 404, 'User not found');
       const user = view(row);
-      const [account, providers, events] = await Promise.all([
+      const orgIds = user.orgs.map((o) => o.id);
+      const [account, providers, events, alerts, visits, paid] = await Promise.all([
         // Whether a password is set: a yes or no, never the hash.
         sql<{ password: boolean }>`
           SELECT password_hash IS NOT NULL AS password FROM users WHERE id = ${id}`.execute(
@@ -358,6 +377,31 @@ export function adminUserRoutes(app: InternalApp, { systemDb, now }: AdminUsersD
               .groupBy(['org_id', 'name'])
               .execute()
           : [],
+        orgIds.length
+          ? systemDb
+              .selectFrom('alert_channels')
+              .select(['type', 'created_at', 'verified_at'])
+              .where('org_id', 'in', orgIds)
+              .orderBy(sql`(type = 'email')`)
+              .orderBy('created_at')
+              .limit(1)
+              .execute()
+          : [],
+        systemDb
+          .selectFrom('funnel_events')
+          .select('ts')
+          .where('user_id', '=', id)
+          .where('name', '=', 'returned')
+          .execute(),
+        orgIds.length
+          ? systemDb
+              .selectFrom('funnel_events')
+              .select((eb) => ['name', eb.fn.min('ts').as('at')])
+              .where('org_id', 'in', orgIds)
+              .where('name', 'in', ['checkout_opened', 'pro_paid'])
+              .groupBy('name')
+              .execute()
+          : [],
       ]);
       return {
         user,
@@ -376,6 +420,21 @@ export function adminUserRoutes(app: InternalApp, { systemDb, now }: AdminUsersD
             at: iso(events.find((e) => e.org_id === o.id && e.name === name)?.at ?? null),
           })),
         })),
+        way: {
+          verifiedAt: iso(row.email_verified_at),
+          alerts: alerts[0]
+            ? {
+                type: alerts[0].type,
+                at: new Date(alerts[0].verified_at ?? alerts[0].created_at).toISOString(),
+              }
+            : null,
+          weeks: weeksInARow(
+            [...visits.map((v) => v.ts), row.last_active_at].filter((d): d is Date => d !== null),
+            at,
+          ),
+          checkoutAt: iso(paid.find((e) => e.name === 'checkout_opened')?.at ?? null),
+          paidAt: iso(paid.find((e) => e.name === 'pro_paid')?.at ?? null),
+        },
       };
     },
   );

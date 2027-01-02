@@ -55,6 +55,16 @@ const SYSTEM_DB: Record<string, string> = {
     "the worker deletes the funnel's events and onboarding emails past 180 days, across orgs",
   'modules/internal/admin-users.ts':
     "the Cloud admin's API (staff): every user with their orgs, plans and agents, read-only, no secrets",
+  'modules/ingest/agent-days.ts':
+    'Cloud: what each agent sent and what was refused, one write a minute for all orgs (ADR-372)',
+  'modules/internal/agents.ts':
+    "the Cloud admin's agents (staff): every org's servers and clusters with counts, never a name inside",
+  'modules/internal/agent-facts.ts':
+    "the worker's numbers from the metrics for the Cloud admin's agents, all orgs together",
+  'modules/internal/admin-agents.ts': "the Cloud admin's Agents pages (staff), read-only",
+  'modules/internal/admin-keys.ts':
+    "the Cloud admin's Keys page (staff): first characters only; marks API tokens as seen",
+  'modules/internal/admin-overview.ts': "the Cloud admin's first page (staff), read-only",
   'modules/signup-invites/service.ts':
     'invite waves (ADR-173): the signup mode and invites, read by signup before any org exists',
   'modules/signup-invites/admin-routes.ts':
@@ -192,6 +202,12 @@ describe('tenancy escape hatches (ADR-174)', () => {
 
   it('authorisedScope is used only by the allow-listed files', () => {
     expect(users('authorisedScope')).toEqual(Object.keys(AUTHORISED_SCOPE).sort());
+  });
+
+  it('a question over every cluster is asked only by the Cloud worker (ADR-372)', () => {
+    expect(users('queryEverywhere')).toEqual(
+      ['lib/victoria.ts', 'modules/internal/agent-facts.ts'].sort(),
+    );
   });
 
   it('authorisedClustersScope is made only by clustersForOrg (ADR-226)', () => {

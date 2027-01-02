@@ -410,6 +410,19 @@ export const clusterRoutes: FastifyPluginAsyncTypebox<{
           )
           .onConflict((oc) => oc.doNothing())
           .execute();
+        // Whose the key was, for as long as the organization is there (ADR-372): an agent still
+        // running with it is refused, and its owner can be told.
+        await trx
+          .insertInto('retired_key_owners')
+          .columns(['token_hash', 'org_id', 'prefix', 'made_at'])
+          .expression((eb) =>
+            eb
+              .selectFrom('cluster_tokens')
+              .select(['token_hash', 'org_id', 'prefix', 'created_at'])
+              .where('cluster_id', '=', cluster.id),
+          )
+          .onConflict((oc) => oc.doNothing())
+          .execute();
         return trx.deleteFrom('clusters').where('id', '=', cluster.id).executeTakeFirst();
       });
       if (!result || result.numDeletedRows === 0n) return sendProblem(reply, 404, NOT_FOUND);

@@ -21,6 +21,9 @@ export const GLOBAL_TABLES = [
   'alerting_periods',
   // Hashes of revoked cluster tokens, read by the ingest token check before any org.
   'retired_cluster_tokens',
+  // Cloud (ADR-372): requests refused for their key, by day. Most have no owner. RLS on with no
+  // policy: only the owner's connection reads them (the Cloud admin's Agents and Keys).
+  'key_refusals',
   // Cloud (ADR-181): the record of each org deletion, kept after the org's rows are gone.
   'org_deletions',
   // Cloud (ADR-173): the signup mode and the signup invites of the waves, before any org.

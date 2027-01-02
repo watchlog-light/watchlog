@@ -1349,7 +1349,7 @@ Events stored in `funnel_events` (server-side where possible, client-side throug
 | `email_verified`, `second_cluster_added`, `teammate_invited`, `application_connected`, `mcp_first_call`, `sample_opened`, `pro_started` | As named (ADR-179) |
 | `pro_step_seen`, `checkout_opened`, `pro_paid`, `pro_not_now` | "How many servers do you have?" seen; Stripe's page opened (props: from, interval); the first payment succeeded; "Not now" pressed (ADR-363) |
 
-An internal admin page (`/admin/funnel` in the Cloud admin, which grows from the waitlist's admin panel) shows conversion between steps per week; the product exposes it through an internal admin API on the Compose network only (ADR-179).
+An internal admin page (`/admin/funnel` in the Cloud admin, which grows from the waitlist's admin panel) shows conversion between steps per week; the product exposes it through an internal admin API on the Compose network only (ADR-179). Since 1.39.0 (ADR-372) the same API says whose each agent and key is, how many things of each kind an agent sends (never which), what was refused, and what needs a look.
 
 **Lifecycle emails (Cloud):** plain text from the founder, one-click unsubscribe, at most one a day: welcome; 1 h after signup without heartbeat → "Need help installing?" with the troubleshooting link; the first alert explained; day 3 with data → tips; near a Free limit; the beta-to-billing notice 14 days ahead (ADR-179).
 

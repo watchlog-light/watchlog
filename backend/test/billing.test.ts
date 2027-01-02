@@ -245,8 +245,8 @@ describe('Plan & billing, through the billing service', () => {
       .orderBy('ts')
       .execute();
     expect(counted.map((e) => e.props)).toEqual([
-      { from: 'welcome', interval: 'monthly' },
-      { from: 'billing', interval: 'monthly' },
+      { from: 'welcome', interval: 'monthly', nodes: '4' },
+      { from: 'billing', interval: 'monthly', nodes: '4' },
     ]);
   });
 

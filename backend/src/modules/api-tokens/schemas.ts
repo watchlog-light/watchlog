@@ -71,6 +71,8 @@ export const ApiTokenEventSchema = Type.Object({
   country: Nullable(Type.String()),
   expiresAt: Type.Optional(Nullable(DateTime)),
   by: Type.Optional(Nullable(Type.Object({ id: Type.String(), name: Type.String() }))),
+  /** staff_access: in a support session, or its name and first characters in a list of keys. */
+  seen: Type.Optional(Type.Union([Type.Literal('session'), Type.Literal('list')])),
 });
 
 export const ApiTokenDetailSchema = Type.Object({

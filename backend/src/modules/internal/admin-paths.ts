@@ -512,10 +512,8 @@ export interface AdminPathsDeps {
 
 const REFUSING = new Set(BUILTIN_DISPOSABLE_DOMAINS);
 
-export function adminPathRoutes(
-  app: InternalApp,
-  { systemDb, now, staffEmails }: AdminPathsDeps,
-): void {
+/** What Paths and the Overview page read of the accounts (ADR-311, ADR-372). */
+export function pathsReader({ systemDb, staffEmails }: Omit<AdminPathsDeps, 'now'>) {
   const staffDomains = new Set((staffEmails ?? []).map((e) => emailDomain(e)));
   const hiddenOf = (a: PathAccount) => {
     const domain = emailDomain(a.email);
@@ -623,6 +621,13 @@ export function adminPathRoutes(
     }
     return by;
   }
+
+  return { accounts, eventsOf, emailsOf, hiddenOf, recordedSince };
+}
+
+export function adminPathRoutes(app: InternalApp, deps: AdminPathsDeps): void {
+  const { systemDb, now } = deps;
+  const { accounts, eventsOf, emailsOf, hiddenOf, recordedSince } = pathsReader(deps);
 
   app.get(
     '/internal/admin/paths',

@@ -449,6 +449,43 @@ export class VictoriaQueryClient extends VictoriaClient {
     }));
   }
 
+  /**
+   * An instant query over every cluster of every org, one answer per store: the worker's few
+   * bounded counts for the Cloud admin (ADR-372), which group by `cluster_id`. Never for a
+   * request of an org; those go through query and its cluster scope. A store that can't answer
+   * is an error of its own, so the other's answer is kept.
+   */
+  async queryEverywhere(
+    expr: string,
+    time?: number,
+  ): Promise<PromiseSettledResult<QuerySeries[]>[]> {
+    return Promise.allSettled(
+      this.stores().map((s) =>
+        (s as VictoriaQueryClient).queryAllClusters(expr, time ?? Date.now() / 1000),
+      ),
+    );
+  }
+
+  private async queryAllClusters(expr: string, time: number): Promise<QuerySeries[]> {
+    const u = new URL('/api/v1/query', this.baseUrl);
+    u.searchParams.set('query', expr);
+    u.searchParams.set('time', String(Math.floor(time)));
+    let res: Response;
+    try {
+      res = await fetch(u, { signal: AbortSignal.timeout(this.queryTimeoutMs) });
+    } catch (err) {
+      throw new VictoriaError(`VictoriaMetrics unreachable: ${(err as Error).message}`, 0);
+    }
+    const body = (await res.json().catch(() => ({ status: 'error' }))) as PromResponse;
+    if (!res.ok || body.status !== 'success') {
+      throw new VictoriaError(`VictoriaMetrics query failed: ${res.status}`, res.status);
+    }
+    return (body.data?.result ?? []).map((r) => ({
+      labels: r.metric,
+      points: r.value ? [[r.value[0], toNumber(r.value[1])]] : [],
+    }));
+  }
+
   /** Range query; cluster_id is always enforced by VictoriaMetrics. */
   async queryRange(
     scope: ClusterScope,

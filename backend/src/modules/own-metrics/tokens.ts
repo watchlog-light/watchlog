@@ -25,7 +25,7 @@ export interface MetricTokenOwner {
   name: string;
 }
 
-const prefixOf = (token: string) =>
+export const metricTokenPrefix = (token: string): string =>
   token.slice(METRIC_TOKEN_PREFIX.length, METRIC_TOKEN_PREFIX.length + PREFIX_LENGTH);
 
 export const isMetricToken = (token: string): boolean => token.startsWith(METRIC_TOKEN_PREFIX);
@@ -44,7 +44,7 @@ export async function issueMetricToken(
       cluster_id: clusterId,
       name,
       token_hash: sha256(value),
-      prefix: prefixOf(value),
+      prefix: metricTokenPrefix(value),
       created_by: userId,
     };
     try {
@@ -70,7 +70,7 @@ export async function verifyMetricToken(
     .selectFrom('own_metric_tokens as t')
     .innerJoin('clusters as c', 'c.id', 't.cluster_id')
     .select(['t.id', 't.token_hash', 't.cluster_id', 't.name', 'c.org_id'])
-    .where('t.prefix', '=', prefixOf(token))
+    .where('t.prefix', '=', metricTokenPrefix(token))
     .where('t.revoked_at', 'is', null)
     .executeTakeFirst();
   if (!row || !timingSafeEqual(row.token_hash, sha256(token))) return null;

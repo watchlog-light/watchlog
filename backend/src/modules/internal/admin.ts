@@ -33,6 +33,9 @@ import { signupAdminRoutes } from '../signup-invites/admin-routes.js';
 import { limitsForPlanChange } from '../entitlements/plans.js';
 import { adminUserRoutes } from './admin-users.js';
 import { adminPathRoutes } from './admin-paths.js';
+import { adminAgentRoutes } from './admin-agents.js';
+import { adminKeyRoutes } from './admin-keys.js';
+import { adminOverviewRoutes } from './admin-overview.js';
 import { adminStatusPageRoutes } from './admin-status-pages.js';
 import { adminMeasurementRoutes } from './admin-measurements.js';
 import type { MeasurementsService } from '../measurements/service.js';
@@ -62,6 +65,8 @@ export interface AdminDeps {
   now?: () => number;
   /** WATCHLOG_STAFF_EMAILS: the only addresses X-WatchLog-Staff may name (SR-5); unset: any. */
   staffEmails?: string[];
+  /** The version this WatchLog serves: what an agent's "newest" and "old" compare with. */
+  version?: string;
   /** Measurements (ADR-296): where Uptime runs in Cloud; none: their routes answer 404. */
   measurements?: MeasurementsService | null;
 }
@@ -841,6 +846,18 @@ export const adminRoutes: FastifyPluginAsyncTypebox<AdminDeps> = async (app, dep
   adminPathRoutes(app, {
     systemDb,
     now,
+    ...(deps.staffEmails ? { staffEmails: deps.staffEmails } : {}),
+  });
+
+  // ------------------------------------------------- agents, keys, the overview (ADR-372)
+
+  const version = deps.version ?? '0.0.0-dev';
+  adminAgentRoutes(app, { systemDb, now, version });
+  adminKeyRoutes(app, { systemDb, now, version });
+  adminOverviewRoutes(app, {
+    systemDb,
+    now,
+    version,
     ...(deps.staffEmails ? { staffEmails: deps.staffEmails } : {}),
   });
 

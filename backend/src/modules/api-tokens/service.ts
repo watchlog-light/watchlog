@@ -66,6 +66,8 @@ export interface ApiTokenEventView {
   expiresAt?: string | null;
   /** revoked: who revoked it (null when that user is gone). */
   by?: { id: string; name: string } | null;
+  /** staff_access: in a support session, or in the Cloud admin's list of keys. */
+  seen?: 'session' | 'list';
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -200,7 +202,7 @@ export async function getApiToken(
   const dead = isDead(token.status);
   const history = events.map((e): ApiTokenEventView => {
     const kind = e.kind as ApiTokenEventKind;
-    const detail = (e.detail ?? {}) as { expiresAt?: string | null };
+    const detail = (e.detail ?? {}) as { expiresAt?: string | null; page?: string };
     return {
       at: e.at.toISOString(),
       kind,
@@ -211,6 +213,10 @@ export async function getApiToken(
         : {}),
       ...(kind === 'revoked'
         ? { by: revoker ? { id: revoker.id, name: revoker.name } : null }
+        : {}),
+      // From the Cloud admin's Keys page (ADR-372) or a support session (ADR-179).
+      ...(kind === 'staff_access'
+        ? { seen: detail.page === 'keys' ? ('list' as const) : ('session' as const) }
         : {}),
     };
   });

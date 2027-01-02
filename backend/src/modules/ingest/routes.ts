@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Agent ingest API (SPEC §8.2): token auth, limits, server-side cluster_id (ADR-025/026/027).
+import { agentOf, type AgentDays } from './agent-days.js';
 import { registerProcessRulesIngest } from '../servers/rules.js';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -85,6 +86,8 @@ export const MAX_OBJECTS_BYTES = 16 << 20;
 declare module 'fastify' {
   interface FastifyRequest {
     ingestOwner: TokenOwner | null;
+    /** Cloud: the org stores nothing now (suspended, or being deleted). */
+    ingestBlocked: boolean;
   }
 }
 
@@ -121,6 +124,8 @@ export interface IngestOptions {
   seriesGate?: SeriesGate | null;
   /** Cloud: the nodes the written series name, for the bill (SR-8). Null in Community. */
   nodeSightings?: NodeSightings | null;
+  /** Cloud: what each agent sent and what was refused, by day (ADR-372). Null in Community. */
+  agentDays?: AgentDays | null;
   /** Enterprise modules' ingest routes (ADR-233), with this plugin's token auth. */
   ee?: (ingest: FastifyInstance) => void;
   /** The org's privacy choices (ADR-251), sent back in the heartbeat's answer. */
@@ -330,6 +335,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
   const nodeGate = opts.nodeGate ?? null;
   const seriesGate = opts.seriesGate ?? null;
   const sightings = opts.nodeSightings ?? null;
+  const agentDays = opts.agentDays ?? null;
   const privacy = opts.privacy ?? new PrivacySettings(db);
   const agentBuckets = new TokenBuckets(opts.agentBucket ?? AGENT_BUCKET);
   const clusterAgentBuckets = new TokenBuckets(opts.clusterAgentBucket ?? CLUSTER_AGENT_BUCKET);
@@ -344,6 +350,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
 
   app.decorateRequest('ingestOwner', null);
   app.decorateRequest('metricOwner', null);
+  app.decorateRequest('ingestBlocked', false);
   app.decorateRequest('uptimeProber', false);
   // An own-metrics token (`wl_mt_`, ADR-236) has its own budget, per token: remote write in
   // batches, pushes one value at a time.
@@ -376,6 +383,11 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
     const endpoint = (request.routeOptions.url ?? '').split('/').pop() as IngestEndpoint;
     if (!owner || !INGEST_ENDPOINTS.includes(endpoint)) return payload;
     const status = reply.statusCode;
+    // Cloud (ADR-372): what was refused, per agent and day: also a server over the plan (402),
+    // never an org that stores nothing (suspended, being deleted) or one asked to wait (429).
+    if (agentDays && status >= 400 && status !== 429 && !request.ingestBlocked) {
+      agentDays.refused({ ...owner, ...agentOf(request.headers) }, status, endpoint);
+    }
     try {
       if (isIngestError(status)) {
         await errors.failure(owner.clusterId, endpoint, status, problemDetail(payload));
@@ -436,6 +448,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       }
       const metricOwner = await tokens.verifyMetric(token);
       if (!metricOwner) {
+        agentDays?.refusedKey(token, { node: null, version: null });
         return sendProblem(reply, 401, 'Missing, invalid or revoked own-metrics token');
       }
       if (!ownRoute) {
@@ -500,16 +513,21 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       return;
     }
     const owner = token ? await tokens.verify(token) : null;
-    if (!owner) return sendProblem(reply, 401, 'Missing, invalid or revoked cluster token');
+    if (!owner) {
+      agentDays?.refusedKey(token, agentOf(request.headers));
+      return sendProblem(reply, 401, 'Missing, invalid or revoked cluster token');
+    }
     // A push needs an own-metrics token: said here, before the body is read.
     if (push) return sendProblem(reply, 403, PUSH_NEEDS_TOKEN);
     request.ingestOwner = owner;
+    agentDays?.keyUsed(owner.tokenId);
     // The cluster's org, never one the agent names (ADR-174).
     bindOrg(owner.orgId);
     // Cloud: a suspended org (ADR-179, ADR-181) or one scheduled for deletion (ADR-181)
     // stores nothing; its agents drop a 402 batch.
     const entitlements = request.server.entitlements;
     const blocked = entitlements ? await entitlements.ingestBlock(owner.orgId) : null;
+    request.ingestBlocked = blocked !== null;
     if (blocked === 'deleting') {
       return sendProblem(
         reply,
@@ -645,6 +663,7 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       if (sightings && summary.nodes && summary.nodes.size > 0) {
         sightings.see(owner.orgId, owner.clusterId, summary.nodes);
       }
+      agentDays?.accepted({ ...owner, ...agentOf(request.headers) }, summary.samples);
       // Cloud's funnel (ADR-179): the cluster's first stored batch, once.
       const funnel = request.server.funnel;
       const first = { name: 'first_metrics_received', ...ownerKey(owner) } as const;

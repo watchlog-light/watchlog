@@ -28,6 +28,30 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AgentDays {
+  cluster_id: string;
+  day: Timestamp;
+  last_endpoint: string | null;
+  last_ok_at: Timestamp | null;
+  last_refused_at: Timestamp | null;
+  last_status: number | null;
+  node: string;
+  org_id: Generated<string>;
+  refused: Generated<number>;
+  samples: Generated<Int8>;
+  token_id: string | null;
+  version: string | null;
+}
+
+export interface AgentFacts {
+  cluster_id: string;
+  node: string;
+  org_id: Generated<string>;
+  os: string | null;
+  services: number | null;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface AgentInstances {
   agent_version: string;
   capabilities: Generated<Json>;
@@ -364,6 +388,7 @@ export interface ClusterTokens {
   cluster_id: string;
   created_at: Generated<Timestamp>;
   id: string;
+  last_used_at: Timestamp | null;
   org_id: Generated<string>;
   prefix: string;
   revoked_at: Timestamp | null;
@@ -569,6 +594,20 @@ export interface ModuleSecretColumns {
   id_column: string;
   secret_column: string;
   table_name: string;
+}
+
+export interface KeyRefusals {
+  cluster_id: string | null;
+  day: Timestamp;
+  kind: string;
+  last_at: Timestamp;
+  node: Generated<string>;
+  owner_org: string | null;
+  prefix: string | null;
+  requests: Generated<number>;
+  token_hash: Buffer;
+  token_id: string | null;
+  version: string | null;
 }
 
 export interface McpCalls {
@@ -920,6 +959,14 @@ export interface ProcessRules {
 }
 
 export interface RetiredClusterTokens {
+  retired_at: Generated<Timestamp>;
+  token_hash: Buffer;
+}
+
+export interface RetiredKeyOwners {
+  made_at: Timestamp;
+  org_id: Generated<string>;
+  prefix: string;
   retired_at: Generated<Timestamp>;
   token_hash: Buffer;
 }
@@ -1455,6 +1502,8 @@ export interface SupportSessionViews {
 }
 
 export interface DB {
+  agent_days: AgentDays;
+  agent_facts: AgentFacts;
   agent_instances: AgentInstances;
   alert_activity: AlertActivity;
   alert_channels: AlertChannels;
@@ -1499,6 +1548,7 @@ export interface DB {
   job_runs: JobRuns;
   lifecycle_emails: LifecycleEmails;
   k8s_events: K8sEvents;
+  key_refusals: KeyRefusals;
   mcp_calls: McpCalls;
   measurement_claim_steps: MeasurementClaimSteps;
   measurement_domains: MeasurementDomains;
@@ -1529,6 +1579,7 @@ export interface DB {
   plan_limit_emails: PlanLimitEmails;
   plan_limit_hits: PlanLimitHits;
   retired_cluster_tokens: RetiredClusterTokens;
+  retired_key_owners: RetiredKeyOwners;
   scheduled_jobs: ScheduledJobs;
   secret_key_check: SecretKeyCheck;
   seed_services: SeedServices;

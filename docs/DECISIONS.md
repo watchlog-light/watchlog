@@ -9566,3 +9566,28 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
   - **What the page may say** is checked against the docs and the alerts' own texts. It doesn't promise to see everything, and says what it misses. It says that the commands on it show one moment only.
   - **The product pictures come from the live demo,** by the script that stops when the page doesn't show what the picture is for.
 - Consequences: `docs/site/egress.md` and the alerts' texts are what the page's words hang on. Who changes them reads the page again.
+
+## ADR-372: The Cloud admin sees every agent and key, whose it is and how much it sends, never which
+
+- Date: 2027-01-02 · Status: accepted. Adds to ADR-179 (the Cloud admin's API and support sessions); extends what its Users page (0.9.9) and Paths (ADR-311) read
+- Context: the Cloud admin showed organizations, nodes now and the last data. Nobody could see whose a server is, or that somebody installed an agent and nothing arrives. The
+  promise to customers is that staff reach their data only through a support session, and that stays true.
+- Decision:
+  - **New read-only routes** on the internal admin API: `/internal/admin/overview`, `/counts`, `/agents`, `/agents/:id`, `/keys`, and the way from signing up to paying on `/users/:id`.
+    A server is one row (its `agent_instances` row, since a fleet has one key and many servers), a Kubernetes cluster is one row.
+  - **How many, never which.** The routes give numbers, kinds, versions, times, states, and the names of servers, clusters, organizations and accounts. They don't select the names of
+    containers, jobs, services, workloads, namespaces, certificates or metrics, labels, values, logs or addresses. A test fills an organization with marked names and searches every answer. An
+    error is told by its status and endpoint, since its text can hold a name; why a part is off is the agent's own code (`config`, `kernel`, `permission`, `load`), not its sentence.
+  - **Keys by their first characters.** Never a hash, a full key or an address, and staff can't make, change or revoke one there. An API token's or AI app's history says that staff saw it in
+    the list, at most once a day, as it does for a support session.
+  - **What was missing is stored, in Cloud only:** `agent_days` (per agent and UTC day: samples taken, requests refused, the last status and endpoint, the version, the key used),
+    `key_refusals` (requests refused for their key), `retired_key_owners` (whose a deleted cluster's key was), `agent_facts` (services and the system's name) and `cluster_tokens.last_used_at`.
+    The ingest adds up in memory and writes once a minute, one statement for all agents. Days are kept for 30 days.
+  - **A key nobody has can't be given to an account.** Only a revoked key and a deleted cluster's have an owner. The rest is one number a day, under an all-zero hash: no fingerprint, name or
+    address of a stranger is kept. What is remembered between two writes is capped.
+  - **The page never waits for VictoriaMetrics.** The alert-worker asks a few counts for all organizations together every five minutes and stores a number per machine. When a store doesn't
+    answer, its machines keep what was last known. Days before this version are filled once from one series per agent, as far as a plan keeps metrics; what isn't known is null, never 0.
+  - **States:** silent after 15 minutes without data; refused when its last word was a refusal within a day; gone after 30 days, then not counted. A suspended organization's agents are
+    "stopped": nothing of them is stored on purpose, so they aren't something to look at. "Old" is older than the version this WatchLog serves.
+- Consequences: the DPA, the privacy policy and the Cloud security page say what staff see without a session. Who adds a field to these routes reads that sentence first.
+- Self-hosted installs have none of this: no internal API, no recorder; the new tables stay empty.

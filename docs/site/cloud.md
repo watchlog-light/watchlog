@@ -156,6 +156,8 @@ Sometimes we need to see your organization to help with a problem. WatchLog staf
 - every **Owner gets an email** when one starts, and Settings › Security lists every session: who, when, why and which pages it opened;
 - API tokens record "accessed by WatchLog staff" when a session viewed them.
 
+Without a session, staff see what it takes to run the service and to help: your account and its plan, your keys' names and first characters, the names of your servers and clusters, your agents' versions and errors, and how many things of each kind they send (containers, services, scheduled jobs, applications, metrics, certificates). Never which: the names of containers and jobs, metrics' values and logs need a support session. An API token's history says when staff saw it in the list of keys.
+
 ## Security
 
 - **Isolation between organizations:** every row belongs to one organization and the database enforces it with Row-Level Security, under a role that can't bypass it; every query, API call, MCP tool and stream also checks the organization. A test suite calls every route, MCP tool, query and stream as one organization with another's ids, and it runs on every change to the code.
