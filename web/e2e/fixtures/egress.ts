@@ -410,6 +410,7 @@ export function mapOf(scene: Scene, { marks }: Marks, range: EgressMap['range'])
         sent: p.sent,
         received: p.received,
         connections: p.connections,
+        reached: p.failed < p.connections,
         items: p.addresses.map((x) => ({ ...x, sources: from.map((f) => f.page!) })),
         source: from[0]!.page!,
       };

@@ -6,8 +6,10 @@
 //     (`api.stripe.com` is Stripe; `notstripe.com` and `stripe.com.example.net` aren't).
 //   - Any other name: its registrable domain (Public Suffix List, private part included, so two
 //     strangers under one `duckdns.org` are two places).
-//   - A raw network has no name, except the DNS resolvers known by their address.
+//   - A raw network has no name, except the DNS resolvers known by their address and the networks
+//     Telegram publishes as its own.
 //   - One of the servers' own addresses is "your server", by port; the agent says so (ADR-369).
+import { BlockList, isIP } from 'node:net';
 import { getDomain } from 'tldts';
 import type { DestinationClass } from './inventory.js';
 
@@ -340,6 +342,41 @@ const RESOLVERS: Record<string, string> = {
   '208.67.220.0/24': 'OpenDNS',
 };
 
+/**
+ * Telegram's own networks, as it publishes them (https://core.telegram.org/resources/cidr.txt, read
+ * 2 January 2027). Its bots are called by address often enough that the network is all there is.
+ */
+export const TELEGRAM_NETWORKS = [
+  '91.108.56.0/22',
+  '91.108.4.0/22',
+  '91.108.8.0/22',
+  '91.108.16.0/22',
+  '91.108.12.0/22',
+  '149.154.160.0/20',
+  '91.105.192.0/23',
+  '91.108.20.0/22',
+  '185.76.151.0/24',
+  '2001:b28:f23d::/48',
+  '2001:b28:f23f::/48',
+  '2001:67c:4e8::/48',
+  '2001:b28:f23c::/48',
+  '2a0a:f280::/32',
+] as const;
+const TELEGRAM = new BlockList();
+for (const n of TELEGRAM_NETWORKS) {
+  const [address, bits] = n.split('/') as [string, string];
+  TELEGRAM.addSubnet(address, Number(bits), address.includes(':') ? 'ipv6' : 'ipv4');
+}
+/** A `/24` or `/48`, the only networks an agent names, lies inside one of them or outside all. */
+function isTelegram(network: string): boolean {
+  const [address = '', bits] = network.split('/');
+  const v = isIP(address);
+  return (
+    ((v === 4 && bits === '24') || (v === 6 && bits === '48')) &&
+    TELEGRAM.check(address, v === 4 ? 'ipv4' : 'ipv6')
+  );
+}
+
 const slug = (s: string) =>
   s
     .toLowerCase()
@@ -429,6 +466,8 @@ export function placeOf(destination: string, cls: DestinationClass | string): Pl
   if (cls === 'public_network' || cls === 'private_network') {
     const r = RESOLVERS[destination];
     if (r) return named(r, 'dns', false);
+    // The same place as its names: anybody may have a bot there, so the exact network matters.
+    if (isTelegram(destination)) return named('Telegram', 'messages', true);
     return {
       key: `n:${destination}`,
       kind: 'network',

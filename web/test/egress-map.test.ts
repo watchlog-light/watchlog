@@ -17,6 +17,8 @@ import {
   listed,
   nothingOf,
   panelOf,
+  placeName,
+  placeSub,
   sceneOf,
   sentencesOf,
   size,
@@ -204,18 +206,65 @@ describe('the box beside the map', () => {
   it('a new place where no try got through says so, and not that something was sent', () => {
     const m = place(of(FLEET), 'd:cdn-sync.example', { connections: 117, failed: 117 });
     const q = m.questions[0]!;
-    const fleet = over(m, { questions: [{ ...q, sent: 0, others: ['reverent_austin'] }] });
-    expect(panelOf(fleet, null, false, speaker(FLEET)).text).toBe(
-      'backup first tried it yesterday at 23:14. reverent_austin tries it too. None of 117 tries got through.',
+    const shut = (x: Partial<typeof q>) =>
+      panelOf(
+        over(m, { questions: [{ ...q, sent: 0, received: 0, reached: false, ...x }] }),
+        null,
+        false,
+        speaker(FLEET),
+      );
+    const tried = shut({ connections: 117, others: ['reverent_austin'] });
+    expect(tried.text).toBe(
+      'backup first tried to reach it yesterday at 23:14. reverent_austin tries it too. None of 117 tries got through.',
     );
-    // Two tries say nothing yet, and one that got through is a connection.
-    for (const n of [
-      { connections: 2, failed: 2 },
-      { connections: 117, failed: 116 },
-    ])
-      expect(
-        panelOf(place(of(FLEET), 'd:cdn-sync.example', n), null, false, speaker(FLEET)).text,
-      ).toMatch(/^backup began to send there/);
+    // The tries are the fact; "Sent 0 B" would say that something was sent.
+    expect(facts(tried).slice(0, 2)).toEqual(['Tries today: 117', 'Got through: 0']);
+    // 53 tries, 50 known to have failed, three without a result because
+    // their container ended at once. The server knows from the handshakes that none got through.
+    const unresolved = panelOf(
+      over(place(of(FLEET), 'd:cdn-sync.example', { connections: 53, failed: 50 }), {
+        questions: [{ ...q, sent: 0, received: 0, connections: 53, reached: false }],
+      }),
+      null,
+      false,
+      speaker(FLEET),
+    );
+    expect(unresolved.text).toMatch(/^backup first tried to reach it .* None of 53 tries got/);
+    expect(facts(unresolved).join()).not.toMatch(/Sent|0 B/);
+    expect(shut({ connections: 1 }).text).toBe(
+      'backup first tried to reach it yesterday at 23:14. Nothing else of yours tries it. The one try didn’t get through.',
+    );
+    // One that got through is a connection.
+    expect(
+      panelOf(
+        place(of(FLEET), 'd:cdn-sync.example', { connections: 117, failed: 116 }),
+        null,
+        false,
+        speaker(FLEET),
+      ).text,
+    ).toMatch(/^backup began to send there/);
+  });
+
+  it('the network of his own server says its port, so that several rows are told apart', () => {
+    const at = (port: number | null, state: EgressPlace['state']) => ({
+      ...of(FLEET).right[0]!,
+      kind: 'own_network',
+      name: '',
+      what: null,
+      icon: 'home',
+      answers: null,
+      failed: 0,
+      port,
+      state,
+    });
+    const s = speaker(FLEET);
+    expect([22, 443, 8084].map((p) => placeName(at(p, 'new'), s))).toEqual([
+      'Your server’s network, SSH',
+      'Your server’s network, web',
+      'Your server’s network, port 8084',
+    ]);
+    expect(placeSub(at(22, 'known'), s)).toBe('where your server’s address is');
+    expect(placeName(at(null, 'known'), s)).toBe('Your server’s network');
   });
 
   it('a place pressed: who, since when, sent and received, every address', () => {

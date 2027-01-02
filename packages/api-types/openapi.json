@@ -21592,6 +21592,7 @@
                           "sent",
                           "received",
                           "connections",
+                          "reached",
                           "items",
                           "source"
                         ],
@@ -21637,6 +21638,10 @@
                           "connections": {
                             "type": "integer",
                             "minimum": 0
+                          },
+                          "reached": {
+                            "type": "boolean",
+                            "description": "False when it was tried in the range and not one try got through"
                           },
                           "items": {
                             "type": "array",

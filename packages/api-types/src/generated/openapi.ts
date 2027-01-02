@@ -7578,6 +7578,8 @@ export interface paths {
                 sent: number;
                 received: number;
                 connections: number;
+                /** @description False when it was tried in the range and not one try got through */
+                reached: boolean;
                 items: {
                   destination: string;
                   port: number;

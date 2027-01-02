@@ -143,6 +143,8 @@ export interface Question {
   sent: number;
   received: number;
   connections: number;
+  /** False when it was tried and not one try got through: nothing was sent, whatever began. */
+  reached: boolean;
   /** What "Yes, it's ours" marks: exactly this. */
   items: AnswerItems;
   /** The source the steps of "No" are about, and the one its updates are read of. */
@@ -296,6 +298,15 @@ function isNever(rows: MapRow[]): boolean {
 
 /** Did anything of it say how it went? A row without traffic in the range says nothing. */
 const quiet = (r: MapRow) => r.connections === 0 && r.sent === 0 && r.received === 0;
+
+/**
+ * Tried in the range, and no handshake ever finished. Told by the handshakes and not by the failed
+ * tries: a container that ends at once leaves tries without a result.
+ */
+function triedInVain(rows: MapRow[]): boolean {
+  const spoke = rows.filter((r) => !quiet(r));
+  return spoke.length > 0 && spoke.every(shutOut);
+}
 
 function stateOf(rows: MapRow[], fresh: Set<MapRow>): PlaceState {
   if (rows.some((r) => fresh.has(r))) return 'new';
@@ -799,6 +810,7 @@ function questionsOf(
       sent: sum(l, 'sent'),
       received: sum(l, 'received'),
       connections: sum(l, 'connections'),
+      reached: !triedInVain(l),
       items: itemsOf(l, apps),
       source: list[0]![1].row.source,
     };

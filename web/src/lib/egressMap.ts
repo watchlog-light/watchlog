@@ -164,7 +164,9 @@ export function placeName(
     case 'own':
       return s.t('egress.map.place.own', { port: portWord(p.port, s.t) });
     case 'own_network':
-      return s.t('egress.map.place.ownNetwork');
+      return p.port === null
+        ? s.t('egress.map.place.ownNetwork')
+        : s.t('egress.map.place.ownNetworkPort', { port: portWord(p.port, s.t) });
     case 'internet':
       return s.t('egress.map.place.internet');
     case 'more':
@@ -296,7 +298,8 @@ export function placeSub(p: EgressPlace, s: Speaker): string {
 function whatOf(p: EgressPlace, s: Speaker): string {
   if (p.what) return s.t(`egress.map.what.${p.what}`);
   if (p.kind === 'own') return s.t('egress.map.place.ownSub');
-  if (p.kind === 'own_network') return portWord(p.port, s.t) || s.t('egress.map.place.ownSub');
+  // Its name has the port; in the address's network, and no more than that is sure.
+  if (p.kind === 'own_network') return s.t('egress.map.place.ownNetworkSub');
   if (p.kind === 'internet') return s.t('egress.map.place.internetSub');
   if (p.kind === 'network') return s.t('egress.map.place.noName');
   return s.t(p.before ? 'egress.map.place.sinceBefore' : 'egress.map.place.since', {
@@ -528,19 +531,11 @@ export function strangerOf(q: EgressQuestion): Stranger {
 /** "six", "14". */
 const inWords = (n: number, t: T) => (n <= 12 ? t(`egress.map.number.${n}`) : whole(n));
 
-/** Enough tries to say that the way is shut, as the server counts them for a place he knows. */
-const NEVER_MIN_TRIES = 3;
-/** How often a new place was tried, when not one try got through; else 0. */
-function shutTries(q: EgressQuestion, m: EgressMap): number {
-  const p = m.right.find((x) => x.key === q.place);
-  return p && p.failed >= NEVER_MIN_TRIES && p.failed >= p.connections ? p.failed : 0;
-}
-
 /** Who, when it began, whether anything else of his talks to it, and how much went out. */
 function askText(q: EgressQuestion, m: EgressMap, s: Speaker): string {
-  const tries = shutTries(q, m);
-  const text = askWords(q, m, s, tries > 0);
-  return tries ? s.t('egress.map.ask.failed', { text, n: whole(tries) }) : text;
+  const text = askWords(q, m, s, !q.reached);
+  const tries = Math.max(1, Math.round(q.connections));
+  return q.reached ? text : s.t('egress.map.ask.failed', { text, n: whole(tries) }, tries);
 }
 function askWords(q: EgressQuestion, m: EgressMap, s: Speaker, shut: boolean): string {
   const who = named(q.apps, q.appCount, s);
@@ -562,7 +557,7 @@ function askWords(q: EgressQuestion, m: EgressMap, s: Speaker, shut: boolean): s
         { who: named(q.others, q.others.length, s) },
         q.others.length,
       )
-    : s.t('egress.map.ask.nobody');
+    : s.t(shut ? 'egress.map.ask.nobodyTry' : 'egress.map.ask.nobody');
   const much = q.sent >= 1e6 ? s.t('egress.map.ask.wentOut', { size: size(q.sent) }) : '';
   return s.t('egress.map.ask.all', { first: began, others: `${others}${much}` });
 }
@@ -582,9 +577,17 @@ function questionPanel(
   const also = q.items
     .filter((x) => x.destination !== q.destination || x.port !== q.port)
     .map((x) => addressOf(x, s.t));
-  const facts = [{ k: s.t('egress.map.fact.sentNew'), v: size(q.sent) }];
+  // Where no try got through, nothing was sent: the tries are the fact.
+  const facts = q.reached
+    ? [{ k: s.t('egress.map.fact.sentNew'), v: size(q.sent) }]
+    : [
+        { k: sentOf(s, 'tries'), v: whole(Math.max(1, Math.round(q.connections))) },
+        { k: s.t('egress.map.fact.through'), v: whole(0) },
+      ];
   const usual = asked?.usual;
-  if (usual && q.sent >= q.received)
+  if (!q.reached) {
+    // Nothing to compare.
+  } else if (usual && q.sent >= q.received)
     facts.push({
       k: s.t('egress.map.fact.usual', { who: nameOr(q.apps[0] ?? '', s) }),
       v: s.t('egress.map.fact.usualTo', { size: size(usual.perDay), place: usual.name }),

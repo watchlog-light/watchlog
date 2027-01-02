@@ -105,6 +105,55 @@ describe('places', () => {
     expect(placeOf('2606:4700:4700::/48', 'public_network').name).toBe('Cloudflare DNS');
     expect(placeOf('Internet', 'internet').kind).toBe('internet');
     expect(placeName('203.0.113.0/24', 'public_network')).toBeNull();
+  });
+
+  it("Telegram's own networks are Telegram, as far as its published list goes and no further", () => {
+    for (const n of [
+      '91.108.56.0/24',
+      '91.108.59.0/24',
+      '91.108.4.0/24',
+      '91.108.8.0/24',
+      '91.108.12.0/24',
+      '91.108.16.0/24',
+      '91.108.20.0/24',
+      '91.108.23.0/24',
+      '149.154.160.0/24',
+      '149.154.175.0/24',
+      '91.105.192.0/24',
+      '91.105.193.0/24',
+      '185.76.151.0/24',
+      '2001:b28:f23d::/48',
+      '2001:b28:f23f::/48',
+      '2001:67c:4e8::/48',
+      '2001:b28:f23c::/48',
+      '2a0a:f280::/48',
+      '2a0a:f280:17::/48',
+    ])
+      expect(placeOf(n, 'public_network'), n).toMatchObject({
+        kind: 'known',
+        name: 'Telegram',
+        what: 'messages',
+        // A name only: anybody can have a bot there, so the exact network is what is asked about.
+        shared: true,
+      });
+    // The same place as its names.
+    expect(placeOf('91.108.56.0/24', 'public_network').key).toBe(
+      placeOf('api.telegram.org', 'name').key,
+    );
+    for (const n of [
+      '91.108.60.0/24',
+      '91.108.24.0/24',
+      '91.108.0.0/24',
+      '149.154.159.0/24',
+      '149.154.176.0/24',
+      '91.105.194.0/24',
+      '185.76.150.0/24',
+      '2001:b28:f23e::/48',
+      '2a0a:f281::/48',
+    ])
+      expect(placeOf(n, 'public_network').kind, n).toBe('network');
+    // Only what an agent can name: a whole /24 or /48.
+    expect(placeOf('91.108.0.0/16', 'public_network').kind).toBe('network');
     expect(placeName('api.stripe.com', 'name')).toBe('Stripe');
   });
 

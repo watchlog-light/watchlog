@@ -131,6 +131,35 @@ describe('what is new', () => {
     );
   });
 
+  it('says when not one try got through, by the handshakes and not by the failed tries', () => {
+    const ask = (o: Parameters<typeof row>[2]) =>
+      buildMap([row(compose('api'), '91.108.56.0/24', { firstAgo: HOUR, ...o })], DAY_WINDOW)
+        .questions[0]!;
+    // A container that ended at once left three tries without a result.
+    expect(ask({ connections: 53, failed: 50, through: 0, sent: 0, received: 0 })).toMatchObject({
+      reached: false,
+      connections: 53,
+    });
+    expect(ask({ connections: 53, failed: 52, through: 1 }).reached).toBe(true);
+    // An agent that doesn't say, and a place nobody tried in this range: nothing is claimed.
+    expect(ask({ connections: 5, failed: 5, through: null, sent: 0, received: 0 }).reached).toBe(
+      true,
+    );
+    expect(ask({ connections: 0, failed: 0, through: 0, sent: 0, received: 0 }).reached).toBe(true);
+  });
+
+  it('a name only: a new network of Telegram is still asked about', () => {
+    const m = buildMap(
+      [
+        row(compose('bot'), 'api.telegram.org'),
+        row(compose('api'), '91.108.56.0/24', { firstAgo: HOUR }),
+      ],
+      DAY_WINDOW,
+    );
+    expect(names(m)).toEqual(['Telegram']);
+    expect(m.questions.map((q) => q.destination)).toEqual(['91.108.56.0/24']);
+  });
+
   it('a name that only looks like a known one is a place of its own, and asked about first', () => {
     const m = buildMap(
       [

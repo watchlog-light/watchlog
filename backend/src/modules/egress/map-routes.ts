@@ -118,6 +118,9 @@ const QuestionS = Type.Object({
   sent: Type.Number(),
   received: Type.Number(),
   connections: Count,
+  reached: Type.Boolean({
+    description: 'False when it was tried in the range and not one try got through',
+  }),
   items: ItemsOut,
   source: SourceOut,
 });
