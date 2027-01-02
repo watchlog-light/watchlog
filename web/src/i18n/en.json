@@ -2523,7 +2523,8 @@
       "expired": "Expired",
       "revoked": "Revoked by {who}",
       "reminder": "Expiry reminder sent by email",
-      "staffAccess": "Accessed by WatchLog staff in a support session"
+      "staffAccess": "Accessed by WatchLog staff in a support session",
+      "staffList": "WatchLog staff saw its name and first characters in the list of keys"
     },
     "mcp": {
       "title": "MCP activity",

@@ -61,7 +61,7 @@ function eventLabel(e: ApiTokenEvent): string {
     case 'reminder_sent':
       return t('apiTokens.history.reminder');
     case 'staff_access':
-      return t('apiTokens.history.staffAccess');
+      return t(`apiTokens.history.${e.seen === 'list' ? 'staffList' : 'staffAccess'}`);
   }
 }
 
