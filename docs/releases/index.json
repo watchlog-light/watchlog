@@ -51,6 +51,14 @@
   ],
   "releases": [
     {
+      "version": "1.40.0",
+      "date": "2027-01-02",
+      "kind": "feature",
+      "categories": ["Platform"],
+      "title": "What WatchLog Cloud's staff need to help you",
+      "summary": "Nothing changes in the product. WatchLog Cloud's staff see the name and address of uptime monitors, and the IP address and country an agent connects from, without a support session."
+    },
+    {
       "version": "1.39.0",
       "date": "2027-01-02",
       "kind": "feature",
