@@ -330,6 +330,9 @@ const ownerKey = (owner: { orgId: string; clusterId: string }) => ({
   clusterId: owner.clusterId,
 });
 
+/** Where an agent's request came from (ADR-373): only what a trusted proxy or the socket says. */
+const from = (r: FastifyRequest) => ({ ip: r.clientIp, country: r.clientCountry });
+
 export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app, opts) => {
   const { db, tokens, victoria } = opts;
   const nodeGate = opts.nodeGate ?? null;
@@ -386,7 +389,11 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
     // Cloud (ADR-372): what was refused, per agent and day: also a server over the plan (402),
     // never an org that stores nothing (suspended, being deleted) or one asked to wait (429).
     if (agentDays && status >= 400 && status !== 429 && !request.ingestBlocked) {
-      agentDays.refused({ ...owner, ...agentOf(request.headers) }, status, endpoint);
+      agentDays.refused(
+        { ...owner, ...agentOf(request.headers), ...from(request) },
+        status,
+        endpoint,
+      );
     }
     try {
       if (isIngestError(status)) {
@@ -663,7 +670,10 @@ export const ingestRoutes: FastifyPluginAsyncTypebox<IngestOptions> = async (app
       if (sightings && summary.nodes && summary.nodes.size > 0) {
         sightings.see(owner.orgId, owner.clusterId, summary.nodes);
       }
-      agentDays?.accepted({ ...owner, ...agentOf(request.headers) }, summary.samples);
+      agentDays?.accepted(
+        { ...owner, ...agentOf(request.headers), ...from(request) },
+        summary.samples,
+      );
       // Cloud's funnel (ADR-179): the cluster's first stored batch, once.
       const funnel = request.server.funnel;
       const first = { name: 'first_metrics_received', ...ownerKey(owner) } as const;

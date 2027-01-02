@@ -70,6 +70,8 @@ const RefusalView = Type.Object({
   /** The key was refused: revoked, or its cluster was deleted. */
   key: Type.Boolean(),
 });
+/** The address its last request came from, and the country the proxy in front names (ADR-373). */
+const AddressView = Type.Object({ ip: Type.String(), country: Nullable(Type.String()) });
 const ErrorView = Type.Object({ status: Type.Integer(), endpoint: Type.String() });
 
 export const AgentRow = Type.Object({
@@ -97,6 +99,8 @@ export const AgentRow = Type.Object({
   metrics: Count,
   refusals: Nullable(RefusalView),
   error: Nullable(ErrorView),
+  /** Null: nothing came since this WatchLog notes it. */
+  address: Nullable(AddressView),
 });
 export type AgentRow = Static<typeof AgentRow>;
 
@@ -126,7 +130,7 @@ type SortKey = (typeof SORTS)[number];
 const COUNTED: readonly string[] = ['containers', 'services', 'jobs', 'apps', 'metrics'];
 
 const ListQuery = Type.Object({
-  /** In the server's, cluster's or fleet's name, the version, the Owner's email or the org's name. */
+  /** In the server's, cluster's or fleet's name, the version, the address, the Owner's email or the org's name. */
   q: Type.Optional(Type.String({ maxLength: 200 })),
   state: Type.Optional(
     Type.Union([
@@ -158,6 +162,7 @@ const DetailMachine = Type.Object({
   old: Type.Boolean(),
   state: State,
   lastDataAt: Nullable(Iso),
+  address: Nullable(AddressView),
 });
 const Part = Type.Object({
   state: Type.Union([
@@ -247,6 +252,7 @@ export function agentView(a: Agent, counts: Counts | undefined, served: string):
     metrics: counts?.metrics ?? null,
     refusals: refusalView(a.refusals),
     error: a.error,
+    address: a.address,
   };
 }
 
@@ -274,7 +280,7 @@ export async function orgFilter(
 }
 
 const matches = (a: Agent, q: string) =>
-  [a.name, a.fleet, a.version, a.org.owner?.email, a.org.name].some((v) =>
+  [a.name, a.fleet, a.version, a.address?.ip, a.org.owner?.email, a.org.name].some((v) =>
     v?.toLowerCase().includes(q),
   );
 
@@ -445,6 +451,7 @@ export function adminAgentRoutes(
                   old: !!m.version && isRelease(version) && olderVersion(m.version, version),
                   state: agent.state === 'stopped' ? 'stopped' : m.state,
                   lastDataAt: iso(m.lastDataAt),
+                  address: m.address,
                 })),
         served: version,
       };

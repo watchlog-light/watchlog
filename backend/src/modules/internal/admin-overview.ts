@@ -16,6 +16,7 @@ import { Type, type Static } from 'typebox';
 import type { Database } from '../../db/index.js';
 import { ProblemSchema } from '../auth/schemas.js';
 import { AgentTotalsView } from './admin-agents.js';
+import { countMonitors } from './admin-monitors.js';
 import { KeyTotalsView, keyTotals, loadKeys } from './admin-keys.js';
 import { pathOf, pathsReader, type PathAccount, type PathEvent } from './admin-paths.js';
 import { loadAgents, loadOrgs, totalsOf, type Agent } from './agents.js';
@@ -96,6 +97,7 @@ const NewAccount = Type.Object({
 });
 
 const Menu = Type.Object({
+  monitors: Type.Integer(),
   users: Type.Integer(),
   agents: Type.Integer(),
   keys: Type.Integer(),
@@ -375,7 +377,7 @@ export function adminOverviewRoutes(app: InternalApp, deps: AdminOverviewDeps): 
     '/internal/admin/counts',
     {
       schema: {
-        summary: "The menu's numbers: users, agents and keys",
+        summary: "The menu's numbers: users, agents, keys and monitors",
         response: { 200: Menu, 401: ProblemSchema },
       },
     },
@@ -383,11 +385,13 @@ export function adminOverviewRoutes(app: InternalApp, deps: AdminOverviewDeps): 
       const at = now();
       const orgs = await loadOrgs(systemDb);
       const agents = await loadAgents(systemDb, at, version, {}, orgs);
-      const [keys, users] = await Promise.all([
+      const [keys, users, monitors] = await Promise.all([
         loadKeys(systemDb, at, version, null, { agents, orgs }),
         sql<{ n: number }>`SELECT count(*)::int AS n FROM users`.execute(systemDb),
+        countMonitors(systemDb),
       ]);
       return {
+        monitors,
         users: users.rows[0]!.n,
         agents: totalsOf(agents).all,
         keys: keyTotals(keys).all,

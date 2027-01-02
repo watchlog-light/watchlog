@@ -9591,3 +9591,21 @@ Status values: `proposed`, `accepted`, `superseded by ADR-NNN`.
     "stopped": nothing of them is stored on purpose, so they aren't something to look at. "Old" is older than the version this WatchLog serves.
 - Consequences: the DPA, the privacy policy and the Cloud security page say what staff see without a session. Who adds a field to these routes reads that sentence first.
 - Self-hosted installs have none of this: no internal API, no recorder; the new tables stay empty.
+
+## ADR-373: The Cloud admin sees uptime monitors by name and address, and where each agent connects from
+
+- Date: 2027-01-02 · Status: accepted. Amends ADR-372 ("how many, never which", "never an address") for these two things only
+- Context: helping somebody with a monitor, or with an agent that doesn't get through, starts with the monitor's address and with where the agent connects from. The Cloud admin had
+  neither, so staff looked them up by hand, one account at a time, which leaves no trace. The owner decided that the admin shows both.
+- Decision:
+  - **`GET /internal/admin/monitors`:** every uptime monitor (HTTP, keyword, TCP port, ping) with its name, its address, whose it is, where and how often it is checked, its state, and how
+    many of the last day's checks failed. Read-only. The monitors of Measurements (ADR-296) are WatchLog's own and aren't in it.
+  - **No secrets in an address.** Of a URL's query only the names are sent (`?key=…`); an address with a password in it was never accepted. A monitor's keyword and the text of an error aren't
+    selected; an error is its kind (`timeout`, `dns`, `cert`).
+  - **Where an agent connects from** is kept in `agent_addresses`: the address its last accepted or refused request with a known key came from, and the country that the proxy in front names.
+    One row per agent, overwritten: no history. It goes with the cluster, or 30 days after the agent was last heard from. It is what the server sees, so a server behind a gateway has the gateway's.
+  - **Only in Cloud.** It is written by the recorder of ADR-372, once a minute for all agents together, and an address that didn't change is written once an hour. A self-hosted WatchLog has
+    neither the recorder nor the internal API; its table stays empty.
+  - **All else of ADR-372 stands:** no names of containers, jobs, services, workloads, namespaces, certificates or metrics, no labels, values or logs, and its test goes on searching for them.
+    The one place a monitor's name may be is the new route.
+- Consequences: what the documents say about staff access has to follow this; that is tracked apart from this change. Who adds a field to these routes reads that sentence first, as before.

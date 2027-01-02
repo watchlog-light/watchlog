@@ -28,6 +28,15 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AgentAddresses {
+  cluster_id: string;
+  country: string | null;
+  ip: string;
+  node: string;
+  org_id: Generated<string>;
+  seen_at: Timestamp;
+}
+
 export interface AgentDays {
   cluster_id: string;
   day: Timestamp;
@@ -1502,6 +1511,7 @@ export interface SupportSessionViews {
 }
 
 export interface DB {
+  agent_addresses: AgentAddresses;
   agent_days: AgentDays;
   agent_facts: AgentFacts;
   agent_instances: AgentInstances;

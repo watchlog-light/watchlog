@@ -68,6 +68,12 @@ export interface Machine {
   state: AgentState;
   /** Counted among the nodes that send now, as on the Orgs page. */
   now: boolean;
+  /** Where its last request came from (ADR-373); null before this WatchLog knew. */
+  address: Address | null;
+}
+export interface Address {
+  ip: string;
+  country: string | null;
 }
 
 export interface Agent {
@@ -96,6 +102,8 @@ export interface Agent {
   machines: Machine[];
   nodesNow: number;
   installMethod: InstallMethod | null;
+  /** A cluster's: its own agent's, or else its latest node's. */
+  address: Address | null;
 }
 
 export const isRelease = (v: string): boolean => /^v?\d+\.\d+\.\d+$/.test(v);
@@ -190,7 +198,7 @@ export async function loadAgents(
   const of = (column: string) =>
     mine ? sql`${sql.ref(column)} = ANY(${mine}::uuid[])` : sql`true`;
 
-  const [owners, clusters, instances, days, refusedKeys, facts] = await Promise.all([
+  const [owners, clusters, instances, days, refusedKeys, facts, addresses] = await Promise.all([
     orgs ?? loadOrgs(systemDb, mine),
     sql<ClusterRow>`
       SELECT c.id, c.name, c.kind, c.org_id, c.node_count, c.first_seen_at,
@@ -269,6 +277,9 @@ export async function loadAgents(
     sql<{ cluster_id: string; node: string; services: number | null; os: string | null }>`
       SELECT f.cluster_id, f.node, f.services, f.os FROM agent_facts f
        WHERE ${of('f.org_id')}`.execute(systemDb),
+    sql<{ cluster_id: string; node: string; ip: string; country: string | null }>`
+      SELECT d.cluster_id, d.node, host(d.ip) AS ip, d.country FROM agent_addresses d
+       WHERE ${of('d.org_id')}`.execute(systemDb),
   ]);
 
   const clusterOf = new Map(clusters.rows.map((c) => [c.id, c]));
@@ -295,6 +306,7 @@ export async function loadAgents(
       tokenId: null,
       prefix: null,
       state: 'silent',
+      address: null,
       now: a.mode !== 'cluster' && now - a.last_seen_at.getTime() < NOW_MS,
     });
   }
@@ -321,6 +333,7 @@ export async function loadAgents(
     tokenId: null,
     prefix: null,
     state: 'silent' as AgentState,
+    address: null,
     now: false,
   });
   for (const d of days.rows) {
@@ -380,6 +393,11 @@ export async function loadAgents(
     } else m.refusals.today += k.today;
   }
 
+  for (const { cluster_id, node, ip, country } of addresses.rows) {
+    const m = machines.get(`${cluster_id}|${node}`);
+    if (m) m.address = { ip, country };
+  }
+
   const agents: Agent[] = [];
   const perCluster = new Map<string, (Machine & { orgId: string })[]>();
   for (const m of machines.values()) {
@@ -414,6 +432,7 @@ export async function loadAgents(
       machines: [m],
       nodesNow: m.now ? 1 : 0,
       installMethod: installMethodOf(m.capabilities),
+      address: m.address,
     });
   }
   for (const [clusterId, list] of perCluster) {
@@ -466,6 +485,14 @@ export async function loadAgents(
       machines: list,
       nodesNow: list.filter((m) => m.now).length,
       installMethod: null,
+      address:
+        [...list]
+          .filter((m) => m.address)
+          .sort(
+            (a, b) =>
+              Number(b.mode === 'cluster') - Number(a.mode === 'cluster') ||
+              (b.lastDataAt?.getTime() ?? 0) - (a.lastDataAt?.getTime() ?? 0),
+          )[0]?.address ?? null,
     });
   }
   return agents;

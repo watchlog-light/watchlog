@@ -683,6 +683,8 @@ export const INTERNAL_ROUTES = [
   'GET /internal/admin/agents',
   'GET /internal/admin/agents/:id',
   'GET /internal/admin/keys',
+  // Monitors (ADR-373): with their names and addresses, a query's values hidden.
+  'GET /internal/admin/monitors',
   // Paths (ADR-311): each new account's path and timeline; marking a test account.
   'GET /internal/admin/paths',
   'GET /internal/admin/paths/:id',

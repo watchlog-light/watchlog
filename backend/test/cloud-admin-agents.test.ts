@@ -14,6 +14,7 @@ import { issueClusterToken } from '../src/modules/clusters/tokens.js';
 import { AgentDays, agentOf } from '../src/modules/ingest/agent-days.js';
 import type { AgentRow } from '../src/modules/internal/admin-agents.js';
 import type { KeyRow } from '../src/modules/internal/admin-keys.js';
+import type { MonitorRow } from '../src/modules/internal/admin-monitors.js';
 import { STAFF_HEADER } from '../src/modules/internal/admin.js';
 import {
   agentFactsTask,
@@ -275,6 +276,25 @@ const facts = (c: Cluster, node: string, services: number | null, os: string | n
     .values({ cluster_id: c.id, org_id: c.orgId, node, services, os })
     .execute();
 
+const monitor = (a: Account, v: Record<string, unknown> = {}) => {
+  const id = newId();
+  return w.owner
+    .insertInto('uptime_monitors')
+    .values({
+      id,
+      org_id: a.orgId,
+      name: `${MARK}-monitor`,
+      kind: 'http',
+      target: `https://${MARK}.example/health`,
+      host: `${MARK}.example`,
+      interval_s: 300,
+      checker: 'cloud',
+      ...v,
+    })
+    .execute()
+    .then(() => id);
+};
+
 const event = (a: Account, name: string, at: Date, props: Record<string, string> = {}) =>
   w.owner
     .insertInto('funnel_events')
@@ -325,7 +345,7 @@ describe('GET /internal/admin/agents', () => {
     expect((await get<Keys>('/keys')).keys).toEqual([]);
     const o = await get<Overview>('/overview');
     expect(o).toMatchObject({ looks: [], users: 0, new: [], unknownKeyRequests: 0 });
-    expect(await get('/counts')).toEqual({ users: 0, agents: 0, keys: 0 });
+    expect(await get('/counts')).toEqual({ monitors: 0, users: 0, agents: 0, keys: 0 });
   });
 
   it('a server of a fleet and a cluster: whose, what each sends, never a name inside', async () => {
@@ -343,6 +363,7 @@ describe('GET /internal/admin/agents', () => {
     await facts(fleet, 'web-1', 11, 'Ubuntu 24.04.1 LTS');
     await ownMetric(fleet, 'orders', 'web-1');
     await ownMetric(fleet, 'carts', null);
+    await monitor(sara); // named on Monitors only
     await w.owner
       .insertInto('certificates')
       .values({
@@ -557,11 +578,12 @@ describe('what each agent sent and what was refused (ingest)', () => {
       timestampMs: NOW,
     },
   ];
-  const write = (token: string, host: string) =>
+  const write = (token: string, host: string, headers: Record<string, string> = {}) =>
     w.app.inject({
       method: 'POST',
       url: '/ingest/v1/write',
       headers: {
+        ...headers,
         authorization: `Bearer ${token}`,
         'x-watchlog-agent': host,
         'user-agent': 'watchlog-agent/1.37.1',
@@ -592,6 +614,60 @@ describe('what each agent sent and what was refused (ingest)', () => {
     expect(Number(d!.samples)).toBe(4);
     const key = (await get<Keys>('/keys')).keys[0]!;
     expect(key).toMatchObject({ state: 'in_use', agents: 1, sending: 1, names: ['srv'] });
+  });
+
+  it('where an agent connects from: the last address and its country, on its rows only', async () => {
+    const a = await account('ann@from.internal', 'From');
+    const c = await cluster(a, 'fleet');
+    await agent(c, 'srv');
+    await agent(c, 'quiet');
+    const at = (ip: string, cc: string) => ({ 'x-real-ip': ip, 'cf-ipcountry': cc });
+    expect((await write(c.token.value, 'srv', at('203.0.113.7', 'DE'))).statusCode).toBe(204);
+    await flush();
+    const row = async (name: string) =>
+      (await get<List>('/agents')).agents.find((x) => x.name === name)!;
+    expect((await row('srv')).address).toEqual({ ip: '203.0.113.7', country: 'DE' });
+    expect((await row('quiet')).address).toBeNull();
+    // It moved: the earlier address is gone, not kept beside it.
+    await write(c.token.value, 'srv', at('2001:db8::9', 'XX'));
+    await flush();
+    expect((await row('srv')).address).toEqual({ ip: '2001:db8::9', country: null });
+    const kept = await w.owner.selectFrom('agent_addresses').select(['node', 'org_id']).execute();
+    expect(kept).toEqual([{ node: 'srv', org_id: a.orgId }]);
+    expect((await get<List>('/agents?q=2001:db8')).agents.map((x) => x.name)).toEqual(['srv']);
+    // A key that doesn't work tells of nobody.
+    await write('wl_ct_nobodys-key', 'srv', at('198.51.100.1', 'US'));
+    await flush();
+    expect((await row('srv')).address!.ip).toBe('2001:db8::9');
+    // Gone 30 days after it was last heard from, and with its cluster.
+    await pruneAgentDays(w.owner, NOW + 29 * DAY);
+    expect(await w.owner.selectFrom('agent_addresses').select('node').execute()).toHaveLength(1);
+    await pruneAgentDays(w.owner, NOW + 31 * DAY);
+    expect(await w.owner.selectFrom('agent_addresses').select('node').execute()).toEqual([]);
+  });
+
+  it('a cluster is where its own agent is; each node has its own', async () => {
+    const a = await account('kim@from.internal', 'From');
+    const c = await cluster(a, 'prod', 'kubernetes');
+    await agent(c, 'node-1', { mode: 'node' });
+    await agent(c, 'cluster-agent', { mode: 'cluster', seen: 50_000 });
+    await write(c.token.value, 'node-1', { 'x-real-ip': '203.0.113.1', 'cf-ipcountry': 'FR' });
+    await flush();
+    const one = async () => (await get<List>('/agents')).agents[0]!;
+    expect((await one()).address!.ip).toBe('203.0.113.1');
+    await write(c.token.value, 'cluster-agent', {
+      'x-real-ip': '203.0.113.2',
+      'cf-ipcountry': 'NL',
+    });
+    await flush();
+    expect((await one()).address).toEqual({ ip: '203.0.113.2', country: 'NL' });
+    const page = await get<{ machines: { name: string; address: { ip: string } | null }[] }>(
+      `/agents/${c.id}`,
+    );
+    expect(page.machines.map((m) => [m.name, m.address?.ip])).toEqual([
+      ['cluster-agent', '203.0.113.2'],
+      ['node-1', '203.0.113.1'],
+    ]);
   });
 
   it("a revoked key: its agent is refused, and whose it is known; never the key's hash", async () => {
@@ -844,6 +920,152 @@ describe('what only the metrics know (the worker)', () => {
   });
 });
 
+// -------------------------------------------------------------------------------- the monitors
+
+describe('GET /internal/admin/monitors', () => {
+  interface Monitors {
+    monitors: MonitorRow[];
+    total: number;
+    totals: Record<string, number>;
+  }
+  const http = (host: string, path = '/') => ({ target: `https://${host}${path}`, host });
+
+  it('whose, its name and address, how it is checked and how it is; the worst first', async () => {
+    const sara = await account('sara@shop.internal', 'Shop');
+    const acme = await account('devops@acme.internal', 'Acme', { plan: 'pro' });
+    const fleet = await cluster(acme, 'office');
+    await monitor(sara, { name: 'Shop', ...http('shop.example'), state: 'up' });
+    const down = await monitor(sara, {
+      name: 'Orders API',
+      ...http('api.shop.example', '/v1/health?key=zzhidden&zzhidden&page=2'),
+      state: 'down',
+      state_since: ago(2 * HOUR),
+      state_error_kind: 'timeout',
+      state_error: `${MARK} said so`,
+    });
+    await monitor(sara, {
+      name: 'Word',
+      kind: 'keyword',
+      keyword: MARK,
+      ...http('word.example'),
+      paused_at: ago(DAY),
+      pause_reason: 'person',
+      state: 'down',
+      state_error_kind: 'timeout',
+    });
+    await monitor(acme, {
+      name: 'DB',
+      kind: 'tcp',
+      target: 'db.local:5432',
+      host: 'db.local',
+      checker: 'agent',
+      checker_cluster_id: fleet.id,
+      checker_host: 'office-1',
+      interval_s: 60,
+      state: 'up',
+    });
+    await monitor(acme, {
+      name: 'Left behind',
+      kind: 'ping',
+      target: '10.0.0.9',
+      host: '10.0.0.9',
+      checker: 'agent',
+      state: 'up',
+    });
+    const hour = (h: number, checks: number, failures: number) => ({
+      monitor_id: down,
+      org_id: sara.orgId,
+      hour: new Date(Math.floor((NOW - h * HOUR) / HOUR) * HOUR),
+      checks,
+      failures,
+    });
+    await w.owner
+      .insertInto('uptime_hours')
+      .values([hour(1, 12, 12), hour(2, 12, 1), hour(30, 12, 12)])
+      .execute();
+
+    const out = await get<Monitors>('/monitors');
+    expect(out.monitors.map((m) => [m.name, m.state])).toEqual([
+      ['Orders API', 'down'],
+      ['DB', 'up'],
+      ['Shop', 'up'],
+      ['Word', 'paused'],
+      ['Left behind', 'unchecked'],
+    ]);
+    expect(out.totals).toEqual({
+      all: 5,
+      up: 2,
+      slow: 0,
+      down: 1,
+      waiting: 0,
+      paused: 1,
+      unchecked: 1,
+    });
+    expect(out.monitors[0]).toMatchObject({
+      // The query's names stay, its values don't (and MARK is in no answer: see get()).
+      address: 'https://api.shop.example/v1/health?key=…&…&page=…',
+      kind: 'http',
+      intervalS: 300,
+      checker: 'cloud',
+      from: null,
+      owner: { email: 'sara@shop.internal' },
+      org: { name: 'Shop', plan: 'free', state: 'active' },
+      errorKind: 'timeout',
+      since: ago(2 * HOUR).toISOString(),
+      checks24h: 24,
+      failures24h: 13,
+    });
+    expect(out.monitors[1]).toMatchObject({
+      address: 'db.local:5432',
+      checker: 'agent',
+      from: 'office-1',
+      intervalS: 60,
+      checks24h: 0,
+    });
+    expect(out.monitors[3]).toMatchObject({ pauseReason: 'person', errorKind: null });
+    expect(await get('/counts')).toMatchObject({ monitors: 5 });
+  });
+
+  it('searches, filters, orders and pages; one user has only theirs', async () => {
+    const a = await account('a@one.internal', 'One');
+    const b = await account('b@two.internal', 'Two');
+    for (let i = 1; i <= 12; i++)
+      await monitor(a, { name: `m-${i}`, ...http(`m${i}.example`), state: 'up' });
+    await monitor(b, { name: 'theirs', ...http('b.example'), state: 'slow' });
+    const names = async (q: string) =>
+      (await get<Monitors>(`/monitors${q}`)).monitors.map((m) => m.name);
+    expect(await names(`?user=${b.userId}`)).toEqual(['theirs']);
+    expect(await names(`?org=${a.orgId}&sort=name&dir=desc&limit=2`)).toEqual(['m-12', 'm-11']);
+    expect(await names('?sort=name&limit=2&offset=10')).toEqual(['m-11', 'm-12']);
+    expect(await names('?q=b.EXAMPLE')).toEqual(['theirs']);
+    expect(await names('?q=b@two')).toEqual(['theirs']);
+    expect(await names('?state=slow')).toEqual(['theirs']);
+    expect(await names('?kind=ping')).toEqual([]);
+    expect(await names('?user=nobody')).toEqual([]);
+    expect((await get<Monitors>(`/monitors?user=${b.userId}`)).totals.all).toBe(1);
+    await get('/monitors?sort=secret', 400);
+  });
+
+  it("a suspended org's are checked by nobody; Measurements' own aren't listed", async () => {
+    const a = await account('s@sus.internal', 'Sus');
+    await monitor(a, { name: 'mine', ...http('s.example'), state: 'up' });
+    await w.owner
+      .updateTable('orgs')
+      .set({ suspended_at: ago(HOUR) })
+      .execute();
+    const ours = await account('system@ours.internal', 'System');
+    await monitor(ours);
+    await w.owner.insertInto('measurement_system').values({ system_org_id: ours.orgId }).execute();
+    const out = await get<Monitors>('/monitors');
+    expect(out.monitors.map((m) => [m.name, m.state])).toEqual([['mine', 'unchecked']]);
+    expect(await get('/counts')).toMatchObject({ monitors: 1 });
+  });
+
+  it('with none at all: nothing, and no error', async () => {
+    expect(await get('/monitors')).toMatchObject({ monitors: [], total: 0, totals: { all: 0 } });
+  });
+});
+
 // ------------------------------------------------------------------------------------ the keys
 
 describe('GET /internal/admin/keys', () => {
@@ -1047,7 +1269,7 @@ describe('GET /internal/admin/overview', () => {
       ['ida@new.internal', true, false],
     ]);
     const c = await get<Record<string, number>>('/counts');
-    expect(c).toEqual({ users: 7, agents: 6, keys: 4 });
+    expect(c).toEqual({ monitors: 0, users: 7, agents: 6, keys: 4 });
     expect(c.agents).toBe(o.agents.all);
     expect(c.keys).toBe(o.keys.all);
   });

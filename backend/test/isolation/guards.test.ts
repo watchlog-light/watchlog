@@ -56,7 +56,7 @@ const SYSTEM_DB: Record<string, string> = {
   'modules/internal/admin-users.ts':
     "the Cloud admin's API (staff): every user with their orgs, plans and agents, read-only, no secrets",
   'modules/ingest/agent-days.ts':
-    'Cloud: what each agent sent and what was refused, one write a minute for all orgs (ADR-372)',
+    'Cloud: what each agent sent, what was refused and where it connects from, one write a minute for all orgs (ADR-372, ADR-373)',
   'modules/internal/agents.ts':
     "the Cloud admin's agents (staff): every org's servers and clusters with counts, never a name inside",
   'modules/internal/agent-facts.ts':
@@ -64,6 +64,8 @@ const SYSTEM_DB: Record<string, string> = {
   'modules/internal/admin-agents.ts': "the Cloud admin's Agents pages (staff), read-only",
   'modules/internal/admin-keys.ts':
     "the Cloud admin's Keys page (staff): first characters only; marks API tokens as seen",
+  'modules/internal/admin-monitors.ts':
+    "the Cloud admin's Monitors page (staff): every org's monitors, read-only (ADR-373)",
   'modules/internal/admin-overview.ts': "the Cloud admin's first page (staff), read-only",
   'modules/signup-invites/service.ts':
     'invite waves (ADR-173): the signup mode and invites, read by signup before any org exists',

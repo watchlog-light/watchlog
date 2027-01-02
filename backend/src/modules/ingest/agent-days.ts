@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What each agent sent and what was refused, by UTC day, and when a key was last used (ADR-372),
 // Cloud only: the Cloud admin's Agents and Keys pages. Counts, a status and an endpoint; never
-// what was sent, an error's text or an address.
+// what was sent or an error's text. And the address each agent's last request came from, with
+// its country (ADR-373): the last one only, never of a request whose key doesn't work.
 //
 // Not per request: this process adds up in memory and writes once a minute, one statement for
 // all agents together. Whose a refused key is gets looked up in the same write, never in the
 // request: a revoked key and a deleted cluster's have an owner, every other key is one row a
 // day with an all-zero hash. What is remembered between two writes is capped, so a stranger
 // trying keys or names costs a counter.
+import { isIP } from 'node:net';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { sha256 } from '../../lib/tokens.js';
@@ -16,6 +18,8 @@ import type { GateLogger } from '../entitlements/node-gate.js';
 import { isMetricToken, metricTokenPrefix } from '../own-metrics/tokens.js';
 
 export const AGENT_DAYS_EVERY_MS = 60_000;
+/** An address that didn't change is written again only after this long. */
+const SAME_ADDRESS_MS = 3_600_000;
 /** Names one cluster may have in a day; further ones are not recorded. */
 export const MAX_AGENTS_PER_CLUSTER_DAY = 10_000;
 /** Refused keys (and names using them) remembered between two writes; more count as unknown. */
@@ -70,6 +74,16 @@ interface Agent {
   tokenId: string;
   node: string | null;
   version: string | null;
+  /** Where the request came from, and the country the trusted proxy names. */
+  ip?: string;
+  country?: string | null;
+}
+interface Address {
+  cluster_id: string;
+  node: string;
+  ip: string;
+  country: string | null;
+  at: number;
 }
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -83,6 +97,7 @@ export class AgentDays {
     { day: string; kind: Refusal['kind']; n: number; at: number }
   >();
   private used = new Map<string, number>();
+  private addresses = new Map<string, Address>();
   /** Names seen today, per cluster and per refused key: what the caps count. */
   private today = '';
   private readonly names = new Map<string, Set<string>>();
@@ -162,7 +177,14 @@ export class AgentDays {
   /** Writes what was added up since the last write; a failure keeps it for the next one. */
   async flush(): Promise<void> {
     if (this.writing) await this.writing;
-    if (!this.days.size && !this.refusals.size && !this.unknown.size && !this.used.size) return;
+    if (
+      !this.days.size &&
+      !this.refusals.size &&
+      !this.unknown.size &&
+      !this.used.size &&
+      !this.addresses.size
+    )
+      return;
     this.writing = this.write().finally(() => (this.writing = null));
     await this.writing;
   }
@@ -215,15 +237,25 @@ export class AgentDays {
     }
     d.version = a.version ?? d.version;
     d.token_id = a.tokenId;
+    if (a.ip && isIP(a.ip)) {
+      this.addresses.set(`${a.clusterId}|${a.node}`, {
+        cluster_id: a.clusterId,
+        node: a.node,
+        ip: a.ip,
+        country: a.country ?? null,
+        at: this.now(),
+      });
+    }
     return d;
   }
 
   private async write(): Promise<void> {
-    const { days, refusals, used, unknown } = this;
+    const { days, refusals, used, unknown, addresses } = this;
     this.days = new Map();
     this.refusals = new Map();
     this.unknown = new Map();
     this.used = new Map();
+    this.addresses = new Map();
     const parts: [string, () => Promise<void>, () => void][] = [
       ['days', () => this.writeDays([...days.values()]), () => this.keepDays(days)],
       [
@@ -244,6 +276,13 @@ export class AgentDays {
         () => this.writeUsed(used),
         () => {
           for (const [id, at] of used) if (!this.used.has(id)) this.used.set(id, at);
+        },
+      ],
+      [
+        'addresses',
+        () => this.writeAddresses([...addresses.values()]),
+        () => {
+          for (const [k, a] of addresses) if (!this.addresses.has(k)) this.addresses.set(k, a);
         },
       ],
     ];
@@ -302,6 +341,25 @@ export class AgentDays {
         last_endpoint = coalesce(excluded.last_endpoint, agent_days.last_endpoint),
         version = coalesce(excluded.version, agent_days.version),
         token_id = coalesce(excluded.token_id, agent_days.token_id)`.execute(this.systemDb);
+  }
+
+  private async writeAddresses(rows: Address[]): Promise<void> {
+    if (!rows.length) return;
+    const body = JSON.stringify(rows.map((r) => ({ ...r, at: iso(r.at) })));
+    await sql`
+      INSERT INTO agent_addresses AS a (org_id, cluster_id, node, ip, country, seen_at)
+      SELECT c.org_id, x.cluster_id, x.node, x.ip, x.country, x.at
+        FROM jsonb_to_recordset(${body}::jsonb) AS x(
+               cluster_id uuid, node text, ip inet, country text, at timestamptz)
+        JOIN clusters c ON c.id = x.cluster_id
+       ORDER BY x.cluster_id, x.node
+      ON CONFLICT (cluster_id, node) DO UPDATE
+         SET ip = excluded.ip, country = excluded.country, seen_at = excluded.seen_at
+       WHERE a.seen_at < excluded.seen_at
+         AND (a.ip <> excluded.ip OR a.country IS DISTINCT FROM excluded.country
+              OR a.seen_at < excluded.seen_at - ${SAME_ADDRESS_MS} * interval '1 millisecond')`.execute(
+      this.systemDb,
+    );
   }
 
   private async writeUsed(used: Map<string, number>): Promise<void> {

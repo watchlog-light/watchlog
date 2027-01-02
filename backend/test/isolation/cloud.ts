@@ -113,6 +113,9 @@ export async function cloudWorld(opts: { resolve?: Resolver } = {}): Promise<Clo
       // As in production: OAuth tokens are bound to this address's /mcp (ADR-274), whatever
       // address the suite's MCP client connects to.
       publicUrl: ISOLATION_PUBLIC_URL,
+      // What Cloud's proxy says of who asks (its compose file).
+      clientIpHeader: 'X-Real-IP',
+      clientCountryHeader: 'CF-IPCountry',
       // The public status pages (ADR-290) on their own host, so their routes are walked too.
       uptime: { enabled: true, deny: [], statusUrl: ISOLATION_STATUS_URL },
     }),

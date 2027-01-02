@@ -35,6 +35,7 @@ import { adminUserRoutes } from './admin-users.js';
 import { adminPathRoutes } from './admin-paths.js';
 import { adminAgentRoutes } from './admin-agents.js';
 import { adminKeyRoutes } from './admin-keys.js';
+import { adminMonitorRoutes } from './admin-monitors.js';
 import { adminOverviewRoutes } from './admin-overview.js';
 import { adminStatusPageRoutes } from './admin-status-pages.js';
 import { adminMeasurementRoutes } from './admin-measurements.js';
@@ -854,6 +855,7 @@ export const adminRoutes: FastifyPluginAsyncTypebox<AdminDeps> = async (app, dep
   const version = deps.version ?? '0.0.0-dev';
   adminAgentRoutes(app, { systemDb, now, version });
   adminKeyRoutes(app, { systemDb, now, version });
+  adminMonitorRoutes(app, { systemDb, now });
   adminOverviewRoutes(app, {
     systemDb,
     now,

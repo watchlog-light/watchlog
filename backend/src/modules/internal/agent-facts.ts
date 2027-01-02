@@ -152,7 +152,11 @@ export async function pruneAgentDays(systemDb: Database, now: number): Promise<n
   const before = new Date(now - AGENT_DAYS_KEPT * DAY).toISOString().slice(0, 10);
   const a = await sql`DELETE FROM agent_days WHERE day < ${before}::date`.execute(systemDb);
   const b = await sql`DELETE FROM key_refusals WHERE day < ${before}::date`.execute(systemDb);
-  return Number(a.numAffectedRows ?? 0) + Number(b.numAffectedRows ?? 0);
+  const c = await sql`
+    DELETE FROM agent_addresses WHERE seen_at < ${new Date(now - AGENT_DAYS_KEPT * DAY)}`.execute(
+    systemDb,
+  );
+  return [a, b, c].reduce((n, r) => n + Number(r.numAffectedRows ?? 0), 0);
 }
 
 /** The worker's task: the facts, the earlier days once, and what is past its days. */
