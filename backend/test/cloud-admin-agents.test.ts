@@ -464,6 +464,7 @@ describe('GET /internal/admin/agents', () => {
     expect(await names('?q=CLINIC')).toEqual(['db-main']);
     expect(await names('?q=max@lab')).toEqual(['home-lab', 'new-box']);
     expect(await names('?q=script')).toEqual(['home-lab', 'new-box']);
+    expect(await names('?q=1.31')).toEqual(['home-lab']);
     expect(await names('?state=silent')).toEqual(['db-main']);
     expect(await names('?state=old')).toEqual(['home-lab']);
     expect(await names('?state=gone')).toEqual(['long-gone']);

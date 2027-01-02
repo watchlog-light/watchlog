@@ -126,7 +126,7 @@ type SortKey = (typeof SORTS)[number];
 const COUNTED: readonly string[] = ['containers', 'services', 'jobs', 'apps', 'metrics'];
 
 const ListQuery = Type.Object({
-  /** In the server's, cluster's or fleet's name, the Owner's email or the org's name. */
+  /** In the server's, cluster's or fleet's name, the version, the Owner's email or the org's name. */
   q: Type.Optional(Type.String({ maxLength: 200 })),
   state: Type.Optional(
     Type.Union([
@@ -274,7 +274,9 @@ export async function orgFilter(
 }
 
 const matches = (a: Agent, q: string) =>
-  [a.name, a.fleet, a.org.owner?.email, a.org.name].some((v) => v?.toLowerCase().includes(q));
+  [a.name, a.fleet, a.version, a.org.owner?.email, a.org.name].some((v) =>
+    v?.toLowerCase().includes(q),
+  );
 
 function inState(a: Agent, state: Static<typeof ListQuery>['state']): boolean {
   if (state === 'gone') return a.state === 'gone';
