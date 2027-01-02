@@ -51,6 +51,19 @@
   ],
   "releases": [
     {
+      "version": "1.39.0",
+      "date": "2027-01-02",
+      "kind": "feature",
+      "categories": ["Servers", "Platform"],
+      "title": "Clearer questions on Egress, and what our staff can see",
+      "summary": "The Egress page says so when not one try reached a new place. WatchLog Cloud says plainly what our staff see without a support session: how many things a server sends, never which.",
+      "highlights": [
+        "**\"Tried to reach\":** a place that no try got through to is asked about as that",
+        "**Your server's network** shows its port, and Telegram's networks have their name",
+        "**What staff can see** on WatchLog Cloud is written down, and a token's history says when"
+      ]
+    },
+    {
       "version": "1.38.1",
       "date": "2027-01-01",
       "kind": "fix",
